@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import {
   ArrowUpDown,
   Boxes,
@@ -3317,6 +3318,7 @@ export default function App() {
           </div>
         </div>
       )}
+      <Analytics />
     </div>
   );
 }
