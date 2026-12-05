@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import React, { useState, useEffect } from 'react';
 import { CardsGridSkeleton, TableRowsSkeleton } from '../components/Skeletons';
 import {
@@ -26,13 +27,18 @@ import { deleteInventoryItem, getInventoryItems, saveInventoryItem } from '../li
 import { customConfirm, customAlert } from '../context/DialogContext';
 
 interface InventoryPageProps {
+  searchItemId?: string;
+  onSearchItemCleared?: () => void;
   companyId?: string;
   sites: ConstructionSite[];
   showNotice: (msg: string) => void;
 }
 
-export function InventoryPage({ companyId, sites, showNotice }: InventoryPageProps) {
+export function InventoryPage({ companyId, sites, showNotice, searchItemId, onSearchItemCleared }: InventoryPageProps) {
+  const { t } = useLanguage();
   const [items, setItems] = useState<InventoryItem[]>([]);
+  const [focusedItem, setFocusedItem] = useState(searchItemId);
+  useEffect(() => setFocusedItem(searchItemId), [searchItemId]);
   const [loading, setLoading] = useState(true);
 
   // Filtros e busca
@@ -167,6 +173,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
   // Filtros e ordenação
   const filteredAndSortedItems = items
     .filter((item) => {
+      if (focusedItem) return item.id === focusedItem;
       const matchesSearch =
         item.name.toLowerCase().includes(search.toLowerCase()) ||
         (item.serial_number && item.serial_number.toLowerCase().includes(search.toLowerCase())) ||
@@ -256,28 +263,21 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       {/* Header da View */}
-      <div className="view-header" style={{ marginBottom: 0 }}>
-        <div>
-          <h1 className="view-title">Inventário de Ferramentas & Equipamentos</h1>
-          <p className="view-description">
-            Controle de máquinas, ferramentas em obras, materiais em estoque e estado de conservação
-          </p>
-        </div>
-
+      <div className="view-header view-header--actions" style={{ marginBottom: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <button
             onClick={exportCSV}
             className="btn-flat-secondary"
             style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}
           >
-            <Download size={15} /> Exportar CSV
+            <Download size={15} /> {t("Exportar CSV")}
           </button>
           <button
             onClick={openNewItemModal}
             className="btn-flat-primary"
             style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700 }}
           >
-            <Plus size={16} /> Novo Item
+            <Plus size={16} /> {t("Novo Item")}
           </button>
         </div>
       </div>
@@ -285,7 +285,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
       {/* KPI Cards */}
       <div className="kpi-row">
         <div className="kpi-box">
-          <div className="kpi-label">Total de Itens</div>
+          <div className="kpi-label">{t("Total de Itens")}</div>
           <div className="kpi-value" style={{ color: 'var(--primary)' }}>
             {totalItemsCount}
           </div>
@@ -293,7 +293,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
         </div>
 
         <div className="kpi-box">
-          <div className="kpi-label">Alocados em Obras</div>
+          <div className="kpi-label">{t("Alocados em Obras")}</div>
           <div className="kpi-value" style={{ color: 'var(--primary)' }}>
             {allocatedItemsCount}
           </div>
@@ -301,7 +301,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
         </div>
 
         <div className="kpi-box">
-          <div className="kpi-label">Disponíveis no Armazém</div>
+          <div className="kpi-label">{t("Disponíveis no Armazém")}</div>
           <div className="kpi-value" style={{ color: 'var(--success)' }}>
             {availableItemsCount}
           </div>
@@ -309,7 +309,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
         </div>
 
         <div className="kpi-box">
-          <div className="kpi-label">Em Manutenção / Danificados</div>
+          <div className="kpi-label">{t("Em Manutenção / Danificados")}</div>
           <div
             className="kpi-value"
             style={{ color: maintenanceItemsCount > 0 ? 'var(--warning)' : 'var(--text-main)' }}
@@ -339,7 +339,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
               type="text"
               placeholder="Buscar por nome do item, nº de série ou localização..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setFocusedItem(undefined); onSearchItemCleared?.(); setSearch(e.target.value); }}
               style={{
                 width: '100%',
                 padding: '9px 12px 9px 36px',
@@ -352,6 +352,8 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
               }}
             />
           </div>
+          {focusedItem && <button type="button" className="btn-flat-secondary"
+            onClick={() => { setFocusedItem(undefined); onSearchItemCleared?.(); }}>{t("Todos os itens")}</button>}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -371,12 +373,12 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
                 outline: 'none',
               }}
             >
-              <option value="all">Todas as Categorias</option>
-              <option value="ferramentas">Ferramentas</option>
-              <option value="maquinas_equipamentos">Máquinas & Equipamentos</option>
-              <option value="materiais_consumiveis">Materiais & Consumíveis</option>
-              <option value="seguranca_epis">Segurança & EPIs</option>
-              <option value="outros">Outros</option>
+              <option value="all">{t("Todas as Categorias")}</option>
+              <option value="ferramentas">{t("Ferramentas")}</option>
+              <option value="maquinas_equipamentos">{t("Máquinas & Equipamentos")}</option>
+              <option value="materiais_consumiveis">{t("Materiais & Consumíveis")}</option>
+              <option value="seguranca_epis">{t("Segurança & EPIs")}</option>
+              <option value="outros">{t("Outros")}</option>
             </select>
           </div>
 
@@ -393,11 +395,11 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
               outline: 'none',
             }}
           >
-            <option value="all">Todos os Estados</option>
-            <option value="novo">Novo</option>
-            <option value="bom">Bom Estado</option>
-            <option value="manutencao">Manutenção</option>
-            <option value="danificado">Danificado</option>
+            <option value="all">{t("Todos os Estados")}</option>
+            <option value="novo">{t("Novo")}</option>
+            <option value="bom">{t("Bom Estado")}</option>
+            <option value="manutencao">{t("Manutenção")}</option>
+            <option value="danificado">{t("Danificado")}</option>
           </select>
 
           <select
@@ -413,7 +415,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
               outline: 'none',
             }}
           >
-            <option value="all">Todas as Obras</option>
+            <option value="all">{t("Todas as Obras")}</option>
             {sites.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -437,11 +439,11 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
                 outline: 'none',
               }}
             >
-              <option value="name-asc">Nome (A - Z)</option>
-              <option value="name-desc">Nome (Z - A)</option>
-              <option value="qty-desc">Quantidade (Maior)</option>
-              <option value="qty-asc">Quantidade (Menor)</option>
-              <option value="price-desc">Preço Unitário (€ Maior)</option>
+              <option value="name-asc">{t("Nome (A - Z)")}</option>
+              <option value="name-desc">{t("Nome (Z - A)")}</option>
+              <option value="qty-desc">{t("Quantidade (Maior)")}</option>
+              <option value="qty-asc">{t("Quantidade (Menor)")}</option>
+              <option value="price-desc">{t("Preço Unitário (€ Maior)")}</option>
             </select>
           </div>
 
@@ -471,7 +473,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
                 cursor: 'pointer',
               }}
             >
-              <List size={14} /> Lista
+              <List size={14} />{t("Lista")}
             </button>
             <button
               type="button"
@@ -489,7 +491,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
                 cursor: 'pointer',
               }}
             >
-              <LayoutGrid size={14} /> Cards
+              <LayoutGrid size={14} />{t("Cards")}
             </button>
           </div>
         </div>
@@ -502,12 +504,12 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
             <table className="flat-table" style={{ width: '100%' }}>
               <thead>
                 <tr>
-                  <th>Item / Equipamento</th>
-                  <th>Categoria</th>
-                  <th>Quantidades</th>
-                  <th>Localização / Obra</th>
-                  <th style={{ textAlign: 'center', width: 70 }}>Estado</th>
-                  <th style={{ textAlign: 'right' }}>Ações</th>
+                  <th>{t("Item / Equipamento")}</th>
+                  <th>{t("Categoria")}</th>
+                  <th>{t("Quantidades")}</th>
+                  <th>{t("Localização / Obra")}</th>
+                  <th style={{ textAlign: 'center', width: 70 }}>{t("Estado")}</th>
+                  <th style={{ textAlign: 'right' }}>{t("Ações")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -546,7 +548,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
                                 {item.name}
                               </div>
                               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                                {item.serial_number ? `S/N: ${item.serial_number}` : 'Sem nº série'}
+                                {item.serial_number ? `S/N: ${item.serial_number}` : t("Sem nº série")}
                                 {item.unit_price ? ` • € ${item.unit_price.toFixed(2)}/un` : ''}
                               </div>
                             </div>
@@ -585,7 +587,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
 
                         <td style={{ textAlign: 'center' }}>
                           <span
-                            title={badge.label}
+                            title={t(badge.label)}
                             style={{
                               width: 14,
                               height: 14,
@@ -698,7 +700,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
                           flexShrink: 0,
                         }}
                       >
-                        {badge.label}
+                        {t(badge.label)}
                       </span>
                     </div>
 
@@ -749,7 +751,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
                         className="btn-flat-secondary"
                         style={{ padding: '4px 8px', fontSize: 11 }}
                       >
-                        <Edit2 size={12} /> Editar
+                        <Edit2 size={12} /> {t("Editar")}
                       </button>
                       <button
                         onClick={() => handleDelete(item)}
@@ -809,7 +811,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                 <Boxes size={20} color="var(--primary)" style={{ flexShrink: 0 }} />
                 <h2 style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                  {editingItem ? 'Editar Item do Inventário' : 'Novo Item no Inventário'}
+                  {editingItem ? t("Editar Item do Inventário") : t("Novo Item no Inventário")}
                 </h2>
               </div>
               <button
@@ -822,7 +824,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
 
             <form onSubmit={handleSave} style={{ padding: '18px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div className="flat-form-group">
-                <label style={{ fontSize: 12, fontWeight: 700 }}>Nome do Item / Equipamento *</label>
+                <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Nome do Item / Equipamento *")}</label>
                 <input
                   type="text"
                   required
@@ -835,22 +837,22 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
 
               <div className="responsive-form-grid-2">
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Categoria</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Categoria")}</label>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as InventoryCategory)}
                     style={{ padding: '10px 12px' }}
                   >
-                    <option value="ferramentas">Ferramentas</option>
-                    <option value="maquinas_equipamentos">Máquinas & Equipamentos</option>
-                    <option value="materiais_consumiveis">Materiais & Consumíveis</option>
-                    <option value="seguranca_epis">Segurança & EPIs</option>
-                    <option value="outros">Outros</option>
+                    <option value="ferramentas">{t("Ferramentas")}</option>
+                    <option value="maquinas_equipamentos">{t("Máquinas & Equipamentos")}</option>
+                    <option value="materiais_consumiveis">{t("Materiais & Consumíveis")}</option>
+                    <option value="seguranca_epis">{t("Segurança & EPIs")}</option>
+                    <option value="outros">{t("Outros")}</option>
                   </select>
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Nº de Série / Patrimônio</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Nº de Série / Patrimônio")}</label>
                   <input
                     type="text"
                     placeholder="Ex: SN-98421"
@@ -863,7 +865,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
 
               <div className="responsive-form-grid-3">
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Quantidade Total *</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Quantidade Total *")}</label>
                   <input
                     type="number"
                     min="1"
@@ -875,7 +877,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Em Obra (Alocado)</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Em Obra (Alocado)")}</label>
                   <input
                     type="number"
                     min="0"
@@ -887,29 +889,29 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Estado de Conservação</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Estado de Conservação")}</label>
                   <select
                     value={condition}
                     onChange={(e) => setCondition(e.target.value as InventoryCondition)}
                     style={{ padding: '10px 12px' }}
                   >
-                    <option value="novo">Novo</option>
-                    <option value="bom">Bom Estado</option>
-                    <option value="manutencao">Manutenção</option>
-                    <option value="danificado">Danificado</option>
+                    <option value="novo">{t("Novo")}</option>
+                    <option value="bom">{t("Bom Estado")}</option>
+                    <option value="manutencao">{t("Manutenção")}</option>
+                    <option value="danificado">{t("Danificado")}</option>
                   </select>
                 </div>
               </div>
 
               <div className="responsive-form-grid-2">
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Alocar na Obra</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Alocar na Obra")}</label>
                   <select
                     value={allocatedSiteId}
                     onChange={(e) => setAllocatedSiteId(e.target.value)}
                     style={{ padding: '10px 12px' }}
                   >
-                    <option value="">Nenhuma (Fica no Armazém Central)</option>
+                    <option value="">{t("Nenhuma (Fica no Armazém Central)")}</option>
                     {sites.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
@@ -919,7 +921,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Valor Unitário (€)</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Valor Unitário (€)")}</label>
                   <input
                     type="text"
                     placeholder="Ex: 450.00"
@@ -931,7 +933,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
               </div>
 
               <div className="flat-form-group">
-                <label style={{ fontSize: 12, fontWeight: 700 }}>Localização no Armazém / Estante</label>
+                <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Localização no Armazém / Estante")}</label>
                 <input
                   type="text"
                   placeholder="Ex: Prateleira B3, Armário 02..."
@@ -942,7 +944,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
               </div>
 
               <div className="flat-form-group">
-                <label style={{ fontSize: 12, fontWeight: 700 }}>Observações</label>
+                <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Observações")}</label>
                 <textarea
                   rows={2}
                   placeholder="Notas adicionais sobre garantia, fornecedor ou manutenção..."
@@ -959,7 +961,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
                   className="btn-flat-secondary"
                   style={{ padding: '10px 16px', fontSize: 13 }}
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button
                   type="submit"
@@ -968,7 +970,7 @@ export function InventoryPage({ companyId, sites, showNotice }: InventoryPagePro
                   style={{ padding: '10px 20px', fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                 >
                   <Save size={16} />
-                  {saving ? 'Salvando...' : 'Salvar Item'}
+                  {saving ? t("Salvando...") : t("Salvar Item")}
                 </button>
               </div>
             </form>

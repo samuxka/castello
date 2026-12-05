@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { isMemberContextUnavailable } from './memberContext';
 import { fetchWithTimeout } from './fetchWithTimeout';
 import {
   AbsenceJustification,
@@ -670,7 +671,7 @@ export async function restorePendingOnboardingSession(): Promise<PendingOnboardi
 
     const { data: byOwner } = await supabase
       .from('companies')
-      .select('*')
+      .select(COMPANY_SAFE_COLS)
       .eq('owner_auth_id', user.id)
       .maybeSingle();
 
@@ -679,7 +680,7 @@ export async function restorePendingOnboardingSession(): Promise<PendingOnboardi
     } else if (user.email) {
       const { data: byEmail } = await supabase
         .from('companies')
-        .select('*')
+        .select(COMPANY_SAFE_COLS)
         .eq('owner_email', user.email.toLowerCase().trim())
         .maybeSingle();
       if (byEmail) {
@@ -757,7 +758,7 @@ export async function restoreVerifiedCompanySession(): Promise<Company | null> {
     let comp: any = null;
     const { data: byOwner, error: ownerErr } = await supabase
       .from('companies')
-      .select('*')
+      .select(COMPANY_SAFE_COLS)
       .eq('owner_auth_id', session.user.id)
       .maybeSingle();
 
@@ -768,15 +769,6 @@ export async function restoreVerifiedCompanySession(): Promise<Company | null> {
       const { data: claimed } = await supabase.rpc('claim_legacy_company_by_email');
       if (claimed && typeof claimed === 'object' && (claimed as any).id) {
         comp = claimed;
-      } else if (session.user.email) {
-        const { data: byEmail } = await supabase
-          .from('companies')
-          .select('*')
-          .eq('owner_email', session.user.email.toLowerCase().trim())
-          .maybeSingle();
-        if (byEmail) {
-          comp = byEmail;
-        }
       }
     }
 
@@ -809,7 +801,7 @@ export async function restoreVerifiedCompanySession(): Promise<Company | null> {
 // PROJEÇÕES EXPLÍCITAS DE COLUNAS (EVITA SELECT * E TRAFEGO DESNECESSÁRIO)
 // ============================================================================
 const COMPANY_SAFE_COLS =
-  'id, name, tax_id, owner_email, phone, logo_url, theme_color, theme_mode, created_at';
+  'id, name, tax_id, owner_email, phone, logo_url, theme_color, theme_mode, created_at, industry, years_active, team_size, active_sites_count, primary_goal, terms_accepted, terms_accepted_at, privacy_accepted, privacy_accepted_at, onboarding_completed, onboarding_completed_at';
 const SITES_COLS =
   'id, company_id, name, share_code, address, manager_name, manager_id, status, budget, description, client_name, client_phone, start_date, expected_end_date, created_at';
 const PROFILES_COLS =
@@ -1362,7 +1354,7 @@ export async function getCompanyByEmail(email: string): Promise<Company | null> 
 export async function loginCompany(
   ownerEmail: string,
   password: string
-): Promise<Company> {
+): Promise<Company | null> {
   const validation = validateWithZod(loginSchema, {
     email: ownerEmail,
     password,
@@ -1424,11 +1416,17 @@ export async function loginCompany(
     throw new Error('E-mail ou senha da firma incorretos.');
   }
 
+  const membership=await supabase.rpc('member_context');
+  if (membership.error && !isMemberContextUnavailable(membership.error)) {
+    throw new Error(membership.error.message);
+  }
+  if (membership.data && (membership.data.role !== 'patrao' || !membership.data.active)) return null;
+
   // 3. Busca firma vinculada ao auth.uid() (sem nunca ler password_hash)
   let companyData: Company | null = null;
   const { data: byOwner, error: byOwnerErr } = await supabase
     .from('companies')
-    .select('*')
+    .select(COMPANY_SAFE_COLS)
     .eq('owner_auth_id', authData.user.id)
     .maybeSingle();
 
@@ -1439,16 +1437,6 @@ export async function loginCompany(
     const { data: claimed } = await supabase.rpc('claim_legacy_company_by_email');
     if (claimed && typeof claimed === 'object' && (claimed as any).id) {
       companyData = stripSensitiveCompanyFields(claimed as Company);
-    } else {
-      // Fallback caso owner_auth_id ainda não tenha sido criado no banco
-      const { data: byEmail } = await supabase
-        .from('companies')
-        .select('*')
-        .eq('owner_email', cleanEmail)
-        .maybeSingle();
-      if (byEmail) {
-        companyData = stripSensitiveCompanyFields(byEmail as unknown as Company);
-      }
     }
   }
 
@@ -1585,7 +1573,7 @@ export async function handleGoogleAuthRedirect(): Promise<Company | null> {
     // 1. Procura firma já vinculada ao auth.uid()
     const { data: existingByAuth, error: authLookupErr } = await supabase
       .from('companies')
-      .select('*')
+      .select(COMPANY_SAFE_COLS)
       .eq('owner_auth_id', user.id)
       .maybeSingle();
 
@@ -1600,17 +1588,6 @@ export async function handleGoogleAuthRedirect(): Promise<Company | null> {
         }
       } catch {}
 
-      // 3. Fallback caso owner_auth_id ainda não esteja preenchido
-      if (!comp) {
-        const { data: existingByEmail } = await supabase
-          .from('companies')
-          .select('*')
-          .eq('owner_email', userEmail)
-          .maybeSingle();
-        if (existingByEmail) {
-          comp = existingByEmail;
-        }
-      }
     }
 
     if (comp && comp.id) {
@@ -1862,7 +1839,7 @@ export async function updateCompanyProfile(
         .from('companies')
         .update(payload)
         .eq('id', companyId)
-        .select('*')
+        .select(COMPANY_SAFE_COLS)
         .maybeSingle();
 
       if (error && merged.name) {
@@ -2904,6 +2881,7 @@ export async function getEmployees(companyId?: string, forceRefresh = false): Pr
         let query = supabase
           .from('profiles')
           .select(PROFILES_COLS)
+          .eq('role','funcionario')
           .order('created_at', { ascending: false });
         if (companyId) {
           query = query.eq('company_id', companyId);
@@ -3854,7 +3832,7 @@ export async function getFinancialRecords(
 
           const isPaidDb = row.paid === true || row.status === 'pago';
           let resolvedStatus: FinancialStatus =
-            (meta.status as FinancialStatus) ||
+            (row.status as FinancialStatus) || (meta.status as FinancialStatus) ||
             matchingLocal?.status ||
             (isPaidDb ? 'pago' : 'pendente');
 
@@ -3863,7 +3841,7 @@ export async function getFinancialRecords(
           }
 
           let paidAmount =
-            typeof meta.paid_amount === 'number'
+            typeof row.paid_amount === 'number' ? roundMoney(row.paid_amount) : typeof meta.paid_amount === 'number'
               ? roundMoney(meta.paid_amount)
               : typeof matchingLocal?.paid_amount === 'number'
               ? roundMoney(matchingLocal.paid_amount)
@@ -3888,7 +3866,7 @@ export async function getFinancialRecords(
             type: isIncome ? 'receita' : 'despesa',
             category: (row.category || meta.category || matchingLocal?.category || (isIncome ? 'receita_medicao' : 'custo_materiais')) as FinancialCategory,
             subcategory: meta.subcategory ?? matchingLocal?.subcategory ?? null,
-            title: cleanTitle || matchingLocal?.title || 'Lançamento',
+            title: row.title || cleanTitle || matchingLocal?.title || 'Lançamento',
             description: meta.description ?? matchingLocal?.description ?? null,
             entity_name: row.entity_name || meta.entity_name || matchingLocal?.entity_name || null,
             entity_type: meta.entity_type ?? matchingLocal?.entity_type ?? null,
@@ -3907,7 +3885,7 @@ export async function getFinancialRecords(
             source_module: meta.source_module ?? matchingLocal?.source_module ?? 'manual',
             source_id: meta.source_id ?? matchingLocal?.source_id ?? null,
             is_committed: meta.is_committed ?? matchingLocal?.is_committed ?? false,
-            installments: Array.isArray(meta.installments)
+            installments: Array.isArray(row.installments) ? row.installments : Array.isArray(meta.installments)
               ? meta.installments
               : Array.isArray(matchingLocal?.installments)
               ? matchingLocal!.installments
@@ -4067,10 +4045,15 @@ export async function saveFinancialRecord(
         company_id: newRecord.company_id,
         description: encodedDescription,
         amount: newRecord.amount,
-        type: newRecord.type === 'receita' ? 'income' : 'expense',
+        type: newRecord.type,
+        title: newRecord.title,
+        status: newRecord.status,
+        paid_amount: newRecord.paid_amount,
+        installments: newRecord.installments,
+        receipt_url: newRecord.receipt_url,
         category: newRecord.category,
         due_date: newRecord.due_date,
-        paid: isFullyPaid,
+        site_id: newRecord.site_id,
         payment_date: newRecord.payment_date,
       };
 

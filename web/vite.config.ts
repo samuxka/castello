@@ -1,6 +1,22 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import crypto from 'crypto';
+import { createRequire } from 'node:module';
+import type { ServerResponse } from 'node:http';
+
+const require = createRequire(import.meta.url);
+
+function apiResponse(res: ServerResponse) {
+  return {
+    setHeader: res.setHeader.bind(res),
+    status(code: number) { res.statusCode = code; return this; },
+    json(payload: unknown) {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(payload));
+    },
+    end: res.end.bind(res),
+  };
+}
 
 const ALLOWED_FOLDERS = new Set([
   'castello_profiles',
@@ -23,9 +39,61 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       {
+        name: 'api-invite-member-dev',
+        configureServer(server) {
+          const inviteHandlerPath = require.resolve('../api/invite-member.js');
+          const inviteTemplatePath = require.resolve('../server/invitation-email.js');
+          const inviteEnv = { ...env, ...process.env };
+          // Use the same Supabase project as the browser during local testing.
+          inviteEnv.SUPABASE_URL = inviteEnv.VITE_SUPABASE_URL;
+          inviteEnv.SUPABASE_ANON_KEY = inviteEnv.VITE_SUPABASE_PUBLISHABLE_KEY || inviteEnv.VITE_SUPABASE_ANON_KEY;
+          server.middlewares.use('/api/invite-member', async (req, res, next) => {
+            let body;
+            try {
+              if (req.method === 'POST') {
+                let raw = '';
+                for await (const chunk of req) {
+                  raw += chunk;
+                  if (raw.length > 8192) {
+                    res.statusCode = 413;
+                    res.end();
+                    return;
+                  }
+                }
+                body = JSON.parse(raw);
+              }
+            } catch {
+              res.statusCode = 400;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ error: 'Pedido de convite inválido.' }));
+              return;
+            }
+            try {
+              // Node caches these CommonJS files outside Vite's module graph.
+              delete require.cache[inviteHandlerPath];
+              delete require.cache[inviteTemplatePath];
+              const { inviteMember } = require(inviteHandlerPath);
+              await inviteMember({ method: req.method, headers: req.headers, body }, apiResponse(res), inviteEnv);
+            } catch (error) {
+              next(error);
+            }
+          });
+        },
+      },
+      {
         name: 'api-sign-cloudinary-dev',
         configureServer(server) {
-          server.middlewares.use('/api/sign-cloudinary', (req, res) => {
+          const { signCloudinary } = require('../api/sign-cloudinary.js');
+          const avatarEnv = { ...env, ...process.env };
+          avatarEnv.SUPABASE_URL = avatarEnv.VITE_SUPABASE_URL;
+          avatarEnv.SUPABASE_ANON_KEY = avatarEnv.VITE_SUPABASE_PUBLISHABLE_KEY || avatarEnv.VITE_SUPABASE_ANON_KEY;
+          server.middlewares.use('/api/sign-cloudinary', (req, res, next) => {
+            const requestedFolder = new URL(req.url || '', 'http://localhost').searchParams.get('folder')?.trim();
+            if (requestedFolder === 'castello_personal_avatar') {
+              const query = { folder: requestedFolder };
+              void signCloudinary({ method: req.method, headers: req.headers, query }, apiResponse(res), avatarEnv).catch(next);
+              return;
+            }
             const secret = process.env.CLOUDINARY_API_SECRET || env.CLOUDINARY_API_SECRET;
             const apiKey = process.env.CLOUDINARY_API_KEY || env.CLOUDINARY_API_KEY;
             const cloudName = process.env.CLOUDINARY_CLOUD_NAME || env.CLOUDINARY_CLOUD_NAME;
@@ -99,7 +167,7 @@ export default defineConfig(({ mode }) => {
               res.end(
                 JSON.stringify({
                   ok: false,
-                  error: 'Configure TURNSTILE_SECRET no .env para validar o Cloudflare Turnstile.',
+                  error: 'O login local precisa de TURNSTILE_SECRET em web/.env.local. Configure a chave do widget Turnstile e reinicie o Vite.',
                 })
               );
               return;

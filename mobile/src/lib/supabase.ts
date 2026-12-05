@@ -124,11 +124,7 @@ export async function fetchEmployees(forceRefresh = false): Promise<EmployeeProf
   if (supabase) {
     try {
       const { data, error } = await supabase
-        .from('profiles')
-        .select('id, company_id, full_name, email, role, job_title, phone, avatar_url, admission_date, is_active, created_at')
-        .eq('company_id', emp.company_id)
-        .eq('is_active', true)
-        .order('full_name', { ascending: true });
+        .rpc('employee_directory');
       if (!error && data) {
         const mapped = data as unknown as EmployeeProfile[];
         setMobileCached(cacheKey, mapped);
@@ -162,6 +158,8 @@ export async function getActiveEmployee(): Promise<EmployeeProfile | null> {
         .from('profiles')
         .select('id, company_id, auth_user_id, full_name, email, role, job_title, phone, hourly_rate, monthly_target_hours, avatar_url, admission_date, is_active, created_at')
         .eq('id', savedId)
+        .eq('auth_user_id', session.user.id)
+        .eq('role', 'funcionario')
         .maybeSingle();
       if (data) {
         await AsyncStorage.setItem(`@castello:profile_${savedId}`, JSON.stringify(data));
@@ -173,6 +171,7 @@ export async function getActiveEmployee(): Promise<EmployeeProfile | null> {
         .from('profiles')
         .select('id, company_id, auth_user_id, full_name, email, role, job_title, phone, hourly_rate, monthly_target_hours, avatar_url, admission_date, is_active, created_at')
         .eq('auth_user_id', session.user.id)
+        .eq('role', 'funcionario')
         .eq('is_active', true)
         .maybeSingle();
       if (byAuth) {
@@ -211,7 +210,7 @@ export async function fetchCompanyMobile(companyId?: string | null): Promise<Com
     try {
       const { data, error } = await supabase
         .from('companies')
-        .select('*')
+        .select('id,name,tax_id,owner_email,phone,logo_url,theme_color,theme_mode,created_at')
         .eq('id', companyId)
         .maybeSingle();
 
@@ -329,7 +328,8 @@ export async function authenticateEmployee(
       const { data } = await supabase
         .from('profiles')
         .select('id, company_id, auth_user_id, full_name, email, role, job_title, phone, hourly_rate, monthly_target_hours, avatar_url, admission_date, is_active, created_at')
-        .or(`auth_user_id.eq.${authData.user.id},email.ilike.${cleanEmail}`)
+        .eq('auth_user_id', authData.user.id)
+        .eq('role', 'funcionario')
         .eq('is_active', true)
         .maybeSingle();
       if (data) {
@@ -337,7 +337,7 @@ export async function authenticateEmployee(
       }
     }
 
-    if (profileByAuth) {
+    if (profileByAuth?.role === 'funcionario') {
       await setActiveEmployeeId(profileByAuth.id);
       // Guarda apenas metadados não sensíveis (nunca grava senha/PIN em texto puro no AsyncStorage)
       await AsyncStorage.setItem(
@@ -378,16 +378,12 @@ export async function authenticateBiometricSession(): Promise<EmployeeProfile | 
       return null;
     }
 
-    const saved = await getSavedBiometricCredentials();
     const { data: profile } = await supabase
       .from('profiles')
       .select('id, company_id, auth_user_id, full_name, email, role, job_title, phone, hourly_rate, monthly_target_hours, avatar_url, admission_date, is_active, created_at')
       .eq('is_active', true)
-      .or(
-        saved?.id
-          ? `auth_user_id.eq.${session.user.id},id.eq.${saved.id}`
-          : `auth_user_id.eq.${session.user.id}`
-      )
+      .eq('auth_user_id', session.user.id)
+      .eq('role', 'funcionario')
       .maybeSingle();
 
     if (profile) {
@@ -819,103 +815,22 @@ export async function submitAbsenceJustification(
 // ============================================================================
 // NOTIFICAÇÕES / MENSAGENS DA EMPRESA
 // ============================================================================
-const NOTIFICATIONS_STORAGE_KEY = '@castello:company_notifications_v1';
-const READ_NOTIFICATIONS_KEY = '@castello:read_notifications_v1';
-let hasNotificationsTable: boolean | null = null;
-
-const DEFAULT_COMPANY_NOTIFICATIONS: CompanyNotification[] = [
-  {
-    id: 'notif_welcome',
-    title: 'Bem-vindo ao Castello Mobile',
-    content:
-      'Lembramos a todos os colaboradores que as picagens de ponto devem ser efetuadas diariamente nos horários de entrada, almoço e saída. Em caso de dúvidas, contacte a gestão.',
-    created_at: new Date().toISOString(),
-    author_name: 'Direção Castello',
-    priority: 'normal',
-  },
-  {
-    id: 'notif_safety',
-    title: 'Normas de Segurança em Obra',
-    content:
-      'O uso de EPI (Equipamento de Proteção Individual) completo: capacete, colete refletor e calçado de segurança é obrigatório em todas as áreas ativas de construção.',
-    created_at: new Date(Date.now() - 86400000).toISOString(),
-    author_name: 'Segurança & Saúde',
-    priority: 'alta',
-  },
-  {
-    id: 'notif_absence',
-    title: 'Procedimento de Justificação de Faltas',
-    content:
-      'Caso se ausente a um dia de trabalho, pode agora submeter a sua justificativa escrita e anexar fotos de comprovativos/atestados diretamente no separador Calendário.',
-    created_at: new Date(Date.now() - 172800000).toISOString(),
-    author_name: 'Recursos Humanos',
-    priority: 'normal',
-  },
-];
-
-export async function fetchCompanyNotifications(
-  companyId?: string | null
-): Promise<CompanyNotification[]> {
-  let list: CompanyNotification[] = [];
-
-  try {
-    const raw = await AsyncStorage.getItem(NOTIFICATIONS_STORAGE_KEY);
-    if (raw) {
-      list = JSON.parse(raw);
-    } else {
-      list = DEFAULT_COMPANY_NOTIFICATIONS;
-      await AsyncStorage.setItem(
-        NOTIFICATIONS_STORAGE_KEY,
-        JSON.stringify(DEFAULT_COMPANY_NOTIFICATIONS)
-      );
-    }
-  } catch {
-    list = DEFAULT_COMPANY_NOTIFICATIONS;
-  }
-
-  // Lê IDs marcados como lidos
-  let readIds = new Set<string>();
-  try {
-    const rawRead = await AsyncStorage.getItem(READ_NOTIFICATIONS_KEY);
-    if (rawRead) {
-      readIds = new Set(JSON.parse(rawRead));
-    }
-  } catch {}
-
-  if (supabase && hasNotificationsTable !== false) {
-    try {
-      let query = supabase.from('company_notifications').select('*').order('created_at', { ascending: false });
-      if (companyId) {
-        query = query.eq('company_id', companyId);
-      }
-      const { data, error } = await query;
-      if (!error && data && data.length > 0) {
-        hasNotificationsTable = true;
-        list = data as CompanyNotification[];
-        await AsyncStorage.setItem(NOTIFICATIONS_STORAGE_KEY, JSON.stringify(list));
-      } else if (error && (error.code === 'PGRST205' || error.message?.includes('does not exist'))) {
-        hasNotificationsTable = false;
-      }
-    } catch {}
-  }
-
-  return list.map((n) => ({
-    ...n,
-    is_read: readIds.has(n.id),
-  }));
+export async function fetchCompanyNotifications(companyId?: string|null): Promise<CompanyNotification[]> {
+  if (!supabase || !companyId) return [];
+  const [notifications, reads] = await Promise.all([
+    supabase.from('company_notifications').select('id,company_id,title,content,author_name,priority,created_at')
+      .eq('company_id',companyId).neq('title','__CASTELLO_COMPANY_SETTINGS__').order('created_at',{ascending:false}),
+    supabase.from('notification_reads').select('notification_id'),
+  ]);
+  if (notifications.error || reads.error) return [];
+  const readIds=new Set(reads.data.map(row=>row.notification_id));
+  return notifications.data.map(row=>({...row,is_read:readIds.has(row.id)})) as CompanyNotification[];
 }
 
-export async function markNotificationAsRead(id: string): Promise<void> {
-  try {
-    const rawRead = await AsyncStorage.getItem(READ_NOTIFICATIONS_KEY);
-    const readIds: string[] = rawRead ? JSON.parse(rawRead) : [];
-    if (!readIds.includes(id)) {
-      readIds.push(id);
-      await AsyncStorage.setItem(READ_NOTIFICATIONS_KEY, JSON.stringify(readIds));
-    }
-  } catch (err) {
-    console.warn('Erro ao marcar notificação como lida:', err);
-  }
+export async function markNotificationAsRead(id:string): Promise<void> {
+  if (!supabase) return;
+  const {error}=await supabase.rpc('mark_notification_read',{p_id:id});
+  if(error) throw new Error(error.message);
 }
 
 // ============================================================================

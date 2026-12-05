@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import React, { useState, useMemo } from 'react';
 import { BarChart3, Filter, AlertCircle, CheckCircle2, ChevronDown } from 'lucide-react';
 import { SiteTask, Team, ConstructionSite } from '../types';
@@ -9,6 +10,7 @@ interface TeamProductivityBarChartProps {
 }
 
 export function TeamProductivityBarChart({ tasks, teams, sites }: TeamProductivityBarChartProps) {
+  const { t, language } = useLanguage();
   const [selectedTeamId, setSelectedTeamId] = useState<string>('all');
   const [selectedSiteId, setSelectedSiteId] = useState<string>('all');
   const [timeframe, setTimeframe] = useState<'semanal' | 'mensal'>('semanal');
@@ -83,13 +85,13 @@ export function TeamProductivityBarChart({ tasks, teams, sites }: TeamProductivi
 
         const sDayNum = startDay.getDate();
         const eDayNum = endDay.getDate();
-        const eMonthName = endDay.toLocaleDateString('pt-PT', { month: 'short' }).replace('.', '');
-        label = `Sem ${pointsCount - i}`;
+        const eMonthName = endDay.toLocaleDateString(language, { month: 'short' }).replace('.', '');
+        label = t('Sem {week}', { week: pointsCount - i });
         subLabel = `${sDayNum}-${eDayNum} ${eMonthName}`;
       } else {
         startDate = new Date(now.getFullYear(), now.getMonth() - i, 1);
         endDate = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59);
-        const mName = startDate.toLocaleDateString('pt-PT', { month: 'short' });
+        const mName = startDate.toLocaleDateString(language, { month: 'short' });
         label = mName.charAt(0).toUpperCase() + mName.slice(1).replace('.', '');
         subLabel = `${startDate.getFullYear()}`;
       }
@@ -125,7 +127,7 @@ export function TeamProductivityBarChart({ tasks, teams, sites }: TeamProductivi
     }
 
     return result;
-  }, [filteredTasks, timeframe]);
+  }, [filteredTasks, timeframe, t, language]);
 
   // Totais do período analisado
   const totalPrevistas = periodsData.reduce((acc, p) => acc + p.previstas, 0);
@@ -168,12 +170,10 @@ export function TeamProductivityBarChart({ tasks, teams, sites }: TeamProductivi
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
             <BarChart3 size={16} color="var(--primary)" />
-            <h3 style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-              Produtividade: Tarefas Previstas vs. Concluídas
+            <h3 style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>{t("Produtividade: Tarefas Previstas vs. Concluídas")}
             </h3>
           </div>
-          <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>
-            Relação de entregas programadas versus tarefas concluídas
+          <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>{t("Relação de entregas programadas versus tarefas concluídas")}
           </p>
         </div>
 
@@ -195,7 +195,7 @@ export function TeamProductivityBarChart({ tasks, teams, sites }: TeamProductivi
               cursor: 'pointer',
             }}
           >
-            <option value="all">Todas as Obras ({sites.length})</option>
+            <option value="all">{t('Todas as Obras ({count})', { count: sites.length })}</option>
             {sites.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -220,7 +220,7 @@ export function TeamProductivityBarChart({ tasks, teams, sites }: TeamProductivi
                 cursor: 'pointer',
               }}
             >
-              <option value="all">Todas as Equipas</option>
+              <option value="all">{t("Todas as Equipas")}</option>
               {teams.map((tm) => (
                 <option key={tm.id} value={tm.id}>
                   {tm.name}
@@ -252,8 +252,7 @@ export function TeamProductivityBarChart({ tasks, teams, sites }: TeamProductivi
                 backgroundColor: timeframe === 'semanal' ? 'var(--primary)' : 'transparent',
                 color: timeframe === 'semanal' ? '#ffffff' : 'var(--text-muted)',
               }}
-            >
-              Semanal
+            >{t("Semanal")}
             </button>
             <button
               type="button"
@@ -268,8 +267,7 @@ export function TeamProductivityBarChart({ tasks, teams, sites }: TeamProductivi
                 backgroundColor: timeframe === 'mensal' ? 'var(--primary)' : 'transparent',
                 color: timeframe === 'mensal' ? '#ffffff' : 'var(--text-muted)',
               }}
-            >
-              Mensal
+            >{t("Mensal")}
             </button>
           </div>
         </div>
@@ -280,18 +278,17 @@ export function TeamProductivityBarChart({ tasks, teams, sites }: TeamProductivi
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
             <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: '#94A3B8' }} />
-            <span style={{ color: 'var(--text-main)', fontSize: 11 }}>Previstas:</span>
+            <span style={{ color: 'var(--text-main)', fontSize: 11 }}>{t("Previstas:")}</span>
             <strong style={{ color: 'var(--text-main)', fontSize: 11 }}>{totalPrevistas}</strong>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
             <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: 'var(--primary)' }} />
-            <span style={{ color: 'var(--text-main)', fontSize: 11 }}>Concluídas:</span>
+            <span style={{ color: 'var(--text-main)', fontSize: 11 }}>{t("Concluídas:")}</span>
             <strong style={{ color: 'var(--primary)', fontSize: 11 }}>{totalConcluidas}</strong>
           </div>
         </div>
 
-        <div style={{ fontSize: 10, fontWeight: 700, color: completionRate >= 100 ? 'var(--success)' : 'var(--warning)' }}>
-          Taxa de Cumprimento: {completionRate}%
+        <div style={{ fontSize: 10, fontWeight: 700, color: completionRate >= 100 ? 'var(--success)' : 'var(--warning)' }}>{t("Taxa de Cumprimento:")}{' '}{completionRate}%
         </div>
       </div>
 
@@ -446,17 +443,17 @@ export function TeamProductivityBarChart({ tasks, teams, sites }: TeamProductivi
               {periodsData[hoveredIdx].label} ({periodsData[hoveredIdx].subLabel})
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, gap: 8 }}>
-              <span style={{ color: '#94A3B8' }}>Previstas:</span>
+              <span style={{ color: '#94A3B8' }}>{t("Previstas:")}</span>
               <strong style={{ color: 'var(--text-main)' }}>{periodsData[hoveredIdx].previstas}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, gap: 8 }}>
-              <span style={{ color: 'var(--primary)' }}>Concluídas:</span>
+              <span style={{ color: 'var(--primary)' }}>{t("Concluídas:")}</span>
               <strong style={{ color: 'var(--primary)' }}>{periodsData[hoveredIdx].concluidas}</strong>
             </div>
             {periodsData[hoveredIdx].previstas > 0 && (
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, gap: 8, marginTop: 3, paddingTop: 3, borderTop: '1px solid var(--border-color)' }}>
                 <span style={{ color: periodsData[hoveredIdx].isBelow ? 'var(--danger)' : 'var(--success)', fontWeight: 600 }}>
-                  {periodsData[hoveredIdx].isBelow ? 'Abaixo da meta' : 'Meta atingida'}
+                  {periodsData[hoveredIdx].isBelow ? t("Abaixo da meta") : t("Meta atingida")}
                 </span>
                 <strong>
                   {Math.round((periodsData[hoveredIdx].concluidas / periodsData[hoveredIdx].previstas) * 100)}%

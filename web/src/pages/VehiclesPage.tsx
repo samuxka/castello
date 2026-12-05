@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import React, { useState, useEffect } from 'react';
 import { CardsGridSkeleton, TableRowsSkeleton } from '../components/Skeletons';
 import {
@@ -38,6 +39,7 @@ interface VehiclesPageProps {
 }
 
 export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, showNotice }: VehiclesPageProps) {
+  const { t, language } = useLanguage();
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -317,28 +319,21 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       {/* Header */}
-      <div className="view-header" style={{ marginBottom: 0 }}>
-        <div>
-          <h1 className="view-title">Gestão de Carrinhas & Frota</h1>
-          <p className="view-description">
-            Acompanhamento de veículos de apoio às obras, motoristas alocados, quilometragem e inspeções periódicas
-          </p>
-        </div>
-
+      <div className="view-header view-header--actions" style={{ marginBottom: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <button
             onClick={exportCSV}
             className="btn-flat-secondary"
             style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}
           >
-            <Download size={15} /> Exportar CSV
+            <Download size={15} /> {t("Exportar CSV")}
           </button>
           <button
             onClick={openNewVehicleModal}
             className="btn-flat-primary"
             style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700 }}
           >
-            <Plus size={16} /> Nova Carrinha
+            <Plus size={16} /> {t("Nova Carrinha")}
           </button>
         </div>
       </div>
@@ -346,7 +341,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
       {/* KPI Cards */}
       <div className="kpi-row">
         <div className="kpi-box">
-          <div className="kpi-label">Frota Total</div>
+          <div className="kpi-label">{t("Frota Total")}</div>
           <div className="kpi-value" style={{ color: 'var(--primary)' }}>
             {totalVehicles}
           </div>
@@ -354,7 +349,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
         </div>
 
         <div className="kpi-box">
-          <div className="kpi-label">Em Serviço Ativo</div>
+          <div className="kpi-label">{t("Em Serviço Ativo")}</div>
           <div className="kpi-value" style={{ color: 'var(--success)' }}>
             {inServiceVehicles}
           </div>
@@ -362,7 +357,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
         </div>
 
         <div className="kpi-box">
-          <div className="kpi-label">Na Oficina / Revisão</div>
+          <div className="kpi-label">{t("Na Oficina / Revisão")}</div>
           <div
             className="kpi-value"
             style={{ color: maintenanceVehicles > 0 ? 'var(--warning)' : 'var(--text-main)' }}
@@ -373,7 +368,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
         </div>
 
         <div className="kpi-box">
-          <div className="kpi-label">Inspeções Próximas (30d)</div>
+          <div className="kpi-label">{t("Inspeções Próximas (30d)")}</div>
           <div
             className="kpi-value"
             style={{ color: urgentInspectionVehicles > 0 ? 'var(--danger)' : 'var(--success)' }}
@@ -435,12 +430,12 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                 outline: 'none',
               }}
             >
-              <option value="all">Todos os Tipos de Carrinha</option>
-              <option value="furgao">Furgão Fechado</option>
-              <option value="caixa_aberta">Caixa Aberta</option>
-              <option value="pickup">Pick-up</option>
-              <option value="passageiros">Mista (Passageiros)</option>
-              <option value="comercial_ligeiro">Ligeiro Comercial</option>
+              <option value="all">{t("Todos os Tipos de Carrinha")}</option>
+              <option value="furgao">{t("Furgão Fechado")}</option>
+              <option value="caixa_aberta">{t("Caixa Aberta")}</option>
+              <option value="pickup">{t("Pick-up")}</option>
+              <option value="passageiros">{t("Mista (Passageiros)")}</option>
+              <option value="comercial_ligeiro">{t("Ligeiro Comercial")}</option>
             </select>
           </div>
 
@@ -457,10 +452,10 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
               outline: 'none',
             }}
           >
-            <option value="all">Todos os Status</option>
-            <option value="em_servico">Em Serviço</option>
-            <option value="em_manutencao">Na Oficina</option>
-            <option value="parada">Parada / Reserva</option>
+            <option value="all">{t("Todos os Status")}</option>
+            <option value="em_servico">{t("Em Serviço")}</option>
+            <option value="em_manutencao">{t("Na Oficina")}</option>
+            <option value="parada">{t("Parada / Reserva")}</option>
           </select>
 
           {/* Ordenação (Sort By) */}
@@ -479,11 +474,11 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                 outline: 'none',
               }}
             >
-              <option value="plate-asc">Matrícula (A - Z)</option>
-              <option value="brand-asc">Marca / Modelo (A - Z)</option>
-              <option value="km-desc">KM Atual (Maior)</option>
-              <option value="km-asc">KM Atual (Menor)</option>
-              <option value="year-desc">Ano (Mais Recente)</option>
+              <option value="plate-asc">{t("Matrícula (A - Z)")}</option>
+              <option value="brand-asc">{t("Marca / Modelo (A - Z)")}</option>
+              <option value="km-desc">{t("KM Atual (Maior)")}</option>
+              <option value="km-asc">{t("KM Atual (Menor)")}</option>
+              <option value="year-desc">{t("Ano (Mais Recente)")}</option>
             </select>
           </div>
 
@@ -513,7 +508,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                 cursor: 'pointer',
               }}
             >
-              <List size={14} /> Lista
+              <List size={14} />{t("Lista")}
             </button>
             <button
               type="button"
@@ -531,7 +526,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                 cursor: 'pointer',
               }}
             >
-              <LayoutGrid size={14} /> Cards
+              <LayoutGrid size={14} />{t("Cards")}
             </button>
           </div>
         </div>
@@ -544,14 +539,14 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
             <table className="flat-table" style={{ width: '100%' }}>
               <thead>
                 <tr>
-                  <th>Carrinha / Matrícula</th>
-                  <th>Tipo & Combustível</th>
-                  <th>Condutor Atribuído</th>
-                  <th>Obra Alocada</th>
-                  <th>KM Atual</th>
-                  <th>Prazos & Inspeção</th>
-                  <th style={{ textAlign: 'center', width: 70 }}>Status</th>
-                  <th style={{ textAlign: 'right' }}>Ações</th>
+                  <th>{t("Carrinha / Matrícula")}</th>
+                  <th>{t("Tipo & Combustível")}</th>
+                  <th>{t("Condutor Atribuído")}</th>
+                  <th>{t("Obra Alocada")}</th>
+                  <th>{t("KM Atual")}</th>
+                  <th>{t("Prazos & Inspeção")}</th>
+                  <th style={{ textAlign: 'center', width: 70 }}>{t("Status")}</th>
+                  <th style={{ textAlign: 'right' }}>{t("Ações")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -650,7 +645,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                               <span>{v.assigned_driver_name}</span>
                             </div>
                           ) : (
-                            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Sem motorista fixo</span>
+                            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t("Sem motorista fixo")}</span>
                           )}
                         </td>
 
@@ -661,17 +656,17 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                               <span>{v.assigned_site_name}</span>
                             </div>
                           ) : (
-                            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Sede / Apoio Geral</span>
+                            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t("Sede / Apoio Geral")}</span>
                           )}
                         </td>
 
                         <td>
                           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-main)' }}>
-                            {v.current_km.toLocaleString('pt-PT')} km
+                            {v.current_km.toLocaleString(language)} km
                           </div>
                           {v.next_maintenance_km && (
                             <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                              Revisão aos {v.next_maintenance_km.toLocaleString('pt-PT')} km
+                              Revisão aos {v.next_maintenance_km.toLocaleString(language)} km
                             </div>
                           )}
                         </td>
@@ -688,11 +683,11 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                               }}
                             >
                               {isUrgentInspection && <AlertTriangle size={12} />}
-                              Insp: {v.next_inspection_date ? new Date(v.next_inspection_date).toLocaleDateString('pt-PT') : 'Não def.'}
+                              Insp: {v.next_inspection_date ? new Date(v.next_inspection_date).toLocaleDateString(language) : t("Não def.")}
                             </span>
                             {v.insurance_expiry_date && (
                               <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                                Seguro: {new Date(v.insurance_expiry_date).toLocaleDateString('pt-PT')}
+                                Seguro: {new Date(v.insurance_expiry_date).toLocaleDateString(language)}
                               </span>
                             )}
                           </div>
@@ -700,7 +695,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
 
                         <td style={{ textAlign: 'center' }}>
                           <span
-                            title={badge.label}
+                            title={t(badge.label)}
                             style={{
                               width: 14,
                               height: 14,
@@ -731,7 +726,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                               style={{ padding: '6px 10px', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}
                               title="Abrir página completa com Inventário, Relatórios e Manutenção"
                             >
-                              <Wrench size={13} /> Detalhes & Inventário
+                              <Wrench size={13} />{' '}{t("Detalhes & Inventário")}
                             </button>
                             <button
                               onClick={() => openEditVehicleModal(v)}
@@ -867,7 +862,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                           flexShrink: 0,
                         }}
                       >
-                        {badge.label}
+                        {t(badge.label)}
                       </span>
                     </div>
 
@@ -880,18 +875,18 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                       </div>
 
                       <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', borderRadius: 6, backgroundColor: 'var(--bg-card-subtle)' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>Quilometragem:</span>
-                        <strong style={{ color: 'var(--primary)' }}>{v.current_km.toLocaleString('pt-PT')} km</strong>
+                        <span style={{ color: 'var(--text-muted)' }}>{t("Quilometragem:")}</span>
+                        <strong style={{ color: 'var(--primary)' }}>{v.current_km.toLocaleString(language)} km</strong>
                       </div>
 
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-muted)', marginTop: 2 }}>
                         <User size={13} color="var(--primary)" />
-                        <span>{v.assigned_driver_name ? `Motorista: ${v.assigned_driver_name}` : 'Sem motorista fixo'}</span>
+                        <span>{v.assigned_driver_name ? `Motorista: ${v.assigned_driver_name}` : t("Sem motorista fixo")}</span>
                       </div>
 
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-muted)' }}>
                         <Building2 size={13} />
-                        <span>{v.assigned_site_name ? `Obra: ${v.assigned_site_name}` : 'Sede / Apoio Geral'}</span>
+                        <span>{v.assigned_site_name ? `Obra: ${v.assigned_site_name}` : t("Sede / Apoio Geral")}</span>
                       </div>
 
                       <div
@@ -909,7 +904,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                       >
                         <Calendar size={13} />
                         <span style={{ fontWeight: isUrgentInspection ? 700 : 500 }}>
-                          Insp: {v.next_inspection_date ? new Date(v.next_inspection_date).toLocaleDateString('pt-PT') : 'Não def.'}
+                          Insp: {v.next_inspection_date ? new Date(v.next_inspection_date).toLocaleDateString(language) : t("Não def.")}
                         </span>
                       </div>
                     </div>
@@ -933,7 +928,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                         className="btn-flat-primary"
                         style={{ padding: '4px 10px', fontSize: 11, fontWeight: 700 }}
                       >
-                        Abrir Página
+                        {t("Abrir Página")}
                       </button>
                       <button
                         onClick={() => openEditVehicleModal(v)}
@@ -999,7 +994,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <Truck size={20} color="var(--primary)" />
                 <h2 style={{ fontSize: 17, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                  {editingVehicle ? 'Editar Carrinha da Frota' : 'Cadastrar Nova Carrinha'}
+                  {editingVehicle ? t("Editar Carrinha da Frota") : t("Cadastrar Nova Carrinha")}
                 </h2>
               </div>
               <button
@@ -1013,7 +1008,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
             <form onSubmit={handleSave} style={{ padding: '18px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div className="responsive-form-grid-3">
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Matrícula / Placa *</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Matrícula / Placa *")}</label>
                   <input
                     type="text"
                     required
@@ -1025,7 +1020,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Marca *</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Marca *")}</label>
                   <input
                     type="text"
                     required
@@ -1037,7 +1032,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Modelo *</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Modelo *")}</label>
                   <input
                     type="text"
                     required
@@ -1051,22 +1046,22 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
 
               <div className="responsive-form-grid-3">
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Tipo de Carrinha</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Tipo de Carrinha")}</label>
                   <select
                     value={vehicleType}
                     onChange={(e) => setVehicleType(e.target.value as VehicleType)}
                     style={{ padding: '10px 12px' }}
                   >
-                    <option value="furgao">Furgão Fechado</option>
-                    <option value="caixa_aberta">Caixa Aberta</option>
-                    <option value="pickup">Pick-up / Caixa Longa</option>
-                    <option value="passageiros">Mista (Passageiros)</option>
-                    <option value="comercial_ligeiro">Ligeiro Comercial</option>
+                    <option value="furgao">{t("Furgão Fechado")}</option>
+                    <option value="caixa_aberta">{t("Caixa Aberta")}</option>
+                    <option value="pickup">{t("Pick-up / Caixa Longa")}</option>
+                    <option value="passageiros">{t("Mista (Passageiros)")}</option>
+                    <option value="comercial_ligeiro">{t("Ligeiro Comercial")}</option>
                   </select>
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Ano de Fabrico</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Ano de Fabrico")}</label>
                   <input
                     type="number"
                     placeholder="Ex: 2022"
@@ -1077,7 +1072,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>KM Atual *</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("KM Atual *")}</label>
                   <input
                     type="number"
                     min="0"
@@ -1091,13 +1086,13 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
 
               <div className="responsive-form-grid-2">
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Motorista / Condutor Habitual</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Motorista / Condutor Habitual")}</label>
                   <select
                     value={assignedDriverId}
                     onChange={(e) => setAssignedDriverId(e.target.value)}
                     style={{ padding: '10px 12px' }}
                   >
-                    <option value="">Nenhum (Sem condutor fixo)</option>
+                    <option value="">{t("Nenhum (Sem condutor fixo)")}</option>
                     {employees.map((emp) => (
                       <option key={emp.id} value={emp.id}>
                         {emp.full_name} ({emp.job_title})
@@ -1107,13 +1102,13 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Obra Atual Atribuída</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Obra Atual Atribuída")}</label>
                   <select
                     value={assignedSiteId}
                     onChange={(e) => setAssignedSiteId(e.target.value)}
                     style={{ padding: '10px 12px' }}
                   >
-                    <option value="">Apoio Geral / Sede da Firma</option>
+                    <option value="">{t("Apoio Geral / Sede da Firma")}</option>
                     {sites.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
@@ -1125,7 +1120,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
 
               <div className="responsive-form-grid-3">
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Próxima Inspeção Periódica</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Próxima Inspeção Periódica")}</label>
                   <input
                     type="date"
                     value={nextInspectionDate}
@@ -1135,7 +1130,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Revisão aos (KM)</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Revisão aos (KM)")}</label>
                   <input
                     type="number"
                     placeholder="Ex: 120000"
@@ -1146,7 +1141,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Vencimento do Seguro</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Vencimento do Seguro")}</label>
                   <input
                     type="date"
                     value={insuranceExpiryDate}
@@ -1158,37 +1153,37 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
 
               <div className="responsive-form-grid-2">
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Combustível</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Combustível")}</label>
                   <select
                     value={fuelType}
                     onChange={(e) => setFuelType(e.target.value)}
                     style={{ padding: '10px 12px' }}
                   >
-                    <option value="Gasóleo (Diesel)">Gasóleo (Diesel)</option>
-                    <option value="Gasolina">Gasolina</option>
-                    <option value="Elétrico">Elétrico</option>
-                    <option value="Híbrido">Híbrido</option>
-                    <option value="GPL">GPL</option>
+                    <option value="Gasóleo (Diesel)">{t("Gasóleo (Diesel)")}</option>
+                    <option value="Gasolina">{t("Gasolina")}</option>
+                    <option value="Elétrico">{t("Elétrico")}</option>
+                    <option value="Híbrido">{t("Híbrido")}</option>
+                    <option value="GPL">{t("GPL")}</option>
                   </select>
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Estado / Status</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Estado / Status")}</label>
                   <select
                     value={status}
                     onChange={(e) => setStatus(e.target.value as VehicleStatus)}
                     style={{ padding: '10px 12px' }}
                   >
-                    <option value="em_servico">Em Serviço Ativo</option>
-                    <option value="em_manutencao">Na Oficina / Revisão</option>
-                    <option value="parada">Parada / Em Reserva</option>
+                    <option value="em_servico">{t("Em Serviço Ativo")}</option>
+                    <option value="em_manutencao">{t("Na Oficina / Revisão")}</option>
+                    <option value="parada">{t("Parada / Em Reserva")}</option>
                   </select>
                 </div>
               </div>
 
               <div className="flat-form-group">
                 <label style={{ fontSize: 12, fontWeight: 700, marginBottom: 6, display: 'block' }}>
-                  Foto da Carrinha (Upload)
+                  {t("Foto da Carrinha (Upload)")}
                 </label>
 
                 {photoUrl ? (
@@ -1205,7 +1200,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                   >
                     <img
                       src={photoUrl}
-                      alt="Prévia Carrinha"
+                      alt={t("Prévia Carrinha")}
                       style={{
                         width: 58,
                         height: 58,
@@ -1239,7 +1234,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                           }}
                         >
                           <Upload size={12} />
-                          {uploadingPhoto ? 'A enviar...' : 'Substituir Foto'}
+                          {uploadingPhoto ? t("A enviar...") : t("Substituir Foto")}
                           <input
                             type="file"
                             accept="image/*"
@@ -1254,7 +1249,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                           className="btn-flat-secondary"
                           style={{ padding: '3px 8px', fontSize: 11, color: 'var(--danger)' }}
                         >
-                          <Trash2 size={12} /> Remover
+                          <Trash2 size={12} />{t("Remover")}
                         </button>
                       </div>
                     </div>
@@ -1303,7 +1298,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                     </div>
                     <div>
                       <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--primary)' }}>
-                        {uploadingPhoto ? 'A enviar imagem para a nuvem...' : 'Clique para carregar a foto da carrinha'}
+                        {uploadingPhoto ? t("A enviar imagem para a nuvem...") : t("Clique para carregar a foto da carrinha")}
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
                         PNG, JPG ou WEBP (Upload direto do computador/telemóvel)
@@ -1314,7 +1309,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
               </div>
 
               <div className="flat-form-group">
-                <label style={{ fontSize: 12, fontWeight: 700 }}>Observações / Histórico de Reparos</label>
+                <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Observações / Histórico de Reparos")}</label>
                 <textarea
                   rows={2}
                   placeholder="Informações sobre pneus, trocas recentes, avarias ou número da apólice..."
@@ -1331,7 +1326,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                   className="btn-flat-secondary"
                   style={{ padding: '10px 16px', fontSize: 13 }}
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button
                   type="submit"
@@ -1340,7 +1335,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                   style={{ padding: '10px 20px', fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}
                 >
                   <Save size={16} />
-                  {saving ? 'Salvando...' : 'Salvar Carrinha'}
+                  {saving ? t("Salvando...") : t("Salvar Carrinha")}
                 </button>
               </div>
             </form>

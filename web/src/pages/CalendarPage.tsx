@@ -1,3 +1,5 @@
+import { weekdayLabels } from '../lib/localeFormat';
+import { useLanguage } from '../context/LanguageContext';
 import React, { useState, useEffect, useMemo } from 'react';
 import { CalendarSkeleton } from '../components/Skeletons';
 import {
@@ -62,6 +64,8 @@ import {
 import { customConfirm, customAlert } from '../context/DialogContext';
 
 interface CalendarPageProps {
+  searchEventId?: string;
+  onSearchEventHandled?: () => void;
   companyId?: string;
   sites: ConstructionSite[];
   employees: EmployeeProfile[];
@@ -101,31 +105,7 @@ const SUBTYPE_OPTIONS: Record<string, string[]> = {
   personalizado: ['Evento corporativo', 'Marco interno', 'Treinamento', 'Outro'],
 };
 
-const MONTH_NAMES = [
-  'Janeiro',
-  'Fevereiro',
-  'Março',
-  'Abril',
-  'Maio',
-  'Junho',
-  'Julho',
-  'Agosto',
-  'Setembro',
-  'Outubro',
-  'Novembro',
-  'Dezembro',
-];
 
-const WEEKDAYS_SHORT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
-const WEEKDAYS_FULL = [
-  'Segunda-feira',
-  'Terça-feira',
-  'Quarta-feira',
-  'Quinta-feira',
-  'Sexta-feira',
-  'Sábado',
-  'Domingo',
-];
 
 function normalizeCategoryGroup(cat: EventCategory): 'etapa_obra' | 'tarefa' | 'material' | 'equipa' | 'compromisso' | 'personalizado' {
   switch (cat) {
@@ -253,6 +233,8 @@ function isDateWithinEvent(dateStr: string, evt: CalendarEvent): boolean {
 }
 
 export function CalendarPage({
+  searchEventId,
+  onSearchEventHandled,
   companyId,
   sites,
   employees,
@@ -263,6 +245,7 @@ export function CalendarPage({
   onDataChanged,
   showNotice,
 }: CalendarPageProps) {
+  const { t, language } = useLanguage();
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -291,6 +274,15 @@ export function CalendarPage({
 
   // Painéis e Modais
   const [selectedEventDetail, setSelectedEventDetail] = useState<CalendarEvent | null>(null);
+  useEffect(() => {
+    const event = searchEventId && events.find(item => item.id === searchEventId);
+    if (event) {
+      setCurrentDate(new Date(event.event_date + 'T12:00:00'));
+      setSelectedDateStr(event.event_date);
+      setSelectedEventDetail(event);
+      onSearchEventHandled?.();
+    }
+  }, [events, searchEventId, onSearchEventHandled]);
   const [alertsPanelOpen, setAlertsPanelOpen] = useState(false);
   const [gcalSettingsOpen, setGcalSettingsOpen] = useState(false);
   const [stageGeneratorModalOpen, setStageGeneratorModalOpen] = useState(false);
@@ -604,11 +596,11 @@ export function CalendarPage({
         dateObj: d,
         dateStr: d.toISOString().slice(0, 10),
         dayNum: d.getDate(),
-        dayNameShort: WEEKDAYS_SHORT[i],
-        dayNameFull: WEEKDAYS_FULL[i],
+        dayNameShort: d.toLocaleDateString(language, { weekday: 'short' }),
+        dayNameFull: d.toLocaleDateString(language, { weekday: 'long' }),
       };
     });
-  }, [selectedDateStr]);
+  }, [selectedDateStr, language]);
 
   const handleNavigatePeriod = (dir: -1 | 1) => {
     if (viewMode === 'dia') {
@@ -636,16 +628,15 @@ export function CalendarPage({
   const periodLabel = useMemo(() => {
     if (viewMode === 'dia') {
       const d = new Date(selectedDateStr + 'T12:00:00');
-      const wd = WEEKDAYS_FULL[(d.getDay() + 6) % 7];
-      return `${wd}, ${d.getDate()} de ${MONTH_NAMES[d.getMonth()]} de ${d.getFullYear()}`;
+      return d.toLocaleDateString(language, { dateStyle: 'full' });
     }
     if (viewMode === 'semana') {
       const first = currentWeekDays[0];
       const last = currentWeekDays[6];
       return `${formatDatePt(first.dateStr)} — ${formatDatePt(last.dateStr)}`;
     }
-    return `${MONTH_NAMES[month]} de ${year}`;
-  }, [viewMode, selectedDateStr, currentWeekDays, month, year]);
+    return new Date(year, month, 1).toLocaleDateString(language, { month: 'long', year: 'numeric' });
+  }, [viewMode, selectedDateStr, currentWeekDays, month, year, language]);
 
   // ==========================================================================
   // INDICADORES DINÂMICOS (CARDS DE RESUMO) E CENTRAL DE ALERTAS
@@ -1257,25 +1248,15 @@ export function CalendarPage({
       {/* 1. CABEÇALHO PRINCIPAL DO CALENDÁRIO                                 */}
       {/* ==================================================================== */}
       <div
-        className="view-header"
+        className="view-header view-header--actions"
         style={{
           marginBottom: 0,
           display: 'flex',
-          justifyContent: 'space-between',
           alignItems: 'flex-start',
           flexWrap: 'wrap',
           gap: 16,
         }}
       >
-        <div>
-          <h1 className="view-title" style={{ margin: 0 }}>
-            Calendário
-          </h1>
-          <p className="view-description" style={{ margin: '4px 0 0' }}>
-            Planeamento e acompanhamento das atividades
-          </p>
-        </div>
-
         <div className="calendar-header-actions">
           {/* Alternância entre visualizações: Dia, Semana, Mês e Cronograma */}
           <div
@@ -1314,7 +1295,7 @@ export function CalendarPage({
                   transition: 'all 0.15s ease',
                 }}
               >
-                {tab.label}
+                {t(tab.label)}
               </button>
             ))}
           </div>
@@ -1333,10 +1314,10 @@ export function CalendarPage({
               position: 'relative',
               borderColor: systemAlerts.some((a) => a.severity === 'danger') ? 'var(--danger)' : undefined,
             }}
-            title="Central de Alertas e Conflitos"
+            title={t("Central de Alertas e Conflitos")}
           >
             <Bell size={15} color={systemAlerts.length > 0 ? 'var(--warning)' : 'var(--text-muted)'} />
-            <span>Alertas</span>
+            <span>{t("Alertas")}</span>
             {systemAlerts.length > 0 && (
               <span
                 style={{
@@ -1359,7 +1340,7 @@ export function CalendarPage({
             onClick={() => setGcalSettingsOpen(true)}
             className="btn-flat-secondary"
             style={{ padding: '7px 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-            title="Configurar Integração com Google Calendar"
+            title={t("Configurar Integração com Google Calendar")}
           >
             <CalendarIcon size={15} color="var(--primary)" />
             <span>Google Calendar</span>
@@ -1372,7 +1353,7 @@ export function CalendarPage({
             className="btn-flat-primary"
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, padding: '8px 16px' }}
           >
-            <Plus size={16} /> Novo evento
+            <Plus size={16} />{' '}{t("Novo evento")}
           </button>
         </div>
       </div>
@@ -1390,14 +1371,14 @@ export function CalendarPage({
         {/* Card 1: Eventos programados */}
         <div className="content-panel" style={{ padding: '16px 18px', margin: 0 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>Eventos programados</span>
+            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>{t("Eventos programados")}</span>
             <CalendarIcon size={16} color="var(--primary)" />
           </div>
           <div style={{ fontSize: 26, fontWeight: 800, color: 'var(--text-main)' }}>
             {kpiMetrics.scheduledCount}
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-            Atividades registadas no período selecionado
+            {t("Atividades registadas no período selecionado")}
           </div>
         </div>
 
@@ -1409,17 +1390,17 @@ export function CalendarPage({
             setDateRangeStart(todayStr);
             setDateRangeEnd(addDaysStr(todayStr, 7));
           }}
-          title="Clique para filtrar atividades dos próximos 7 dias"
+          title={t("Clique para filtrar atividades dos próximos 7 dias")}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>Prazos próximos</span>
+            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>{t("Prazos próximos")}</span>
             <Clock size={16} color="#F59E0B" />
           </div>
           <div style={{ fontSize: 26, fontWeight: 800, color: '#F59E0B' }}>
             {kpiMetrics.upcomingCount}
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-            Com vencimento nos próximos 7 dias
+            {t("Com vencimento nos próximos 7 dias")}
           </div>
         </div>
 
@@ -1428,31 +1409,31 @@ export function CalendarPage({
           className="content-panel"
           style={{ padding: '16px 18px', margin: 0, cursor: 'pointer' }}
           onClick={() => setStatusFilter(statusFilter === 'atrasado' ? 'all' : 'atrasado')}
-          title="Clique para filtrar atividades atrasadas"
+          title={t("Clique para filtrar atividades atrasadas")}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>Atividades atrasadas</span>
+            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>{t("Atividades atrasadas")}</span>
             <AlertTriangle size={16} color="#EF4444" />
           </div>
           <div style={{ fontSize: 26, fontWeight: 800, color: kpiMetrics.overdueCount > 0 ? '#EF4444' : 'var(--success)' }}>
             {kpiMetrics.overdueCount}
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-            Tarefas e etapas fora do prazo previsto
+            {t("Tarefas e etapas fora do prazo previsto")}
           </div>
         </div>
 
         {/* Card 4: Obras em andamento */}
         <div className="content-panel" style={{ padding: '16px 18px', margin: 0 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>Obras em andamento</span>
+            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>{t("Obras em andamento")}</span>
             <Building2 size={16} color="#10B981" />
           </div>
           <div style={{ fontSize: 26, fontWeight: 800, color: '#10B981' }}>
             {kpiMetrics.activeSitesCount}
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-            Empreitadas ativas com cronograma ativo
+            {t("Empreitadas ativas com cronograma ativo")}
           </div>
         </div>
       </div>
@@ -1485,13 +1466,13 @@ export function CalendarPage({
               style={{ padding: '4px 8px', fontSize: 11 }}
               onClick={() => setAlertsPanelOpen(false)}
             >
-              Fechar
+              {t("Fechar")}
             </button>
           </div>
 
           {systemAlerts.length === 0 ? (
             <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '8px 0' }}>
-              Nenhum alerta pendente ou conflito de disponibilidade detetado.
+              {t("Nenhum alerta pendente ou conflito de disponibilidade detetado.")}
             </div>
           ) : (
             <div
@@ -1571,7 +1552,7 @@ export function CalendarPage({
                 onClick={() => handleNavigatePeriod(-1)}
                 className="btn-flat-secondary"
                 style={{ padding: '6px 10px' }}
-                title="Período Anterior"
+                title={t("Período Anterior")}
               >
                 <ChevronLeft size={16} />
               </button>
@@ -1581,14 +1562,14 @@ export function CalendarPage({
                 className="btn-flat-secondary"
                 style={{ padding: '6px 12px', fontSize: 12, fontWeight: 700 }}
               >
-                Hoje
+                {t("Hoje")}
               </button>
               <button
                 type="button"
                 onClick={() => handleNavigatePeriod(1)}
                 className="btn-flat-secondary"
                 style={{ padding: '6px 10px' }}
-                title="Próximo Período"
+                title={t("Próximo Período")}
               >
                 <ChevronRight size={16} />
               </button>
@@ -1609,7 +1590,7 @@ export function CalendarPage({
               />
               <input
                 type="text"
-                placeholder="Pesquisar título, descrição, obra..."
+                placeholder={t("Pesquisar título, descrição, obra...")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 style={{
@@ -1634,7 +1615,7 @@ export function CalendarPage({
                 className="btn-flat-secondary"
                 style={{ padding: '7px 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}
               >
-                <Layers size={14} color="var(--primary)" /> + Configurar Etapas da Obra
+                <Layers size={14} color="var(--primary)" />{' '}{t("+ Configurar Etapas da Obra")}
               </button>
             )}
 
@@ -1645,7 +1626,7 @@ export function CalendarPage({
               style={{ padding: '7px 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               <Filter size={14} />
-              <span>Filtros</span>
+              <span>{t("Filtros")}</span>
             </button>
 
             {hasActiveFilters && (
@@ -1655,7 +1636,7 @@ export function CalendarPage({
                 className="btn-flat-danger"
                 style={{ padding: '7px 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
               >
-                <RotateCcw size={13} /> Limpar filtros
+                <RotateCcw size={13} />{' '}{t("Limpar filtros")}
               </button>
             )}
           </div>
@@ -1675,7 +1656,7 @@ export function CalendarPage({
             {/* Filtro por Obra */}
             <div>
               <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>
-                OBRA
+                {t("OBRA")}
               </label>
               <select
                 value={siteFilter}
@@ -1690,7 +1671,7 @@ export function CalendarPage({
                   fontSize: 12,
                 }}
               >
-                <option value="all">Todas as Obras</option>
+                <option value="all">{t("Todas as Obras")}</option>
                 {sites.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -1702,7 +1683,7 @@ export function CalendarPage({
             {/* Filtro por Funcionário */}
             <div>
               <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>
-                FUNCIONÁRIO
+                {t("FUNCIONÁRIO")}
               </label>
               <select
                 value={employeeFilter}
@@ -1717,7 +1698,7 @@ export function CalendarPage({
                   fontSize: 12,
                 }}
               >
-                <option value="all">Todos os Funcionários</option>
+                <option value="all">{t("Todos os Funcionários")}</option>
                 {employees.map((emp) => (
                   <option key={emp.id} value={emp.id}>
                     {emp.full_name}
@@ -1729,7 +1710,7 @@ export function CalendarPage({
             {/* Filtro por Equipa */}
             <div>
               <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>
-                EQUIPA
+                {t("EQUIPA")}
               </label>
               <select
                 value={teamFilter}
@@ -1744,7 +1725,7 @@ export function CalendarPage({
                   fontSize: 12,
                 }}
               >
-                <option value="all">Todas as Equipas</option>
+                <option value="all">{t("Todas as Equipas")}</option>
                 {teams.map((tm) => (
                   <option key={tm.id} value={tm.id}>
                     {tm.name}
@@ -1756,7 +1737,7 @@ export function CalendarPage({
             {/* Filtro por Tipo de Evento */}
             <div>
               <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>
-                TIPO DE EVENTO
+                {t("TIPO DE EVENTO")}
               </label>
               <select
                 value={categoryFilter}
@@ -1771,20 +1752,20 @@ export function CalendarPage({
                   fontSize: 12,
                 }}
               >
-                <option value="all">Todos os Tipos</option>
-                <option value="etapa_obra">Etapas de Obras</option>
-                <option value="tarefa">Tarefas</option>
-                <option value="material">Materiais & Entregas</option>
-                <option value="equipa">Equipas, Férias & RH</option>
-                <option value="compromisso">Compromissos & Vistorias</option>
-                <option value="personalizado">Eventos Personalizados</option>
+                <option value="all">{t("Todos os Tipos")}</option>
+                <option value="etapa_obra">{t("Etapas de Obras")}</option>
+                <option value="tarefa">{t("Tarefas")}</option>
+                <option value="material">{t("Materiais & Entregas")}</option>
+                <option value="equipa">{t("Equipas, Férias & RH")}</option>
+                <option value="compromisso">{t("Compromissos & Vistorias")}</option>
+                <option value="personalizado">{t("Eventos Personalizados")}</option>
               </select>
             </div>
 
             {/* Filtro por Estado */}
             <div>
               <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>
-                ESTADO
+                {t("ESTADO")}
               </label>
               <select
                 value={statusFilter}
@@ -1799,19 +1780,19 @@ export function CalendarPage({
                   fontSize: 12,
                 }}
               >
-                <option value="all">Todos os Estados</option>
-                <option value="planeado">Planeado</option>
-                <option value="em_andamento">Em andamento</option>
-                <option value="concluido">Concluído</option>
-                <option value="atrasado">Atrasado</option>
-                <option value="cancelado">Cancelado</option>
+                <option value="all">{t("Todos os Estados")}</option>
+                <option value="planeado">{t("Planeado")}</option>
+                <option value="em_andamento">{t("Em andamento")}</option>
+                <option value="concluido">{t("Concluído")}</option>
+                <option value="atrasado">{t("Atrasado")}</option>
+                <option value="cancelado">{t("Cancelado")}</option>
               </select>
             </div>
 
             {/* Filtro por Prioridade */}
             <div>
               <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>
-                PRIORIDADE
+                {t("PRIORIDADE")}
               </label>
               <select
                 value={priorityFilter}
@@ -1826,18 +1807,18 @@ export function CalendarPage({
                   fontSize: 12,
                 }}
               >
-                <option value="all">Todas as Prioridades</option>
-                <option value="baixa">Baixa</option>
-                <option value="media">Média</option>
-                <option value="alta">Alta</option>
-                <option value="urgente">Urgente</option>
+                <option value="all">{t("Todas as Prioridades")}</option>
+                <option value="baixa">{t("Baixa")}</option>
+                <option value="media">{t("Média")}</option>
+                <option value="alta">{t("Alta")}</option>
+                <option value="urgente">{t("Urgente")}</option>
               </select>
             </div>
 
             {/* Intervalo de Datas */}
             <div>
               <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>
-                DE (DATA)
+                {t("DE (DATA)")}
               </label>
               <input
                 type="date"
@@ -1857,7 +1838,7 @@ export function CalendarPage({
 
             <div>
               <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>
-                ATÉ (DATA)
+                {t("ATÉ (DATA)")}
               </label>
               <input
                 type="date"
@@ -1898,7 +1879,7 @@ export function CalendarPage({
                     marginBottom: 8,
                   }}
                 >
-                  {WEEKDAYS_SHORT.map((wd) => (
+                  {weekdayLabels(language).map((wd) => (
                     <div
                       key={wd}
                       style={{
@@ -2027,7 +2008,7 @@ export function CalendarPage({
                                   setSelectedDateStr(dateStr);
                                   setSelectedEventDetail(ev);
                                 }}
-                                title={`${ev.title} (${catMeta.label})${ev.site_name ? ` • ${ev.site_name}` : ''}`}
+                                title={`${ev.title} (${t(catMeta.label)})${ev.site_name ? ` • ${ev.site_name}` : ''}`}
                                 style={{
                                   fontSize: 10,
                                   fontWeight: 600,
@@ -2107,7 +2088,7 @@ export function CalendarPage({
                 >
                   <div>
                     <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase' }}>
-                      Agenda do Dia
+                      {t("Agenda do Dia")}
                     </div>
                     <h3 style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-main)', margin: '2px 0 0' }}>
                       {formatDatePt(selectedDateStr)}
@@ -2120,14 +2101,14 @@ export function CalendarPage({
                     className="btn-flat-primary"
                     style={{ padding: '6px 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
                   >
-                    <Plus size={14} /> Adicionar
+                    <Plus size={14} />{' '}{t("Adicionar")}
                   </button>
                 </div>
 
                 {selectedDayEvents.length === 0 ? (
                   <div style={{ textAlign: 'center', padding: '36px 16px', color: 'var(--text-muted)' }}>
                     <CalendarIcon size={32} style={{ opacity: 0.25, marginBottom: 8 }} />
-                    <p style={{ fontSize: 13, margin: 0 }}>Nenhuma atividade programada para esta data.</p>
+                    <p style={{ fontSize: 13, margin: 0 }}>{t("Nenhuma atividade programada para esta data.")}</p>
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -2165,7 +2146,7 @@ export function CalendarPage({
                                   color: catMeta.color,
                                 }}
                               >
-                                {ev.event_subtype || catMeta.label}
+                                {ev.event_subtype || t(catMeta.label)}
                               </span>
                               <span
                                 style={{
@@ -2177,7 +2158,7 @@ export function CalendarPage({
                                   color: stMeta.color,
                                 }}
                               >
-                                {stMeta.label}
+                                {t(stMeta.label)}
                               </span>
                               <span
                                 style={{
@@ -2189,7 +2170,7 @@ export function CalendarPage({
                                   color: prioMeta.color,
                                 }}
                               >
-                                {prioMeta.label}
+                                {t(prioMeta.label)}
                               </span>
                             </div>
 
@@ -2197,7 +2178,7 @@ export function CalendarPage({
                               type="button"
                               onClick={(e) => handleToggleCompleted(ev, e)}
                               style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
-                              title={ev.is_completed ? 'Reabrir' : 'Concluir'}
+                              title={ev.is_completed ? t("Reabrir") : t("Concluir")}
                             >
                               {ev.is_completed ? (
                                 <CheckCircle2 size={18} color="var(--success)" />
@@ -2222,7 +2203,7 @@ export function CalendarPage({
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                               <Clock size={12} />
                               {ev.all_day || !ev.start_time
-                                ? 'Dia inteiro'
+                                ? t("Dia inteiro")
                                 : `${ev.start_time}${ev.end_time ? ` - ${ev.end_time}` : ''}`}
                             </span>
                             {ev.site_name && (
@@ -2267,7 +2248,7 @@ export function CalendarPage({
                   }}
                 >
                   <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', alignSelf: 'center' }}>
-                    HORA
+                    {t("HORA")}
                   </div>
                   {currentWeekDays.map((wd) => {
                     const isToday = wd.dateStr === todayStr;
@@ -2314,7 +2295,7 @@ export function CalendarPage({
                   }}
                 >
                   <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', alignSelf: 'center' }}>
-                    DIA INTEIRO
+                    {t("DIA INTEIRO")}
                   </div>
                   {currentWeekDays.map((wd) => {
                     const allDayEvts = filteredEvents.filter(
@@ -2449,7 +2430,7 @@ export function CalendarPage({
                                     )}
                                     {hasOverlap && (
                                       <div style={{ fontSize: 9, fontWeight: 800, color: '#EF4444', marginTop: 2 }}>
-                                        Sobreposição
+                                        {t("Sobreposição")}
                                       </div>
                                     )}
                                   </div>
@@ -2495,7 +2476,7 @@ export function CalendarPage({
                   className="btn-flat-primary"
                   style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}
                 >
-                  <Plus size={14} /> Novo Evento neste Dia
+                  <Plus size={14} />{' '}{t("Novo Evento neste Dia")}
                 </button>
               </div>
 
@@ -2543,11 +2524,11 @@ export function CalendarPage({
                             }}
                           >
                             <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--primary)' }}>
-                              {ev.all_day || !ev.start_time ? 'DIA INTEIRO' : ev.start_time}
+                              {ev.all_day || !ev.start_time ? t("DIA INTEIRO") : ev.start_time}
                             </div>
                             {!ev.all_day && ev.end_time && (
                               <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>
-                                até {ev.end_time}
+                                {t("até")}{' '}{ev.end_time}
                               </div>
                             )}
                           </div>
@@ -2564,7 +2545,7 @@ export function CalendarPage({
                                   color: catMeta.color,
                                 }}
                               >
-                                {ev.event_subtype || catMeta.label}
+                                {ev.event_subtype || t(catMeta.label)}
                               </span>
                               <span
                                 style={{
@@ -2576,7 +2557,7 @@ export function CalendarPage({
                                   color: prioMeta.color,
                                 }}
                               >
-                                Prioridade {prioMeta.label}
+                                {t("Prioridade")}{' '}{t(prioMeta.label)}
                               </span>
                               <span
                                 style={{
@@ -2588,7 +2569,7 @@ export function CalendarPage({
                                   color: stMeta.color,
                                 }}
                               >
-                                {stMeta.label}
+                                {t(stMeta.label)}
                               </span>
                             </div>
 
@@ -2613,18 +2594,18 @@ export function CalendarPage({
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, fontSize: 12, color: 'var(--text-muted)' }}>
                               {ev.site_name && (
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                  <Building2 size={13} color="var(--primary)" /> <strong>Obra:</strong> {ev.site_name}
+                                  <Building2 size={13} color="var(--primary)" /> <strong>{t("Obra:")}</strong> {ev.site_name}
                                 </span>
                               )}
                               {(ev.assigned_employee_name || ev.assigned_team_name) && (
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                  <User size={13} color="var(--primary)" /> <strong>Responsável:</strong>{' '}
+                                  <User size={13} color="var(--primary)" /> <strong>{t("Responsável:")}</strong>{' '}
                                   {ev.assigned_employee_name || ev.assigned_team_name}
                                 </span>
                               )}
                               {ev.supplier_name && (
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                  <Package size={13} color="#F59E0B" /> <strong>Fornecedor:</strong> {ev.supplier_name}
+                                  <Package size={13} color="#F59E0B" /> <strong>{t("Fornecedor:")}</strong> {ev.supplier_name}
                                 </span>
                               )}
                             </div>
@@ -2640,7 +2621,7 @@ export function CalendarPage({
                             style={{ padding: '6px 10px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4 }}
                           >
                             <CheckCircle2 size={13} />
-                            {ev.is_completed ? 'Concluído' : 'Concluir'}
+                            {ev.is_completed ? t("Concluído") : t("Concluir")}
                           </button>
 
                           <button
@@ -2649,7 +2630,7 @@ export function CalendarPage({
                             className="btn-flat-secondary"
                             style={{ padding: '6px 10px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4 }}
                           >
-                            <Edit2 size={13} /> Editar
+                            <Edit2 size={13} /> {t("Editar")}
                           </button>
                         </div>
                       </div>
@@ -2679,28 +2660,28 @@ export function CalendarPage({
               >
                 <div>
                   <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                    Cronograma de Etapas e Obras (Gantt)
+                    {t("Cronograma de Etapas e Obras (Gantt)")}
                   </h3>
                   <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>
-                    Acompanhamento de etapas, progresso físico, prazos e dependências entre atividades
+                    {t("Acompanhamento de etapas, progresso físico, prazos e dependências entre atividades")}
                   </p>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', fontSize: 11 }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                    <span style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: '#10B981' }} /> Concluído
+                    <span style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: '#10B981' }} />{' '}{t("Concluído")}
                   </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                    <span style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: '#3B82F6' }} /> Em andamento
+                    <span style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: '#3B82F6' }} />{' '}{t("Em andamento")}
                   </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                    <span style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: '#F59E0B' }} /> Atrasado
+                    <span style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: '#F59E0B' }} />{' '}{t("Atrasado")}
                   </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                    <span style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: '#64748B' }} /> Planeado
+                    <span style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: '#64748B' }} />{' '}{t("Planeado")}
                   </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                    <span style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: '#EF4444' }} /> Bloqueado / Crítico
+                    <span style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: '#EF4444' }} />{' '}{t("Bloqueado / Crítico")}
                   </span>
                 </div>
               </div>
@@ -2708,7 +2689,7 @@ export function CalendarPage({
               {ganttData.items.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '48px 20px', color: 'var(--text-muted)' }}>
                   <Layers size={36} style={{ opacity: 0.3, marginBottom: 10 }} />
-                  <p style={{ fontSize: 14, fontWeight: 600 }}>Nenhuma etapa ou atividade registada para os filtros atuais.</p>
+                  <p style={{ fontSize: 14, fontWeight: 600 }}>{t("Nenhuma etapa ou atividade registada para os filtros atuais.")}</p>
                   <button
                     type="button"
                     onClick={() => {
@@ -2718,7 +2699,7 @@ export function CalendarPage({
                     className="btn-flat-primary"
                     style={{ marginTop: 10, fontSize: 12 }}
                   >
-                    + Gerar Etapas Construtivas da Obra
+                    {t("+ Gerar Etapas Construtivas da Obra")}
                   </button>
                 </div>
               ) : (
@@ -2738,10 +2719,10 @@ export function CalendarPage({
                         gap: 8,
                       }}
                     >
-                      <div>Atividade / Etapa & Obra</div>
-                      <div>Início → Conclusão</div>
-                      <div>Responsável</div>
-                      <div>Progresso</div>
+                      <div>{t("Atividade / Etapa & Obra")}</div>
+                      <div>{t("Início → Conclusão")}</div>
+                      <div>{t("Responsável")}</div>
+                      <div>{t("Progresso")}</div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0 6px' }}>
                         <span>{formatDatePt(ganttData.minDate)}</span>
                         <span style={{ color: 'var(--primary)' }}>Hoje ({formatDatePt(todayStr)})</span>
@@ -2816,7 +2797,7 @@ export function CalendarPage({
                             {/* Coluna 2: Datas */}
                             <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                               <div>{formatDatePt(item.event_date)}</div>
-                              <div style={{ fontSize: 10 }}>até {formatDatePt(endStr)}</div>
+                              <div style={{ fontSize: 10 }}>{t("até")}{' '}{formatDatePt(endStr)}</div>
                             </div>
 
                             {/* Coluna 3: Responsável */}
@@ -2968,7 +2949,7 @@ export function CalendarPage({
                             color: catMeta.color,
                           }}
                         >
-                          {ev.event_subtype || catMeta.label}
+                          {ev.event_subtype || t(catMeta.label)}
                         </span>
                         <span
                           style={{
@@ -2980,7 +2961,7 @@ export function CalendarPage({
                             color: stMeta.color,
                           }}
                         >
-                          {stMeta.label}
+                          {t(stMeta.label)}
                         </span>
                         <span
                           style={{
@@ -2992,7 +2973,7 @@ export function CalendarPage({
                             color: prioMeta.color,
                           }}
                         >
-                          Prioridade {prioMeta.label}
+                          {t("Prioridade")}{' '}{t(prioMeta.label)}
                         </span>
                       </div>
                       <h3 className="flat-modal-title" style={{ fontSize: 18 }}>
@@ -3058,20 +3039,20 @@ export function CalendarPage({
 
                     <div className="responsive-form-grid-2" style={{ fontSize: 12 }}>
                       <div className="content-panel" style={{ padding: 10, margin: 0 }}>
-                        <div style={{ color: 'var(--text-muted)', fontSize: 10, fontWeight: 700 }}>PERÍODO</div>
+                        <div style={{ color: 'var(--text-muted)', fontSize: 10, fontWeight: 700 }}>{t("PERÍODO")}</div>
                         <div style={{ fontWeight: 700, color: 'var(--text-main)', marginTop: 2 }}>
                           {formatDatePt(ev.event_date)}
                           {ev.end_date && ev.end_date !== ev.event_date ? ` até ${formatDatePt(ev.end_date)}` : ''}
                         </div>
                         <div style={{ color: 'var(--text-muted)', fontSize: 11, marginTop: 2 }}>
                           {ev.all_day || !ev.start_time
-                            ? 'Dia inteiro'
+                            ? t("Dia inteiro")
                             : `${ev.start_time}${ev.end_time ? ` às ${ev.end_time}` : ''}`}
                         </div>
                       </div>
 
                       <div className="content-panel" style={{ padding: 10, margin: 0 }}>
-                        <div style={{ color: 'var(--text-muted)', fontSize: 10, fontWeight: 700 }}>OBRA ASSOCIADA</div>
+                        <div style={{ color: 'var(--text-muted)', fontSize: 10, fontWeight: 700 }}>{t("OBRA ASSOCIADA")}</div>
                         <div style={{ fontWeight: 700, color: 'var(--text-main)', marginTop: 2 }}>
                           {ev.site_name || 'Geral / Escritório'}
                         </div>
@@ -3081,26 +3062,26 @@ export function CalendarPage({
                       </div>
 
                       <div className="content-panel" style={{ padding: 10, margin: 0 }}>
-                        <div style={{ color: 'var(--text-muted)', fontSize: 10, fontWeight: 700 }}>RESPONSÁVEL / EQUIPA</div>
+                        <div style={{ color: 'var(--text-muted)', fontSize: 10, fontWeight: 700 }}>{t("RESPONSÁVEL / EQUIPA")}</div>
                         <div style={{ fontWeight: 700, color: 'var(--text-main)', marginTop: 2 }}>
                           {ev.assigned_employee_name || ev.assigned_team_name || 'Não atribuído'}
                         </div>
                         {ev.supplier_name && (
                           <div style={{ color: '#F59E0B', fontSize: 11, marginTop: 2 }}>
-                            Fornecedor: {ev.supplier_name}
+                            {t("Fornecedor:")}{' '}{ev.supplier_name}
                           </div>
                         )}
                       </div>
 
                       <div className="content-panel" style={{ padding: 10, margin: 0 }}>
                         <div style={{ color: 'var(--text-muted)', fontSize: 10, fontWeight: 700 }}>
-                          VISIBILIDADE & RECORRÊNCIA
+                          {t("VISIBILIDADE & RECORRÊNCIA")}
                         </div>
                         <div style={{ fontWeight: 700, color: 'var(--text-main)', marginTop: 2 }}>
-                          {ev.visible_to_client ? 'Visível no Portal do Cliente' : 'Apenas Interno (Equipa)'}
+                          {ev.visible_to_client ? t("Visível no Portal do Cliente") : t("Apenas Interno (Equipa)")}
                         </div>
                         <div style={{ color: 'var(--text-muted)', fontSize: 11, marginTop: 2 }}>
-                          Recorrência: {ev.recurrence || 'nenhuma'}
+                          {t("Recorrência:")}{' '}{ev.recurrence || 'nenhuma'}
                         </div>
                       </div>
                     </div>
@@ -3109,7 +3090,7 @@ export function CalendarPage({
                     <div className="content-panel" style={{ padding: 12, margin: 0 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                         <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)' }}>
-                          PERCENTAGEM DE EXECUÇÃO / PROGRESSO
+                          {t("PERCENTAGEM DE EXECUÇÃO / PROGRESSO")}
                         </span>
                         <strong style={{ fontSize: 13, color: 'var(--primary)' }}>{ev.progress ?? 0}%</strong>
                       </div>
@@ -3138,7 +3119,7 @@ export function CalendarPage({
                           style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                         >
                           <ExternalLink size={14} color="var(--primary)" />
-                          {ev.source_module === 'tarefa' ? 'Abrir Tarefa / Obra Original' : 'Abrir Página da Obra'}
+                          {ev.source_module === 'tarefa' ? t("Abrir Tarefa / Obra Original") : t("Abrir Página da Obra")}
                         </button>
                       )}
 
@@ -3149,7 +3130,7 @@ export function CalendarPage({
                         style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                       >
                         <CalendarIcon size={14} color="#10B981" />
-                        {ev.google_calendar_synced ? 'Atualizar no Google Calendar' : 'Enviar para Google Calendar'}
+                        {ev.google_calendar_synced ? t("Atualizar no Google Calendar") : t("Enviar para Google Calendar")}
                       </button>
 
                       <button
@@ -3158,7 +3139,7 @@ export function CalendarPage({
                         className="btn-flat-secondary"
                         style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                       >
-                        <Copy size={14} /> Duplicar
+                        <Copy size={14} /> {t("Duplicar")}
                       </button>
 
                       {ev.status !== 'cancelado' && (
@@ -3168,7 +3149,7 @@ export function CalendarPage({
                           className="btn-flat-secondary"
                           style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                         >
-                          <Ban size={14} color="#F59E0B" /> Cancelar Evento
+                          <Ban size={14} color="#F59E0B" />{' '}{t("Cancelar Evento")}
                         </button>
                       )}
                     </div>
@@ -3181,7 +3162,7 @@ export function CalendarPage({
                       className="btn-flat-danger"
                       style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     >
-                      <Trash2 size={14} /> Eliminar
+                      <Trash2 size={14} />{' '}{t("Eliminar")}
                     </button>
 
                     <div style={{ display: 'flex', gap: 8 }}>
@@ -3191,7 +3172,7 @@ export function CalendarPage({
                         className="btn-flat-primary"
                         style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                       >
-                        <Edit2 size={14} /> Editar / Reagendar
+                        <Edit2 size={14} />{' '}{t("Editar / Reagendar")}
                       </button>
                     </div>
                   </div>
@@ -3214,7 +3195,7 @@ export function CalendarPage({
           >
             <div className="flat-modal-header">
               <h3 className="flat-modal-title">
-                {editingEvent ? 'Editar / Reagendar Evento' : 'Novo Evento no Calendário'}
+                {editingEvent ? t("Editar / Reagendar Evento") : t("Novo Evento no Calendário")}
               </h3>
               <button className="btn-flat-secondary" onClick={() => setModalOpen(false)}>
                 <X size={16} />
@@ -3225,7 +3206,7 @@ export function CalendarPage({
               <div className="flat-form-grid">
                 {/* Título */}
                 <div className="flat-form-group full">
-                  <label>Título do Evento *</label>
+                  <label>{t("Título do Evento *")}</label>
                   <input
                     required
                     placeholder="Ex: Betonagem da Laje Piso 1, Vistoria Técnica, Entrega de Aço..."
@@ -3236,7 +3217,7 @@ export function CalendarPage({
 
                 {/* Tipo de Evento */}
                 <div className="flat-form-group">
-                  <label>Tipo de Evento *</label>
+                  <label>{t("Tipo de Evento *")}</label>
                   <select
                     value={formCategory}
                     onChange={(e) => {
@@ -3247,18 +3228,18 @@ export function CalendarPage({
                       if (nextCat === 'etapa_obra') setFormVisibleToClient(true);
                     }}
                   >
-                    <option value="etapa_obra">Etapa de Obra</option>
-                    <option value="tarefa">Tarefa Operacional</option>
-                    <option value="material">Materiais / Entrega</option>
-                    <option value="equipa">Equipa / Férias / Folga</option>
-                    <option value="compromisso">Compromisso / Vistoria / Reunião</option>
-                    <option value="personalizado">Evento Personalizado</option>
+                    <option value="etapa_obra">{t("Etapa de Obra")}</option>
+                    <option value="tarefa">{t("Tarefa Operacional")}</option>
+                    <option value="material">{t("Materiais / Entrega")}</option>
+                    <option value="equipa">{t("Equipa / Férias / Folga")}</option>
+                    <option value="compromisso">{t("Compromisso / Vistoria / Reunião")}</option>
+                    <option value="personalizado">{t("Evento Personalizado")}</option>
                   </select>
                 </div>
 
                 {/* Subtipo / Etapa */}
                 <div className="flat-form-group">
-                  <label>Etapa / Subcategoria</label>
+                  <label>{t("Etapa / Subcategoria")}</label>
                   <select
                     value={formSubtype}
                     onChange={(e) => setFormSubtype(e.target.value)}
@@ -3268,13 +3249,13 @@ export function CalendarPage({
                         {opt}
                       </option>
                     ))}
-                    <option value="">Personalizada (digitar abaixo)</option>
+                    <option value="">{t("Personalizada (digitar abaixo)")}</option>
                   </select>
                 </div>
 
                 {formSubtype === '' && (
                   <div className="flat-form-group full">
-                    <label>Nome da Etapa / Categoria Personalizada</label>
+                    <label>{t("Nome da Etapa / Categoria Personalizada")}</label>
                     <input
                       placeholder="Ex: Impermeabilização de Cobertura, Montagem de Grua..."
                       value={formCustomSubtype}
@@ -3285,9 +3266,9 @@ export function CalendarPage({
 
                 {/* Obra Associada */}
                 <div className="flat-form-group">
-                  <label>Obra Associada</label>
+                  <label>{t("Obra Associada")}</label>
                   <select value={formSiteId} onChange={(e) => setFormSiteId(e.target.value)}>
-                    <option value="">Geral / Sem obra específica</option>
+                    <option value="">{t("Geral / Sem obra específica")}</option>
                     {sites.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
@@ -3298,9 +3279,9 @@ export function CalendarPage({
 
                 {/* Equipa */}
                 <div className="flat-form-group">
-                  <label>Equipa Responsável</label>
+                  <label>{t("Equipa Responsável")}</label>
                   <select value={formTeamId} onChange={(e) => setFormTeamId(e.target.value)}>
-                    <option value="">Nenhuma equipa selecionada</option>
+                    <option value="">{t("Nenhuma equipa selecionada")}</option>
                     {teams.map((tm) => (
                       <option key={tm.id} value={tm.id}>
                         {tm.name} (Líder: {tm.leader_name})
@@ -3311,9 +3292,9 @@ export function CalendarPage({
 
                 {/* Funcionário Responsável */}
                 <div className="flat-form-group">
-                  <label>Funcionário Responsável</label>
+                  <label>{t("Funcionário Responsável")}</label>
                   <select value={formEmployeeId} onChange={(e) => setFormEmployeeId(e.target.value)}>
-                    <option value="">Nenhum funcionário específico</option>
+                    <option value="">{t("Nenhum funcionário específico")}</option>
                     {employees.map((emp) => (
                       <option key={emp.id} value={emp.id}>
                         {emp.full_name} ({emp.job_title})
@@ -3325,7 +3306,7 @@ export function CalendarPage({
                 {/* Fornecedor (se tipo == material) ou Localização */}
                 {normalizeCategoryGroup(formCategory) === 'material' ? (
                   <div className="flat-form-group">
-                    <label>Fornecedor / Transportadora</label>
+                    <label>{t("Fornecedor / Transportadora")}</label>
                     <input
                       placeholder="Ex: Cimpor, Leroy Merlin, Betão Liz..."
                       value={formSupplierName}
@@ -3334,9 +3315,9 @@ export function CalendarPage({
                   </div>
                 ) : (
                   <div className="flat-form-group">
-                    <label>Localização</label>
+                    <label>{t("Localização")}</label>
                     <input
-                      placeholder="Endereço ou sala de reunião..."
+                      placeholder={t("Endereço ou sala de reunião...")}
                       value={formLocation}
                       onChange={(e) => setFormLocation(e.target.value)}
                     />
@@ -3353,13 +3334,13 @@ export function CalendarPage({
                     style={{ width: 16, height: 16 }}
                   />
                   <label htmlFor="chk-all-day" style={{ margin: 0, cursor: 'pointer', fontWeight: 700 }}>
-                    Evento de Dia Inteiro
+                    {t("Evento de Dia Inteiro")}
                   </label>
                 </div>
 
                 {/* Datas e Horas */}
                 <div className="flat-form-group">
-                  <label>Data de Início *</label>
+                  <label>{t("Data de Início *")}</label>
                   <input
                     type="date"
                     required
@@ -3372,7 +3353,7 @@ export function CalendarPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Data de Conclusão *</label>
+                  <label>{t("Data de Conclusão *")}</label>
                   <input
                     type="date"
                     required
@@ -3384,7 +3365,7 @@ export function CalendarPage({
                 {!formAllDay && (
                   <>
                     <div className="flat-form-group">
-                      <label>Hora de Início</label>
+                      <label>{t("Hora de Início")}</label>
                       <input
                         type="time"
                         value={formStartTime}
@@ -3393,7 +3374,7 @@ export function CalendarPage({
                     </div>
 
                     <div className="flat-form-group">
-                      <label>Hora de Conclusão</label>
+                      <label>{t("Hora de Conclusão")}</label>
                       <input
                         type="time"
                         value={formEndTime}
@@ -3405,20 +3386,20 @@ export function CalendarPage({
 
                 {/* Prioridade e Estado */}
                 <div className="flat-form-group">
-                  <label>Prioridade</label>
+                  <label>{t("Prioridade")}</label>
                   <select
                     value={formPriority}
                     onChange={(e) => setFormPriority(e.target.value as EventPriority)}
                   >
-                    <option value="baixa">Baixa</option>
-                    <option value="media">Média</option>
-                    <option value="alta">Alta</option>
-                    <option value="urgente">Urgente</option>
+                    <option value="baixa">{t("Baixa")}</option>
+                    <option value="media">{t("Média")}</option>
+                    <option value="alta">{t("Alta")}</option>
+                    <option value="urgente">{t("Urgente")}</option>
                   </select>
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Estado</label>
+                  <label>{t("Estado")}</label>
                   <select
                     value={formStatus}
                     onChange={(e) => {
@@ -3427,38 +3408,38 @@ export function CalendarPage({
                       if (nextSt === 'concluido') setFormProgress(100);
                     }}
                   >
-                    <option value="planeado">Planeado</option>
-                    <option value="em_andamento">Em andamento</option>
-                    <option value="concluido">Concluído</option>
-                    <option value="atrasado">Atrasado</option>
-                    <option value="cancelado">Cancelado</option>
+                    <option value="planeado">{t("Planeado")}</option>
+                    <option value="em_andamento">{t("Em andamento")}</option>
+                    <option value="concluido">{t("Concluído")}</option>
+                    <option value="atrasado">{t("Atrasado")}</option>
+                    <option value="cancelado">{t("Cancelado")}</option>
                   </select>
                 </div>
 
                 {/* Recorrência e Lembretes */}
                 <div className="flat-form-group">
-                  <label>Recorrência</label>
+                  <label>{t("Recorrência")}</label>
                   <select
                     value={formRecurrence}
                     onChange={(e) => setFormRecurrence(e.target.value as EventRecurrence)}
                   >
-                    <option value="nenhuma">Nenhuma (Evento único)</option>
-                    <option value="diaria">Diária</option>
-                    <option value="semanal">Semanal</option>
-                    <option value="mensal">Mensal</option>
+                    <option value="nenhuma">{t("Nenhuma (Evento único)")}</option>
+                    <option value="diaria">{t("Diária")}</option>
+                    <option value="semanal">{t("Semanal")}</option>
+                    <option value="mensal">{t("Mensal")}</option>
                   </select>
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Configuração de Lembrete (Antecedência)</label>
+                  <label>{t("Configuração de Lembrete (Antecedência)")}</label>
                   <select
                     value={formReminderMinutes}
                     onChange={(e) => setFormReminderMinutes(Number(e.target.value))}
                   >
-                    <option value={0}>Sem lembrete</option>
-                    <option value={60}>1 hora antes</option>
-                    <option value={1440}>1 dia antes (24h)</option>
-                    <option value={4320}>3 dias antes (72h)</option>
+                    <option value={0}>{t("Sem lembrete")}</option>
+                    <option value={60}>{t("1 hora antes")}</option>
+                    <option value={1440}>{t("1 dia antes (24h)")}</option>
+                    <option value={4320}>{t("3 dias antes (72h)")}</option>
                   </select>
                 </div>
 
@@ -3478,7 +3459,7 @@ export function CalendarPage({
                 {/* Dependências no Cronograma (Gantt) */}
                 {formSiteId && (
                   <div className="flat-form-group full">
-                    <label>Dependências (Atividades que devem terminar antes desta)</label>
+                    <label>{t("Dependências (Atividades que devem terminar antes desta)")}</label>
                     <div
                       style={{
                         maxHeight: 95,
@@ -3524,7 +3505,7 @@ export function CalendarPage({
 
                 {/* Descrição */}
                 <div className="flat-form-group full">
-                  <label>Descrição e Observações</label>
+                  <label>{t("Descrição e Observações")}</label>
                   <textarea
                     rows={2}
                     placeholder="Detalhes técnicos, instruções para a equipa, documentos necessários..."
@@ -3561,11 +3542,11 @@ export function CalendarPage({
 
               <div className="flat-modal-actions">
                 <button type="button" className="btn-flat-secondary" onClick={() => setModalOpen(false)}>
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary" disabled={saving}>
                   <Save size={15} />
-                  {saving ? 'A guardar...' : editingEvent ? 'Guardar Alterações' : 'Criar Evento'}
+                  {saving ? t("A guardar...") : editingEvent ? t("Guardar Alterações") : 'Criar Evento'}
                 </button>
               </div>
             </form>
@@ -3606,7 +3587,7 @@ export function CalendarPage({
                   value={gcalConfig.defaultReminderMinutes}
                   onChange={(e) => saveGcalConfig({ ...gcalConfig, defaultReminderMinutes: Number(e.target.value) })}
                 >
-                  <option value={60}>1 hora antes</option>
+                  <option value={60}>{t("1 hora antes")}</option>
                   <option value={1440}>1 dia antes</option>
                   <option value={4320}>3 dias antes</option>
                 </select>
@@ -3643,7 +3624,7 @@ export function CalendarPage({
                   }}
                   className="btn-flat-primary"
                 >
-                  Concluído
+                  {t("Concluído")}
                 </button>
               </div>
             </div>
@@ -3711,7 +3692,7 @@ export function CalendarPage({
 
               <div className="flat-modal-actions">
                 <button type="button" className="btn-flat-secondary" onClick={() => setStageGeneratorModalOpen(false)}>
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary">
                   Gerar Etapas no Cronograma

@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import React, { useState, useMemo } from 'react';
 import { TrendingUp, AlertTriangle, CheckCircle2, Calendar, Filter, ChevronDown } from 'lucide-react';
 import { ConstructionSite, SiteTask } from '../types';
@@ -8,6 +9,7 @@ interface SiteProgressLineChartProps {
 }
 
 function SiteProgressLineChartBase({ sites, tasks }: SiteProgressLineChartProps) {
+  const { t, language } = useLanguage();
   const [selectedSiteId, setSelectedSiteId] = useState<string>('all');
   const [hoveredPoint, setHoveredPoint] = useState<{
     label: string;
@@ -54,7 +56,7 @@ function SiteProgressLineChartBase({ sites, tasks }: SiteProgressLineChartProps)
       const monthEnd = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59);
       const monthEndIso = monthEnd.toISOString();
 
-      const mName = monthDate.toLocaleDateString('pt-PT', { month: 'short' });
+      const mName = monthDate.toLocaleDateString(language, { month: 'short' });
       const label = mName.charAt(0).toUpperCase() + mName.slice(1).replace('.', '');
 
       let plannedPct = 0;
@@ -120,7 +122,7 @@ function SiteProgressLineChartBase({ sites, tasks }: SiteProgressLineChartProps)
     }
 
     return dataPoints;
-  }, [sites, tasks, selectedSiteId]);
+  }, [sites, tasks, selectedSiteId, language]);
 
   // Estatística geral: desvio atual (último mês)
   const latestPoint = chartData[chartData.length - 1];
@@ -192,12 +194,10 @@ function SiteProgressLineChartBase({ sites, tasks }: SiteProgressLineChartProps)
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
             <TrendingUp size={16} color="var(--primary)" />
-            <h2 style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-              Evolução das Obras: Planeado vs. Executado
+            <h2 style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>{t("Evolução das Obras: Planeado vs. Executado")}
             </h2>
           </div>
-          <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>
-            Comparativo da percentagem prevista no cronograma vs. avanço real das tarefas (Visão Mensal)
+          <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>{t("Comparativo da percentagem prevista no cronograma vs. avanço real das tarefas (Visão Mensal)")}
           </p>
         </div>
 
@@ -220,7 +220,7 @@ function SiteProgressLineChartBase({ sites, tasks }: SiteProgressLineChartProps)
                 appearance: 'none',
               }}
             >
-              <option value="all">Todas as Obras ({sites.length})</option>
+              <option value="all">{t('Todas as Obras ({count})', { count: sites.length })}</option>
               {sites.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -258,11 +258,11 @@ function SiteProgressLineChartBase({ sites, tasks }: SiteProgressLineChartProps)
             >
               {isCurrentlyDelayed ? (
                 <>
-                  <AlertTriangle size={11} /> Em Atraso ({deviation}%)
+                  <AlertTriangle size={11} /> {t('Em Atraso ({value})', { value: `${deviation}%` })}
                 </>
               ) : (
                 <>
-                  <CheckCircle2 size={11} /> No Prazo ({deviation >= 0 ? `+${deviation}%` : '0%'})
+                  <CheckCircle2 size={11} /> {t('No Prazo ({value})', { value: deviation >= 0 ? `+${deviation}%` : '0%' })}
                 </>
               )}
             </span>
@@ -276,20 +276,19 @@ function SiteProgressLineChartBase({ sites, tasks }: SiteProgressLineChartProps)
           {/* Série Executado */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
             <span style={{ width: 14, height: 2, backgroundColor: 'var(--primary)', borderRadius: 1 }} />
-            <span style={{ color: 'var(--text-main)', fontWeight: 600, fontSize: 11 }}>Executado:</span>
+            <span style={{ color: 'var(--text-main)', fontWeight: 600, fontSize: 11 }}>{t("Executado:")}</span>
             <strong style={{ color: 'var(--primary)', fontSize: 11 }}>{latestPoint?.actual || 0}%</strong>
           </div>
 
           {/* Série Planeado */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
             <span style={{ width: 14, height: 2, borderTop: '2px dashed #94A3B8' }} />
-            <span style={{ color: 'var(--text-main)', fontWeight: 600, fontSize: 11 }}>Planeado:</span>
+            <span style={{ color: 'var(--text-main)', fontWeight: 600, fontSize: 11 }}>{t("Planeado:")}</span>
             <strong style={{ color: '#94A3B8', fontSize: 11 }}>{latestPoint?.planned || 0}%</strong>
           </div>
         </div>
 
-        <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-          Últimos 6 Meses
+        <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{t("Últimos 6 Meses")}
         </div>
       </div>
 
@@ -431,20 +430,18 @@ function SiteProgressLineChartBase({ sites, tasks }: SiteProgressLineChartProps)
               minWidth: 130,
             }}
           >
-            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-main)', borderBottom: '1px solid var(--border-color)', paddingBottom: 3, marginBottom: 3 }}>
-              Mês: {hoveredPoint.label}
+            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-main)', borderBottom: '1px solid var(--border-color)', paddingBottom: 3, marginBottom: 3 }}>{t("Mês:")}{' '}{hoveredPoint.label}
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, gap: 8 }}>
-              <span style={{ color: 'var(--primary)', fontWeight: 600 }}>Executado:</span>
+              <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{t("Executado:")}</span>
               <strong style={{ color: 'var(--text-main)' }}>{hoveredPoint.actual}%</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, gap: 8 }}>
-              <span style={{ color: 'var(--text-muted)' }}>Planeado:</span>
+              <span style={{ color: 'var(--text-muted)' }}>{t("Planeado:")}</span>
               <strong style={{ color: 'var(--text-muted)' }}>{hoveredPoint.planned}%</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, gap: 8, marginTop: 3, paddingTop: 3, borderTop: '1px solid var(--border-color)' }}>
-              <span style={{ color: hoveredPoint.actual >= hoveredPoint.planned ? 'var(--success)' : 'var(--danger)', fontWeight: 700 }}>
-                Desvio:
+              <span style={{ color: hoveredPoint.actual >= hoveredPoint.planned ? 'var(--success)' : 'var(--danger)', fontWeight: 700 }}>{t("Desvio:")}
               </span>
               <strong style={{ color: hoveredPoint.actual >= hoveredPoint.planned ? 'var(--success)' : 'var(--danger)' }}>
                 {hoveredPoint.actual >= hoveredPoint.planned ? `+${hoveredPoint.actual - hoveredPoint.planned}%` : `${hoveredPoint.actual - hoveredPoint.planned}%`}

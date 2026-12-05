@@ -1,3 +1,5 @@
+import { weekdayLabels } from '../lib/localeFormat';
+import { useLanguage } from '../context/LanguageContext';
 import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
@@ -52,11 +54,6 @@ interface EmployeeDetailPageProps {
   onEntryAdded?: (entry: TimeEntry) => void;
 }
 
-const MONTHS_PT = [
-  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
-  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
-];
-const WEEKDAYS_SHORT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 export function EmployeeDetailPage({
   employee,
@@ -67,6 +64,7 @@ export function EmployeeDetailPage({
   showNotice,
   onEntryAdded,
 }: EmployeeDetailPageProps) {
+  const { t, language } = useLanguage();
   // Form de edição
   const [fullName, setFullName] = useState(employee.full_name);
   const [email, setEmail] = useState(employee.email);
@@ -234,7 +232,7 @@ export function EmployeeDetailPage({
             marginBottom: 16,
           }}
         >
-          <ArrowLeft size={16} /> Voltar para Lista de Funcionários
+          <ArrowLeft size={16} />{' '}{t("Voltar para Lista de Funcionários")}
         </button>
 
         <div
@@ -298,7 +296,7 @@ export function EmployeeDetailPage({
                   boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
                   border: '2px solid var(--bg-card)',
                 }}
-                title={uploadingAvatar ? 'A carregar...' : 'Carregar nova foto'}
+                title={uploadingAvatar ? t("A carregar...") : t("Carregar nova foto")}
               >
                 {uploadingAvatar ? (
                   <div style={{ width: 12, height: 12, border: '2px solid #ffffff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
@@ -316,9 +314,6 @@ export function EmployeeDetailPage({
             </div>
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <h1 style={{ fontSize: 20, fontWeight: 800, color: 'var(--text-main)', margin: 0, wordBreak: 'break-word' }}>
-                  {employee.full_name}
-                </h1>
                 <span
                   style={{
                     fontSize: 10,
@@ -331,7 +326,7 @@ export function EmployeeDetailPage({
                     textTransform: 'uppercase',
                   }}
                 >
-                  {employee.is_active ? 'Ativo' : 'Inativo'}
+                  {employee.is_active ? t("Ativo") : t("Inativo")}
                 </span>
               </div>
               <div
@@ -369,7 +364,7 @@ export function EmployeeDetailPage({
             }}
             onClick={() => setAddPresenceModalOpen(true)}
           >
-            <Plus size={16} /> Registar Presença Manual
+            <Plus size={16} />{' '}{t("Registar Presença Manual")}
           </button>
         </div>
       </div>
@@ -377,7 +372,7 @@ export function EmployeeDetailPage({
       {/* KPIs do Colaborador */}
       <div className="kpi-row">
         <div className="kpi-box">
-          <div className="kpi-label">Taxa Horária</div>
+          <div className="kpi-label">{t("Taxa Horária")}</div>
           <div className="kpi-value" style={{ color: 'var(--primary)' }}>
             € {Number(employee.hourly_rate).toFixed(2)}/h
           </div>
@@ -385,7 +380,7 @@ export function EmployeeDetailPage({
         </div>
 
         <div className="kpi-box">
-          <div className="kpi-label">Meta Mensal</div>
+          <div className="kpi-label">{t("Meta Mensal")}</div>
           <div className="kpi-value">
             {employee.monthly_target_hours}h
           </div>
@@ -393,7 +388,7 @@ export function EmployeeDetailPage({
         </div>
 
         <div className="kpi-box">
-          <div className="kpi-label">Total de Picagens</div>
+          <div className="kpi-label">{t("Total de Picagens")}</div>
           <div className="kpi-value" style={{ color: 'var(--text-main)' }}>
             {empEntries.length}
           </div>
@@ -401,7 +396,7 @@ export function EmployeeDetailPage({
         </div>
 
         <div className="kpi-box">
-          <div className="kpi-label">Pontos Pendentes</div>
+          <div className="kpi-label">{t("Pontos Pendentes")}</div>
           <div
             className="kpi-value"
             style={{ color: pendingCount > 0 ? 'var(--warning)' : 'var(--success)' }}
@@ -423,14 +418,14 @@ export function EmployeeDetailPage({
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20 }}>
           <User size={20} color="var(--primary)" />
           <h2 style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-            Editar Ficha Cadastral do Colaborador
+            {t("Editar Ficha Cadastral do Colaborador")}
           </h2>
         </div>
 
         <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="responsive-form-grid-2">
             <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>Nome Completo *</label>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Nome Completo *")}</label>
               <input
                 type="text"
                 required
@@ -441,7 +436,7 @@ export function EmployeeDetailPage({
             </div>
 
             <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>Cargo / Função *</label>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Cargo / Função *")}</label>
               <JobTitleAutocompleteSelect
                 value={jobTitle}
                 onChange={(val) => setJobTitle(val)}
@@ -451,7 +446,7 @@ export function EmployeeDetailPage({
 
           <div className="responsive-form-grid-3">
             <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>E-mail de Acesso ao App *</label>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("E-mail de Acesso ao App *")}</label>
               <input
                 type="email"
                 required
@@ -462,7 +457,7 @@ export function EmployeeDetailPage({
             </div>
 
             <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>PIN de Acesso (Bloqueado)</label>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("PIN de Acesso (Bloqueado)")}</label>
               <input
                 type="text"
                 readOnly
@@ -480,7 +475,7 @@ export function EmployeeDetailPage({
             </div>
 
             <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>Telefone / Contacto</label>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Telefone / Contacto")}</label>
               <input
                 type="text"
                 placeholder="+351 900 000 000"
@@ -493,7 +488,7 @@ export function EmployeeDetailPage({
 
           <div className="responsive-form-grid-4">
             <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>Taxa Horária (€/h)</label>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Taxa Horária (€/h)")}</label>
               <input
                 type="text"
                 value={hourlyRate}
@@ -503,7 +498,7 @@ export function EmployeeDetailPage({
             </div>
 
             <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>Meta Mensal (Horas)</label>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Meta Mensal (Horas)")}</label>
               <input
                 type="number"
                 value={monthlyTargetHours}
@@ -513,7 +508,7 @@ export function EmployeeDetailPage({
             </div>
 
             <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>Data de Admissão</label>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Data de Admissão")}</label>
               <input
                 type="date"
                 value={admissionDate}
@@ -523,14 +518,14 @@ export function EmployeeDetailPage({
             </div>
 
             <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>Status do Colaborador</label>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Status do Colaborador")}</label>
               <select
                 value={isActive ? 'ativo' : 'inativo'}
                 onChange={(e) => setIsActive(e.target.value === 'ativo')}
                 style={{ padding: '10px 14px' }}
               >
-                <option value="ativo">Ativo (Pode picar)</option>
-                <option value="inativo">Inativo / Bloqueado</option>
+                <option value="ativo">{t("Ativo (Pode picar)")}</option>
+                <option value="inativo">{t("Inativo / Bloqueado")}</option>
               </select>
             </div>
           </div>
@@ -551,7 +546,7 @@ export function EmployeeDetailPage({
               }}
             >
               <Save size={16} />
-              {saving ? 'Gravando Alterações...' : 'Salvar Alterações'}
+              {saving ? t("Gravando Alterações...") : t("Salvar Alterações")}
             </button>
           </div>
         </form>
@@ -641,7 +636,7 @@ export function EmployeeDetailPage({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Calendar size={20} color="var(--primary)" />
                   <h2 style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                    Assiduidade & Faltas do Funcionário
+                    {t("Assiduidade & Faltas do Funcionário")}
                   </h2>
                 </div>
                 <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '4px 0 0' }}>
@@ -668,7 +663,7 @@ export function EmployeeDetailPage({
                 </button>
 
                 <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-main)', minWidth: 140, textAlign: 'center' }}>
-                  {MONTHS_PT[selectedMonth]} {selectedYear}
+                  {new Date(selectedYear, selectedMonth, 1).toLocaleDateString(language, { month: 'long', year: 'numeric' })}
                 </span>
 
                 <button
@@ -749,7 +744,7 @@ export function EmployeeDetailPage({
             {/* Grelha do Calendário */}
             <div className="emp-attendance-calendar-grid">
               {/* Cabeçalho dos dias da semana */}
-              {WEEKDAYS_SHORT.map((w, idx) => (
+              {weekdayLabels(language, false).map((w, idx) => (
                 <div
                   key={idx}
                   style={{
@@ -926,7 +921,7 @@ export function EmployeeDetailPage({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <FileText size={20} color="var(--primary)" />
                       <h3 style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                        Justificativa de Falta
+                        {t("Justificativa de Falta")}
                       </h3>
                     </div>
                     <button
@@ -964,7 +959,7 @@ export function EmployeeDetailPage({
 
                     <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: 10 }}>
                       <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
-                        Justificativa Escrita do Colaborador:
+                        {t("Justificativa Escrita do Colaborador:")}
                       </label>
                       <div
                         style={{
@@ -1051,7 +1046,7 @@ export function EmployeeDetailPage({
                         onClick={() => handleUpdateJustifStatus(activeJustifModal.id, 'rejeitada')}
                         style={{ color: 'var(--danger)', display: 'flex', alignItems: 'center', gap: 6 }}
                       >
-                        <X size={15} /> Rejeitar Justificativa
+                        <X size={15} />{t("Rejeitar Justificativa")}
                       </button>
 
                       <button
@@ -1060,7 +1055,7 @@ export function EmployeeDetailPage({
                         onClick={() => handleUpdateJustifStatus(activeJustifModal.id, 'aprovada')}
                         style={{ display: 'flex', alignItems: 'center', gap: 6 }}
                       >
-                        <Check size={15} /> Aprovar Justificativa
+                        <Check size={15} />{t("Aprovar Justificativa")}
                       </button>
                     </div>
                   </div>
@@ -1088,7 +1083,7 @@ export function EmployeeDetailPage({
                 >
                   <img
                     src={previewPhoto}
-                    alt="Comprovativo Ampliado"
+                    alt={t("Comprovativo Ampliado")}
                     style={{
                       maxWidth: '100%',
                       maxHeight: '85vh',
@@ -1138,7 +1133,7 @@ export function EmployeeDetailPage({
             </p>
           </div>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            {justifications.filter((j) => j.status === 'pendente').length} pendente(s)
+            {justifications.filter((j) => j.status === 'pendente').length}{t("pendente(s)")}
           </span>
         </div>
 
@@ -1168,8 +1163,7 @@ export function EmployeeDetailPage({
                   >
                     <div style={{ flex: 1, minWidth: 260 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-                        <span style={{ fontWeight: 800, fontSize: 14, color: 'var(--text-main)' }}>
-                          Falta no dia {justif.date.split('-').reverse().join('/')}
+                        <span style={{ fontWeight: 800, fontSize: 14, color: 'var(--text-main)' }}>{t("Falta no dia")}{' '}{justif.date.split('-').reverse().join('/')}
                         </span>
                         <span
                           className={`badge-flat ${
@@ -1211,7 +1205,7 @@ export function EmployeeDetailPage({
                                   cursor: 'pointer',
                                   backgroundColor: 'transparent',
                                 }}
-                                title="Clique para ampliar"
+                                title={t("Clique para ampliar")}
                               >
                                 <img
                                   src={photoUri}
@@ -1238,7 +1232,7 @@ export function EmployeeDetailPage({
                         title="Aprovar esta falta como justificada"
                       >
                         <Check size={14} />
-                        {justif.status === 'aprovada' ? 'Aprovada' : 'Aprovar Falta'}
+                        {justif.status === 'aprovada' ? t("Aprovada") : t("Aprovar Falta")}
                       </button>
 
                       <button
@@ -1249,7 +1243,7 @@ export function EmployeeDetailPage({
                         title="Rejeitar esta justificativa"
                       >
                         <X size={14} />
-                        {justif.status === 'rejeitada' ? 'Rejeitada' : 'Rejeitar'}
+                        {justif.status === 'rejeitada' ? t("Rejeitada") : t("Rejeitar")}
                       </button>
                     </div>
                   </div>
@@ -1264,7 +1258,7 @@ export function EmployeeDetailPage({
         <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
             <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-              Histórico de Picagens de Ponto
+              {t("Histórico de Picagens de Ponto")}
             </h2>
             <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0' }}>
               Registos efetuados por {employee.full_name} via aplicativo
@@ -1279,11 +1273,11 @@ export function EmployeeDetailPage({
           <table className="flat-table" style={{ width: '100%' }}>
             <thead>
               <tr>
-                <th>Data</th>
-                <th>Horário</th>
-                <th>Tipo de Ponto</th>
-                <th>Obra</th>
-                <th>Estado de Validação</th>
+                <th>{t("Data")}</th>
+                <th>{t("Horário")}</th>
+                <th>{t("Tipo de Ponto")}</th>
+                <th>{t("Obra")}</th>
+                <th>{t("Estado de Validação")}</th>
               </tr>
             </thead>
             <tbody>
@@ -1362,7 +1356,7 @@ export function EmployeeDetailPage({
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Clock size={20} color="var(--primary)" />
                 <h3 style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                  Registar Presença Manual
+                  {t("Registar Presença Manual")}
                 </h3>
               </div>
               <button
@@ -1377,12 +1371,12 @@ export function EmployeeDetailPage({
 
             <form onSubmit={handleCreateManualPresence} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0 }}>
-                Adicione a picagem de ponto para <strong>{employee.full_name}</strong>. Esta presença será registada com estado <strong>Aprovado</strong> diretamente.
+                Adicione a picagem de ponto para <strong>{employee.full_name}</strong>. Esta presença será registada com estado <strong>{t("Aprovado")}</strong> diretamente.
               </p>
 
               <div className="responsive-form-grid-2">
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Data do Ponto *</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Data do Ponto *")}</label>
                   <input
                     type="date"
                     required
@@ -1393,7 +1387,7 @@ export function EmployeeDetailPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Horário (HH:MM) *</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Horário (HH:MM) *")}</label>
                   <input
                     type="time"
                     required
@@ -1406,26 +1400,26 @@ export function EmployeeDetailPage({
 
               <div className="responsive-form-grid-2">
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Tipo de Registo *</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Tipo de Registo *")}</label>
                   <select
                     value={presenceType}
                     onChange={(e) => setPresenceType(e.target.value as EntryType)}
                     style={{ padding: '8px 12px' }}
                   >
-                    <option value="entrada">ENTRADA</option>
-                    <option value="almoco">ALMOÇO</option>
-                    <option value="saida">SAÍDA</option>
+                    <option value="entrada">{t("ENTRADA")}</option>
+                    <option value="almoco">{t("ALMOÇO")}</option>
+                    <option value="saida">{t("SAÍDA")}</option>
                   </select>
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Obra de Afetação</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Obra de Afetação")}</label>
                   <select
                     value={presenceSiteId}
                     onChange={(e) => setPresenceSiteId(e.target.value)}
                     style={{ padding: '8px 12px' }}
                   >
-                    <option value="">Geral / Apoio Logístico</option>
+                    <option value="">{t("Geral / Apoio Logístico")}</option>
                     {sites.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name} (#{s.share_code})
@@ -1436,7 +1430,7 @@ export function EmployeeDetailPage({
               </div>
 
               <div className="flat-form-group">
-                <label style={{ fontSize: 12, fontWeight: 700 }}>Observação / Justificativa</label>
+                <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Observação / Justificativa")}</label>
                 <input
                   type="text"
                   placeholder="Ex: Trabalho autorizado / Ponto lançado pela gerência"
@@ -1453,7 +1447,7 @@ export function EmployeeDetailPage({
                   onClick={() => setAddPresenceModalOpen(false)}
                   disabled={submittingPresence}
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button
                   type="submit"
@@ -1462,7 +1456,7 @@ export function EmployeeDetailPage({
                   style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                 >
                   <Check size={16} />
-                  {submittingPresence ? 'Gravando Presença...' : 'Gravar Presença'}
+                  {submittingPresence ? t("Gravando Presença...") : t("Gravar Presença")}
                 </button>
               </div>
             </form>

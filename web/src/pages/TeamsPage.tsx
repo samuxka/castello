@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { CardsGridSkeleton } from '../components/Skeletons';
 import {
@@ -61,6 +62,9 @@ import {
 } from '../components/teams/TeamAllocationModal';
 
 interface TeamsPageProps {
+  onDetailTitleChange?: (title: string | null) => void;
+  searchTeam?: Team;
+  onSearchTeamClose?: () => void;
   companyId?: string;
   employees: EmployeeProfile[];
   sites: ConstructionSite[];
@@ -88,6 +92,9 @@ type SortByOption =
 type MemberCountFilterOption = 'todos' | '1_3' | '4_6' | '7_mais';
 
 export function TeamsPage({
+  onDetailTitleChange,
+  searchTeam,
+  onSearchTeamClose,
   companyId,
   employees,
   sites,
@@ -96,11 +103,23 @@ export function TeamsPage({
   onOpenSite,
   showNotice,
 }: TeamsPageProps) {
+  const { t, language } = useLanguage();
   const [teams, setTeams] = useState<Team[]>([]);
   const [companyTasks, setCompanyTasks] = useState<SiteTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedTeamForDetail, setSelectedTeamForDetail] = useState<Team | null>(null);
+  const detailTitle = selectedTeamForDetail?.name ?? null;
+  useEffect(() => {
+    onDetailTitleChange?.(detailTitle);
+    return () => onDetailTitleChange?.(null);
+  }, [detailTitle, onDetailTitleChange]);
   const [detailInitialTab, setDetailInitialTab] = useState<TeamDetailTab>('visao_geral');
+  useEffect(() => {
+    if (searchTeam) {
+      setSelectedTeamForDetail(searchTeam);
+      setDetailInitialTab('visao_geral');
+    }
+  }, [searchTeam]);
 
   const [viewMode, setViewMode] = useState<'cards' | 'list' | 'planner'>('cards');
   const [isMobile, setIsMobile] = useState(() =>
@@ -716,6 +735,7 @@ export function TeamsPage({
           initialTab={detailInitialTab}
           onBack={() => {
             setSelectedTeamForDetail(null);
+            onSearchTeamClose?.();
             setDetailInitialTab('visao_geral');
             loadTeamsData();
           }}
@@ -760,7 +780,7 @@ export function TeamsPage({
               style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}
             >
               <Users size={18} color="var(--primary)" />
-              {editingTeam ? 'Editar Equipa' : 'Criar Nova Equipa'}
+              {editingTeam ? t("Editar Equipa") : t("Criar Nova Equipa")}
             </h3>
             <button
               type="button"
@@ -776,7 +796,7 @@ export function TeamsPage({
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {/* Nome da Equipa */}
             <div className="flat-form-group">
-              <label style={{ fontSize: 12, fontWeight: 700 }}>Nome da Equipa *</label>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Nome da Equipa *")}</label>
               <input
                 type="text"
                 required
@@ -792,14 +812,14 @@ export function TeamsPage({
 
             {/* Líder da Equipa */}
             <div className="flat-form-group">
-              <label style={{ fontSize: 12, fontWeight: 700 }}>Líder da Equipa *</label>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Líder da Equipa *")}</label>
               <select
                 value={leaderId}
                 onChange={(e) => handleLeaderChange(e.target.value)}
                 style={{ padding: '9px 12px' }}
                 required
               >
-                <option value="">Selecione o líder responsável...</option>
+                <option value="">{t("Selecione o líder responsável...")}</option>
                 {employees.map((emp) => (
                   <option key={emp.id} value={emp.id} disabled={emp.is_active === false}>
                     {emp.full_name} ({emp.job_title || 'Colaborador'}){' '}
@@ -868,7 +888,7 @@ export function TeamsPage({
                   className="btn-flat-secondary"
                   style={{ padding: '7px 12px', fontSize: 11, fontWeight: 700 }}
                 >
-                  + Adicionar
+                  {t("+ Adicionar")}
                 </button>
               </div>
             </div>
@@ -919,7 +939,7 @@ export function TeamsPage({
                             display: 'flex',
                             alignItems: 'center',
                           }}
-                          title="Remover da equipa"
+                          title={t("Remover da equipa")}
                         >
                           <X size={13} />
                         </button>
@@ -1059,7 +1079,7 @@ export function TeamsPage({
                         </div>
 
                         <span style={{ fontSize: 11, color: 'var(--primary)', fontWeight: 700 }}>
-                          {emp.is_active === false ? 'Inativo' : '+ Adicionar'}
+                          {emp.is_active === false ? t("Inativo") : t("+ Adicionar")}
                         </span>
                       </div>
                     );
@@ -1074,7 +1094,7 @@ export function TeamsPage({
 
             {/* Observações */}
             <div className="flat-form-group">
-              <label style={{ fontSize: 12, fontWeight: 700 }}>Notas / Observações</label>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Notas / Observações")}</label>
               <textarea
                 rows={2}
                 placeholder="Informações operacionais, viatura atribuída ou observações..."
@@ -1095,7 +1115,7 @@ export function TeamsPage({
                 className="btn-flat-secondary"
                 disabled={saving}
               >
-                Cancelar
+                {t("Cancelar")}
               </button>
               <button
                 type="submit"
@@ -1104,11 +1124,11 @@ export function TeamsPage({
                 style={{ display: 'flex', alignItems: 'center', gap: 6 }}
               >
                 {saving ? (
-                  'A guardar...'
+                  t("A guardar...")
                 ) : (
                   <>
                     <CheckCircle2 size={15} />
-                    {editingTeam ? 'Guardar Alterações' : 'Criar Equipa'}
+                    {editingTeam ? t("Guardar Alterações") : t("Criar Equipa")}
                   </>
                 )}
               </button>
@@ -1127,32 +1147,12 @@ export function TeamsPage({
       <div
         style={{
           display: 'flex',
-          justifyContent: 'space-between',
+          justifyContent: 'flex-end',
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: 16,
         }}
       >
-        <div>
-          <h1
-            style={{
-              fontSize: 24,
-              fontWeight: 800,
-              color: 'var(--text-main)',
-              margin: 0,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-            }}
-          >
-            <Users size={26} color="var(--primary)" />
-            Gestão de Equipas
-          </h1>
-          <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '4px 0 0' }}>
-            Centro operacional de equipas: especialidades, planeamento semanal, alocações em obra, tarefas e desempenho
-          </p>
-        </div>
-
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <button
             type="button"
@@ -1170,7 +1170,7 @@ export function TeamsPage({
             }}
           >
             <Calendar size={15} />
-            {viewMode === 'planner' ? 'Voltar às Equipas' : 'Planeamento Semanal'}
+            {viewMode === 'planner' ? t("Voltar às Equipas") : t("Planeamento Semanal")}
           </button>
 
           <button
@@ -1187,7 +1187,7 @@ export function TeamsPage({
             }}
           >
             <Plus size={16} />
-            Criar Nova Equipa
+            {t("Criar Nova Equipa")}
           </button>
         </div>
       </div>
@@ -1231,7 +1231,7 @@ export function TeamsPage({
                 textTransform: 'uppercase',
               }}
             >
-              Total de Equipas
+              {t("Total de Equipas")}
             </div>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 2 }}>
               <span style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-main)' }}>
@@ -1275,7 +1275,7 @@ export function TeamsPage({
                 textTransform: 'uppercase',
               }}
             >
-              Equipas em Obra
+              {t("Equipas em Obra")}
             </div>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 2 }}>
               <span style={{ fontSize: 22, fontWeight: 800, color: 'var(--success)' }}>
@@ -1319,7 +1319,7 @@ export function TeamsPage({
                 textTransform: 'uppercase',
               }}
             >
-              Equipas Disponíveis
+              {t("Equipas Disponíveis")}
             </div>
             <div style={{ fontSize: 22, fontWeight: 800, color: '#F59E0B', marginTop: 2 }}>
               {availableTeamsKpi}
@@ -1357,7 +1357,7 @@ export function TeamsPage({
                 textTransform: 'uppercase',
               }}
             >
-              Colaboradores Integrados
+              {t("Colaboradores Integrados")}
             </div>
             <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-main)', marginTop: 2 }}>
               {uniqueCollaboratorsKpi}
@@ -1447,7 +1447,7 @@ export function TeamsPage({
                 }}
               >
                 <RotateCw size={12} />
-                Limpar Filtros
+                {t("Limpar Filtros")}
               </button>
             )}
 
@@ -1480,8 +1480,7 @@ export function TeamsPage({
                 }}
                 title="Visualização em Cartões"
               >
-                <LayoutGrid size={15} />
-                Cards
+                <LayoutGrid size={15} />{t("Cards")}
               </button>
 
               {!isMobile && (
@@ -1504,8 +1503,7 @@ export function TeamsPage({
                   }}
                   title="Visualização em Lista"
                 >
-                  <List size={15} />
-                  Lista
+                  <List size={15} />{t("Lista")}
                 </button>
               )}
 
@@ -1527,10 +1525,10 @@ export function TeamsPage({
                   fontSize: 12,
                   fontWeight: 600,
                 }}
-                title="Planeamento Semanal"
+                title={t("Planeamento Semanal")}
               >
                 <Calendar size={15} />
-                Semana
+                {t("Semana")}
               </button>
             </div>
           </div>
@@ -1555,10 +1553,10 @@ export function TeamsPage({
                 fontWeight: 600,
               }}
             >
-              <option value="todas">Estado: Todas Ativas</option>
-              <option value="em_obra">Em Obra (Alocadas)</option>
-              <option value="em_atividade">Em Atividade Hoje</option>
-              <option value="disponiveis">Disponíveis</option>
+              <option value="todas">{t("Estado: Todas Ativas")}</option>
+              <option value="em_obra">{t("Em Obra (Alocadas)")}</option>
+              <option value="em_atividade">{t("Em Atividade Hoje")}</option>
+              <option value="disponiveis">{t("Disponíveis")}</option>
               <option value="arquivadas">Arquivadas ({archivedTeamsCount})</option>
             </select>
           </div>
@@ -1579,7 +1577,7 @@ export function TeamsPage({
               maxWidth: 200,
             }}
           >
-            <option value="todas">Obra: Todas</option>
+            <option value="todas">{t("Obra: Todas")}</option>
             {sites.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -1602,7 +1600,7 @@ export function TeamsPage({
               fontWeight: 600,
             }}
           >
-            <option value="todas">Especialidade: Todas</option>
+            <option value="todas">{t("Especialidade: Todas")}</option>
             {allAvailableSpecialties.map((spec) => (
               <option key={spec} value={spec}>
                 {spec}
@@ -1625,10 +1623,10 @@ export function TeamsPage({
               fontWeight: 600,
             }}
           >
-            <option value="todos">Integrantes: Todos</option>
-            <option value="1_3">1 a 3 integrantes</option>
-            <option value="4_6">4 a 6 integrantes</option>
-            <option value="7_mais">7 ou mais integrantes</option>
+            <option value="todos">{t("Integrantes: Todos")}</option>
+            <option value="1_3">{t("1 a 3 integrantes")}</option>
+            <option value="4_6">{t("4 a 6 integrantes")}</option>
+            <option value="7_mais">{t("7 ou mais integrantes")}</option>
           </select>
 
           {/* Filtro Disponibilidade numa data */}
@@ -1695,12 +1693,12 @@ export function TeamsPage({
                 fontWeight: 600,
               }}
             >
-              <option value="nome_asc">Ordenar: Nome (A–Z)</option>
-              <option value="nome_desc">Ordenar: Nome (Z–A)</option>
-              <option value="membros_desc">Maior Qtd. de Membros</option>
-              <option value="membros_asc">Menor Qtd. de Membros</option>
-              <option value="recente_criada">Mais Recentemente Criada</option>
-              <option value="recente_alocada">Mais Recentemente Alocada</option>
+              <option value="nome_asc">{t("Ordenar: Nome (A–Z)")}</option>
+              <option value="nome_desc">{t("Ordenar: Nome (Z–A)")}</option>
+              <option value="membros_desc">{t("Maior Qtd. de Membros")}</option>
+              <option value="membros_asc">{t("Menor Qtd. de Membros")}</option>
+              <option value="recente_criada">{t("Mais Recentemente Criada")}</option>
+              <option value="recente_alocada">{t("Mais Recentemente Alocada")}</option>
             </select>
           </div>
         </div>
@@ -1759,12 +1757,12 @@ export function TeamsPage({
               <Users size={26} />
             </div>
             <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-              Nenhuma equipa encontrada
+              {t("Nenhuma equipa encontrada")}
             </h3>
             <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0, maxWidth: 440 }}>
               {hasActiveFilters
-                ? 'Não foram encontradas equipas correspondentes aos filtros aplicados.'
-                : 'Ainda não cadastrou nenhuma equipa na sua empresa. Crie a primeira para organizar os seus colaboradores.'}
+                ? t("Não foram encontradas equipas correspondentes aos filtros aplicados.")
+                : t("Ainda não cadastrou nenhuma equipa na sua empresa. Crie a primeira para organizar os seus colaboradores.")}
             </p>
             <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
               {hasActiveFilters && (
@@ -1774,7 +1772,7 @@ export function TeamsPage({
                   className="btn-flat-secondary"
                   style={{ padding: '8px 14px', fontSize: 12, fontWeight: 700 }}
                 >
-                  Limpar Filtros
+                  {t("Limpar Filtros")}
                 </button>
               )}
               <button
@@ -1783,7 +1781,7 @@ export function TeamsPage({
                 className="btn-flat-primary"
                 style={{ padding: '8px 16px', fontSize: 13 }}
               >
-                <Plus size={15} /> Criar Nova Equipa
+                <Plus size={15} />{' '}{t("Criar Nova Equipa")}
               </button>
             </div>
           </div>
@@ -1811,7 +1809,7 @@ export function TeamsPage({
 
               // Formatação real da data/hora de alocação (NUNCA inventar '08:00' se não registado)
               const allocDateFormatted = team.allocated_at
-                ? new Date(team.allocated_at).toLocaleDateString('pt-PT', {
+                ? new Date(team.allocated_at).toLocaleDateString(language, {
                     day: '2-digit',
                     month: '2-digit',
                     year: 'numeric',
@@ -1820,7 +1818,7 @@ export function TeamsPage({
               const allocTimeFormatted =
                 team.allocation_start_time ||
                 (team.allocated_at && !team.allocated_at.endsWith('T00:00:00.000Z')
-                  ? new Date(team.allocated_at).toLocaleTimeString('pt-PT', {
+                  ? new Date(team.allocated_at).toLocaleTimeString(language, {
                       hour: '2-digit',
                       minute: '2-digit',
                     })
@@ -1910,7 +1908,7 @@ export function TeamsPage({
                             }}
                           >
                             {totalIntegrantes}{' '}
-                            {totalIntegrantes === 1 ? 'integrante' : 'integrantes'}
+                            {totalIntegrantes === 1 ? t("integrante") : t("integrantes")}
                           </span>
                         </div>
                       </div>
@@ -1924,7 +1922,7 @@ export function TeamsPage({
                           onClick={() => openEditModal(team)}
                           className="btn-flat-secondary"
                           style={{ padding: '6px 8px' }}
-                          title="Editar Equipa"
+                          title={t("Editar Equipa")}
                           aria-label={`Editar ${team.name}`}
                         >
                           <Edit2 size={13} />
@@ -1934,7 +1932,7 @@ export function TeamsPage({
                           onClick={() => handleToggleArchive(team)}
                           className={team.is_archived ? 'btn-flat-primary' : 'btn-flat-secondary'}
                           style={{ padding: '6px 8px' }}
-                          title={team.is_archived ? 'Restaurar Equipa' : 'Arquivar Equipa'}
+                          title={team.is_archived ? t("Restaurar Equipa") : t("Arquivar Equipa")}
                           aria-label={team.is_archived ? `Restaurar ${team.name}` : `Arquivar ${team.name}`}
                         >
                           {team.is_archived ? <RotateCcw size={13} /> : <Archive size={13} />}
@@ -2095,7 +2093,7 @@ export function TeamsPage({
                           >
                             <Clock size={12} />
                             <span>
-                              Início:{' '}
+                              {t("Início:")}{' '}
                               <strong>
                                 {allocDateFormatted || 'Data registada'}
                                 {allocTimeFormatted ? ` às ${allocTimeFormatted}` : ''}
@@ -2157,7 +2155,7 @@ export function TeamsPage({
                       </span>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <span style={{ color: '#F59E0B', fontWeight: 700 }}>
-                          {taskSummary.pendingCount} pendente(s)
+                          {taskSummary.pendingCount}{t("pendente(s)")}
                         </span>
                         <span style={{ color: 'var(--border-color)' }}>•</span>
                         <span style={{ color: '#3B82F6', fontWeight: 700 }}>
@@ -2250,7 +2248,7 @@ export function TeamsPage({
                             }}
                           >
                             <Building2 size={13} />
-                            Alocar a Obra
+                            {t("Alocar a Obra")}
                           </button>
                         ) : (
                           <>
@@ -2271,7 +2269,7 @@ export function TeamsPage({
                               title="Transferir para outra obra"
                             >
                               <ArrowRightLeft size={12} />
-                              Transferir
+                              {t("Transferir")}
                             </button>
                             <button
                               type="button"
@@ -2291,7 +2289,7 @@ export function TeamsPage({
                               title="Terminar alocação atual"
                             >
                               <Square size={12} />
-                              Terminar
+                              {t("Terminar")}
                             </button>
                           </>
                         )}
@@ -2318,7 +2316,7 @@ export function TeamsPage({
                       }}
                     >
                       <BarChart2 size={14} />
-                      Ver Detalhes & Operação
+                      {t("Ver Detalhes & Operação")}
                       <ChevronRight size={14} />
                     </button>
                   </div>
@@ -2342,13 +2340,13 @@ export function TeamsPage({
                     fontSize: 11,
                   }}
                 >
-                  <th style={{ padding: '12px 16px' }}>Equipa & Especialidades</th>
-                  <th style={{ padding: '12px 16px' }}>Líder Responsável</th>
-                  <th style={{ padding: '12px 16px' }}>Integrantes</th>
-                  <th style={{ padding: '12px 16px' }}>Obra Atual</th>
-                  <th style={{ padding: '12px 16px' }}>Tarefas</th>
-                  <th style={{ padding: '12px 16px', textAlign: 'center' }}>Estado</th>
-                  <th style={{ padding: '12px 16px', textAlign: 'right' }}>Ações Rápidas</th>
+                  <th style={{ padding: '12px 16px' }}>{t("Equipa & Especialidades")}</th>
+                  <th style={{ padding: '12px 16px' }}>{t("Líder Responsável")}</th>
+                  <th style={{ padding: '12px 16px' }}>{t("Integrantes")}</th>
+                  <th style={{ padding: '12px 16px' }}>{t("Obra Atual")}</th>
+                  <th style={{ padding: '12px 16px' }}>{t("Tarefas")}</th>
+                  <th style={{ padding: '12px 16px', textAlign: 'center' }}>{t("Estado")}</th>
+                  <th style={{ padding: '12px 16px', textAlign: 'right' }}>{t("Ações Rápidas")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -2470,7 +2468,7 @@ export function TeamsPage({
                             </div>
                             {team.allocated_at && (
                               <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>
-                                Desde {new Date(team.allocated_at).toLocaleDateString('pt-PT')}
+                                Desde {new Date(team.allocated_at).toLocaleDateString(language)}
                                 {team.allocation_start_time
                                   ? ` às ${team.allocation_start_time}`
                                   : ''}
@@ -2532,9 +2530,9 @@ export function TeamsPage({
                               onClick={() => openQuickAllocationModal(team, 'allocate')}
                               className="btn-flat-primary"
                               style={{ padding: '4px 8px', fontSize: 11, fontWeight: 700 }}
-                              title="Alocar a uma Obra"
+                              title={t("Alocar a uma Obra")}
                             >
-                              Alocar
+                              {t("Alocar")}
                             </button>
                           )}
                           {!team.is_archived && isAllocated && (
@@ -2546,7 +2544,7 @@ export function TeamsPage({
                                 style={{ padding: '4px 8px', fontSize: 11, fontWeight: 700 }}
                                 title="Transferir de Obra"
                               >
-                                Transferir
+                                {t("Transferir")}
                               </button>
                               <button
                                 type="button"
@@ -2558,9 +2556,9 @@ export function TeamsPage({
                                   fontWeight: 700,
                                   color: 'var(--danger)',
                                 }}
-                                title="Terminar Alocação"
+                                title={t("Terminar Alocação")}
                               >
-                                Terminar
+                                {t("Terminar")}
                               </button>
                             </>
                           )}
@@ -2581,14 +2579,14 @@ export function TeamsPage({
                             }}
                           >
                             <BarChart2 size={13} />
-                            Detalhes
+                            {t("Detalhes")}
                           </button>
                           <button
                             type="button"
                             onClick={() => openEditModal(team)}
                             className="btn-flat-secondary"
                             style={{ padding: '6px 8px' }}
-                            title="Editar Equipa"
+                            title={t("Editar Equipa")}
                             aria-label={`Editar ${team.name}`}
                           >
                             <Edit2 size={13} />
@@ -2598,7 +2596,7 @@ export function TeamsPage({
                             onClick={() => handleToggleArchive(team)}
                             className={team.is_archived ? 'btn-flat-primary' : 'btn-flat-secondary'}
                             style={{ padding: '6px 8px' }}
-                            title={team.is_archived ? 'Restaurar Equipa' : 'Arquivar Equipa'}
+                            title={team.is_archived ? t("Restaurar Equipa") : t("Arquivar Equipa")}
                             aria-label={team.is_archived ? `Restaurar ${team.name}` : `Arquivar ${team.name}`}
                           >
                             {team.is_archived ? <RotateCcw size={13} /> : <Archive size={13} />}

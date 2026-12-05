@@ -1,3 +1,5 @@
+import { useLanguage } from '../context/LanguageContext';
+import { weekdayLabels } from '../lib/localeFormat';
 import React, { useMemo } from 'react';
 import { EmployeeProfile, TimeEntry } from '../types';
 import { UserCheck } from 'lucide-react';
@@ -8,15 +10,7 @@ interface AttendanceChartProps {
 }
 
 function AttendanceChartBase({ employees, entries }: AttendanceChartProps) {
-  const daysOfWeek = [
-    { label: 'Seg', dayIdx: 1 },
-    { label: 'Ter', dayIdx: 2 },
-    { label: 'Qua', dayIdx: 3 },
-    { label: 'Qui', dayIdx: 4 },
-    { label: 'Sex', dayIdx: 5 },
-    { label: 'Sáb', dayIdx: 6 },
-  ];
-
+  const { t, language } = useLanguage();
   const totalEmployees = Math.max(1, employees.length);
 
   // Calcula a assiduidade REAL por dia da semana nos últimos 30 dias
@@ -31,7 +25,8 @@ function AttendanceChartBase({ employees, entries }: AttendanceChartProps) {
       return wDate >= thirtyDaysAgoIso && wDate <= todayIso;
     });
 
-    return daysOfWeek.map(({ label, dayIdx }) => {
+    return weekdayLabels(language).slice(0, 6).map((day, index) => {
+      const dayIdx = index + 1;
       // Entradas que caíram neste dia da semana
       const matchingEntries = recentEntries.filter((e) => {
         const wDate = e.work_date || (e.recorded_at ? e.recorded_at.slice(0, 10) : '');
@@ -62,12 +57,12 @@ function AttendanceChartBase({ employees, entries }: AttendanceChartProps) {
       }
 
       return {
-        day: label,
+        day,
         rate,
         entriesCount: matchingEntries.length,
       };
     });
-  }, [entries, totalEmployees]);
+  }, [entries, totalEmployees, language]);
 
   // Ranking individual dos funcionários com cálculo de horas e taxa de assiduidade real
   const employeeAttendance = useMemo(() => {
@@ -133,12 +128,10 @@ function AttendanceChartBase({ employees, entries }: AttendanceChartProps) {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <UserCheck size={16} color="var(--primary)" />
-            <h3 style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-              Assiduidade da Equipa
+            <h3 style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>{t("Assiduidade da Equipa")}
             </h3>
           </div>
-          <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '1px 0 0' }}>
-            Frequência nos canteiros de obras e horas do mês
+          <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '1px 0 0' }}>{t("Frequência nos canteiros de obras e horas do mês")}
           </p>
         </div>
 
@@ -153,8 +146,7 @@ function AttendanceChartBase({ employees, entries }: AttendanceChartProps) {
             border: '1px solid var(--border-color)',
           }}
         >
-          <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--primary)' }}>
-            Média: {averageRate}%
+          <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--primary)' }}>{t("Média:")}{' '}{averageRate}%
           </span>
         </div>
       </div>
@@ -163,8 +155,7 @@ function AttendanceChartBase({ employees, entries }: AttendanceChartProps) {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', gap: 14, alignItems: 'flex-start', flex: 1, minHeight: 0, marginTop: 8 }}>
         {/* Barras semanais Seg - Sab */}
         <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%' }}>
-          <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-            Presença por Dia da Semana
+          <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>{t("Presença por Dia da Semana")}
           </span>
 
           <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', height: 110, padding: '0 2px', borderBottom: '1px solid var(--border-color)' }}>
@@ -194,11 +185,10 @@ function AttendanceChartBase({ employees, entries }: AttendanceChartProps) {
 
         {/* Lista dos Colaboradores com barra de progresso */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%', overflowY: 'auto' }}>
-          <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-            Desempenho no Mês
+          <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>{t("Desempenho no Mês")}
           </span>
           {employeeAttendance.length === 0 ? (
-            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Sem colaboradores</span>
+            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t("Sem colaboradores")}</span>
           ) : (
             employeeAttendance.map((emp) => (
               <div key={emp.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>

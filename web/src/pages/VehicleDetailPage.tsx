@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
@@ -76,6 +77,7 @@ export function VehicleDetailPage({
   onVehicleUpdated,
   showNotice,
 }: VehicleDetailPageProps) {
+  const { t, language } = useLanguage();
   const [vehicle, setVehicle] = useState<Vehicle>(initialVehicle);
   const [activeTab, setActiveTab] = useState<'geral' | 'inventario' | 'manutencao'>('geral');
   const [loading, setLoading] = useState(false);
@@ -433,7 +435,7 @@ export function VehicleDetailPage({
             marginBottom: 16,
           }}
         >
-          <ArrowLeft size={16} /> Voltar para Lista de Carrinhas
+          <ArrowLeft size={16} />{' '}{t("Voltar para Lista de Carrinhas")}
         </button>
 
         <div
@@ -461,7 +463,7 @@ export function VehicleDetailPage({
                 backgroundColor: 'var(--bg-card-subtle)',
                 display: 'block',
               }}
-              title={uploadingPhoto ? 'A carregar foto...' : 'Clique para carregar foto da carrinha do computador/telemóvel'}
+              title={uploadingPhoto ? t("A carregar foto...") : t("Clique para carregar foto da carrinha do computador/telemóvel")}
             >
               <input
                 type="file"
@@ -549,10 +551,6 @@ export function VehicleDetailPage({
                   {vehicle.license_plate}
                 </span>
 
-                <h1 style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                  {vehicle.brand} {vehicle.model} {vehicle.year ? `(${vehicle.year})` : ''}
-                </h1>
-
                 <span
                   style={{
                     fontSize: 11,
@@ -576,10 +574,10 @@ export function VehicleDetailPage({
                   }}
                 >
                   {vehicle.status === 'em_servico'
-                    ? 'Em Serviço'
+                    ? t("Em Serviço")
                     : vehicle.status === 'em_manutencao'
-                    ? 'Na Oficina'
-                    : 'Parada / Reserva'}
+                    ? t("Na Oficina")
+                    : t("Parada / Reserva")}
                 </span>
 
                 <label
@@ -595,7 +593,7 @@ export function VehicleDetailPage({
                   title="Carregar foto desta viatura diretamente do computador/telemóvel"
                 >
                   <Camera size={13} />
-                  {uploadingPhoto ? 'A carregar...' : (vehicle.photo_url ? 'Alterar Foto' : 'Adicionar Foto')}
+                  {uploadingPhoto ? t("A carregar...") : (vehicle.photo_url ? 'Alterar Foto' : 'Adicionar Foto')}
                   <input
                     type="file"
                     accept="image/*"
@@ -609,7 +607,7 @@ export function VehicleDetailPage({
               <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginTop: 8, color: 'var(--text-muted)', fontSize: 13, flexWrap: 'wrap' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Gauge size={14} color="var(--primary)" />
-                  <strong style={{ color: 'var(--text-main)' }}>{vehicle.current_km.toLocaleString('pt-PT')} km</strong> atuais
+                  <strong style={{ color: 'var(--text-main)' }}>{vehicle.current_km.toLocaleString(language)} km</strong> atuais
                 </span>
 
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -620,7 +618,7 @@ export function VehicleDetailPage({
                 {vehicle.assigned_site_name && (
                   <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <Building2 size={14} color="var(--primary)" />
-                    Obra: <strong style={{ color: 'var(--primary)' }}>{vehicle.assigned_site_name}</strong>
+                    {t("Obra:")}{' '}<strong style={{ color: 'var(--primary)' }}>{vehicle.assigned_site_name}</strong>
                   </span>
                 )}
               </div>
@@ -664,7 +662,7 @@ export function VehicleDetailPage({
           }}
         >
           <Info size={16} />
-          Informações Gerais
+          {t("Informações Gerais")}
         </button>
 
         <button
@@ -706,7 +704,7 @@ export function VehicleDetailPage({
           }}
         >
           <Wrench size={16} />
-          Manutenção & Revisões
+          {t("Manutenção & Revisões")}
           {isOilUrgent && (
             <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: 'var(--danger)' }} />
           )}
@@ -723,7 +721,7 @@ export function VehicleDetailPage({
             <div className="content-panel" style={{ padding: 20 }}>
               <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-main)', marginTop: 0, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Truck size={16} color="var(--primary)" />
-                Ficha Técnica da Carrinha
+                {t("Ficha Técnica da Carrinha")}
               </h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: 6 }}>
@@ -739,8 +737,8 @@ export function VehicleDetailPage({
                   <span>{vehicle.fuel_type || 'Gasóleo (Diesel)'}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: 6 }}>
-                  <span style={{ color: 'var(--text-muted)' }}>Quilometragem:</span>
-                  <strong style={{ color: 'var(--primary)' }}>{vehicle.current_km.toLocaleString('pt-PT')} km</strong>
+                  <span style={{ color: 'var(--text-muted)' }}>{t("Quilometragem:")}</span>
+                  <strong style={{ color: 'var(--primary)' }}>{vehicle.current_km.toLocaleString(language)} km</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Ano de Fabrico:</span>
@@ -752,20 +750,20 @@ export function VehicleDetailPage({
             <div className="content-panel" style={{ padding: 20 }}>
               <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-main)', marginTop: 0, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Shield size={16} color="var(--primary)" />
-                Seguro & Inspeções Obrigatórias
+                {t("Seguro & Inspeções Obrigatórias")}
               </h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: 6 }}>
                   <span style={{ color: 'var(--text-muted)' }}>Próxima Inspeção (IPO):</span>
-                  <strong>{vehicle.next_inspection_date ? new Date(vehicle.next_inspection_date).toLocaleDateString('pt-PT') : 'Não agendada'}</strong>
+                  <strong>{vehicle.next_inspection_date ? new Date(vehicle.next_inspection_date).toLocaleDateString(language) : t("Não agendada")}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: 6 }}>
                   <span style={{ color: 'var(--text-muted)' }}>Validade do Seguro:</span>
-                  <strong>{vehicle.insurance_expiry_date ? new Date(vehicle.insurance_expiry_date).toLocaleDateString('pt-PT') : 'Não registado'}</strong>
+                  <strong>{vehicle.insurance_expiry_date ? new Date(vehicle.insurance_expiry_date).toLocaleDateString(language) : t("Não registado")}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: 6 }}>
                   <span style={{ color: 'var(--text-muted)' }}>Revisão de Rotina aos:</span>
-                  <strong>{vehicle.next_maintenance_km ? `${vehicle.next_maintenance_km.toLocaleString('pt-PT')} km` : 'Não definida'}</strong>
+                  <strong>{vehicle.next_maintenance_km ? `${vehicle.next_maintenance_km.toLocaleString(language)} km` : t("Não definida")}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Obra de Afetação:</span>
@@ -801,7 +799,7 @@ export function VehicleDetailPage({
                   }}
                 >
                   <User size={18} color="var(--primary)" />
-                  Condutor Responsável & Histórico de Utilização
+                  {t("Condutor Responsável & Histórico de Utilização")}
                 </h3>
                 <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '3px 0 0' }}>
                   Controle da viatura {vehicle.license_plate}: motorista habitual e registo de colaboradores que a conduziram
@@ -818,7 +816,7 @@ export function VehicleDetailPage({
                   className="btn-flat-secondary"
                   style={{ padding: '7px 12px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}
                 >
-                  <User size={14} /> Alterar Motorista
+                  <User size={14} />{' '}{t("Alterar Motorista")}
                 </button>
                 <button
                   type="button"
@@ -830,7 +828,7 @@ export function VehicleDetailPage({
                   className="btn-flat-primary"
                   style={{ padding: '7px 14px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}
                 >
-                  <Plus size={14} /> Registar Condução / Saída
+                  <Plus size={14} />{' '}{t("Registar Condução / Saída")}
                 </button>
               </div>
             </div>
@@ -923,9 +921,9 @@ export function VehicleDetailPage({
                 </div>
                 <div style={{ width: 1, height: 32, backgroundColor: 'var(--border-color)' }} />
                 <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Quilometragem</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t("Quilometragem")}</div>
                   <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-main)' }}>
-                    {vehicle.current_km.toLocaleString('pt-PT')} km
+                    {vehicle.current_km.toLocaleString(language)} km
                   </div>
                 </div>
               </div>
@@ -945,7 +943,7 @@ export function VehicleDetailPage({
                   Registos de Quem Conduziu / Utilizou a Carrinha
                 </span>
                 <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                  {assignments.length} {assignments.length === 1 ? 'registo' : 'registos'}
+                  {assignments.length} {assignments.length === 1 ? t("registo") : t("registos")}
                 </span>
               </div>
 
@@ -1134,12 +1132,12 @@ export function VehicleDetailPage({
                           </strong>
                           {rep.current_km && (
                             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                              • KM informado: <strong>{rep.current_km.toLocaleString('pt-PT')} km</strong>
+                              • KM informado: <strong>{rep.current_km.toLocaleString(language)} km</strong>
                             </span>
                           )}
                         </div>
                         <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                          {new Date(rep.created_at).toLocaleString('pt-PT')}
+                          {new Date(rep.created_at).toLocaleString(language)}
                         </span>
                       </div>
 
@@ -1211,7 +1209,7 @@ export function VehicleDetailPage({
                   className="btn-flat-primary"
                   style={{ padding: '8px 14px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}
                 >
-                  <Plus size={16} /> Carregar Item do Estoque
+                  <Plus size={16} />{' '}{t("Carregar Item do Estoque")}
                 </button>
               </div>
             </div>
@@ -1221,12 +1219,12 @@ export function VehicleDetailPage({
               <table className="flat-table" style={{ width: '100%' }}>
                 <thead>
                   <tr>
-                    <th>Item / Ferramenta</th>
-                    <th>Categoria</th>
-                    <th>Qtd. a Bordo</th>
-                    <th>Condição</th>
-                    <th>Nº de Série</th>
-                    <th style={{ textAlign: 'right' }}>Ações</th>
+                    <th>{t("Item / Ferramenta")}</th>
+                    <th>{t("Categoria")}</th>
+                    <th>{t("Qtd. a Bordo")}</th>
+                    <th>{t("Condição")}</th>
+                    <th>{t("Nº de Série")}</th>
+                    <th style={{ textAlign: 'right' }}>{t("Ações")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1256,7 +1254,7 @@ export function VehicleDetailPage({
                               borderRadius: 6,
                             }}
                           >
-                            {item.quantity} un.
+                            {item.quantity}{' '}{t("un.")}
                           </span>
                         </td>
                         <td>
@@ -1281,7 +1279,7 @@ export function VehicleDetailPage({
                             style={{ padding: '5px 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
                             title="Devolver item para o estoque central"
                           >
-                            <RotateCcw size={12} /> Devolver ao Estoque
+                            <RotateCcw size={12} />{' '}{t("Devolver ao Estoque")}
                           </button>
                         </td>
                       </tr>
@@ -1308,11 +1306,11 @@ export function VehicleDetailPage({
               <table className="flat-table" style={{ width: '100%' }}>
                 <thead>
                   <tr>
-                    <th>Data & Hora</th>
-                    <th>Tipo de Ação</th>
-                    <th>Item Movimentado</th>
-                    <th>Quantidade</th>
-                    <th>Responsável</th>
+                    <th>{t("Data & Hora")}</th>
+                    <th>{t("Tipo de Ação")}</th>
+                    <th>{t("Item Movimentado")}</th>
+                    <th>{t("Quantidade")}</th>
+                    <th>{t("Responsável")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1328,7 +1326,7 @@ export function VehicleDetailPage({
                       return (
                         <tr key={mov.id}>
                           <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                            {new Date(mov.timestamp).toLocaleString('pt-PT')}
+                            {new Date(mov.timestamp).toLocaleString(language)}
                           </td>
                           <td>
                             <span
@@ -1341,7 +1339,7 @@ export function VehicleDetailPage({
                           <td style={{ fontWeight: 600 }}>{mov.item_name}</td>
                           <td>
                             <strong style={{ color: isLoad ? 'var(--primary)' : 'var(--warning)' }}>
-                              {isLoad ? `+${mov.quantity}` : `-${mov.quantity}`} un.
+                              {isLoad ? `+${mov.quantity}` : `-${mov.quantity}`}{' '}{t("un.")}
                             </strong>
                           </td>
                           <td>
@@ -1376,7 +1374,7 @@ export function VehicleDetailPage({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-main)', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Fuel size={18} color="var(--primary)" />
-                  Troca de Óleo & Filtros
+                  {t("Troca de Óleo & Filtros")}
                 </h3>
                 {isOilUrgent ? (
                   <span className="badge-flat danger" style={{ fontSize: 10 }}>URGENTE / PRÓXIMO</span>
@@ -1388,21 +1386,21 @@ export function VehicleDetailPage({
               <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Última troca feita em:</span>
-                  <strong>{vehicle.last_oil_change_date ? new Date(vehicle.last_oil_change_date).toLocaleDateString('pt-PT') : 'Não registada'}</strong>
+                  <strong>{vehicle.last_oil_change_date ? new Date(vehicle.last_oil_change_date).toLocaleDateString(language) : t("Não registada")}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted)' }}>KM da última troca:</span>
-                  <span>{vehicle.last_oil_change_km ? `${vehicle.last_oil_change_km.toLocaleString('pt-PT')} km` : '—'}</span>
+                  <span>{vehicle.last_oil_change_km ? `${vehicle.last_oil_change_km.toLocaleString(language)} km` : '—'}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Próxima troca obrigatória:</span>
                   <strong style={{ color: isOilUrgent ? 'var(--danger)' : 'var(--primary)' }}>
-                    {oilNextKm ? `${oilNextKm.toLocaleString('pt-PT')} km` : 'Aos 15.000 km'}
+                    {oilNextKm ? `${oilNextKm.toLocaleString(language)} km` : 'Aos 15.000 km'}
                   </strong>
                 </div>
                 {kmUntilOil !== null && (
                   <div style={{ marginTop: 4, fontSize: 11, color: isOilUrgent ? 'var(--danger)' : 'var(--text-muted)' }}>
-                    {kmUntilOil <= 0 ? 'Revisão ultrapassada!' : `Faltam aproximadamente ${kmUntilOil.toLocaleString('pt-PT')} km`}
+                    {kmUntilOil <= 0 ? 'Revisão ultrapassada!' : `Faltam aproximadamente ${kmUntilOil.toLocaleString(language)} km`}
                   </div>
                 )}
               </div>
@@ -1413,7 +1411,7 @@ export function VehicleDetailPage({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-main)', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Wrench size={18} color="var(--warning)" />
-                  Pneus & Alinhamento
+                  {t("Pneus & Alinhamento")}
                 </h3>
                 <span className="badge-flat warning" style={{ fontSize: 10 }}>MONITORIZAR</span>
               </div>
@@ -1421,19 +1419,19 @@ export function VehicleDetailPage({
               <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Última substituição:</span>
-                  <strong>{vehicle.last_tire_change_date ? new Date(vehicle.last_tire_change_date).toLocaleDateString('pt-PT') : 'Sem registo recente'}</strong>
+                  <strong>{vehicle.last_tire_change_date ? new Date(vehicle.last_tire_change_date).toLocaleDateString(language) : 'Sem registo recente'}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted)' }}>KM da troca:</span>
-                  <span>{vehicle.last_tire_change_km ? `${vehicle.last_tire_change_km.toLocaleString('pt-PT')} km` : '—'}</span>
+                  <span>{vehicle.last_tire_change_km ? `${vehicle.last_tire_change_km.toLocaleString(language)} km` : '—'}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Próxima verificação/troca:</span>
-                  <strong>{tireNextKm ? `${tireNextKm.toLocaleString('pt-PT')} km` : 'Aos 40.000 km'}</strong>
+                  <strong>{tireNextKm ? `${tireNextKm.toLocaleString(language)} km` : 'Aos 40.000 km'}</strong>
                 </div>
                 {kmUntilTires !== null && (
                   <div style={{ marginTop: 4, fontSize: 11, color: 'var(--text-muted)' }}>
-                    Estimativa restante: {kmUntilTires.toLocaleString('pt-PT')} km
+                    Estimativa restante: {kmUntilTires.toLocaleString(language)} km
                   </div>
                 )}
               </div>
@@ -1444,7 +1442,7 @@ export function VehicleDetailPage({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-main)', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Shield size={18} color="var(--success)" />
-                  Pastilhas & Travões
+                  {t("Pastilhas & Travões")}
                 </h3>
                 <span className="badge-flat success" style={{ fontSize: 10 }}>REGULAR</span>
               </div>
@@ -1452,15 +1450,15 @@ export function VehicleDetailPage({
               <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Última revisão de travões:</span>
-                  <strong>{vehicle.last_brakes_check_date ? new Date(vehicle.last_brakes_check_date).toLocaleDateString('pt-PT') : 'Não registada'}</strong>
+                  <strong>{vehicle.last_brakes_check_date ? new Date(vehicle.last_brakes_check_date).toLocaleDateString(language) : t("Não registada")}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Próxima checagem:</span>
-                  <strong>{vehicle.next_brakes_check_km ? `${vehicle.next_brakes_check_km.toLocaleString('pt-PT')} km` : 'A cada 30.000 km'}</strong>
+                  <strong>{vehicle.next_brakes_check_km ? `${vehicle.next_brakes_check_km.toLocaleString(language)} km` : 'A cada 30.000 km'}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Inspeção Periódica (IPO):</span>
-                  <strong>{vehicle.next_inspection_date ? new Date(vehicle.next_inspection_date).toLocaleDateString('pt-PT') : 'Não agendada'}</strong>
+                  <strong>{vehicle.next_inspection_date ? new Date(vehicle.next_inspection_date).toLocaleDateString(language) : t("Não agendada")}</strong>
                 </div>
               </div>
             </div>
@@ -1485,7 +1483,7 @@ export function VehicleDetailPage({
                 className="btn-flat-primary"
                 style={{ padding: '8px 14px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}
               >
-                <Plus size={16} /> Registar Nova Manutenção
+                <Plus size={16} />{' '}{t("Registar Nova Manutenção")}
               </button>
             </div>
 
@@ -1493,13 +1491,13 @@ export function VehicleDetailPage({
               <table className="flat-table" style={{ width: '100%' }}>
                 <thead>
                   <tr>
-                    <th>Data do Serviço</th>
-                    <th>Tipo de Intervenção</th>
-                    <th>KM no Momento</th>
-                    <th>Próxima Prevista</th>
-                    <th>Oficina / Fornecedor</th>
-                    <th>Custo (€)</th>
-                    <th>Observações</th>
+                    <th>{t("Data do Serviço")}</th>
+                    <th>{t("Tipo de Intervenção")}</th>
+                    <th>{t("KM no Momento")}</th>
+                    <th>{t("Próxima Prevista")}</th>
+                    <th>{t("Oficina / Fornecedor")}</th>
+                    <th>{t("Custo (€)")}</th>
+                    <th>{t("Observações")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1513,7 +1511,7 @@ export function VehicleDetailPage({
                     maintenanceRecords.map((m) => (
                       <tr key={m.id}>
                         <td>
-                          <strong>{new Date(m.performed_at).toLocaleDateString('pt-PT')}</strong>
+                          <strong>{new Date(m.performed_at).toLocaleDateString(language)}</strong>
                         </td>
                         <td>
                           <span className="badge-flat primary" style={{ fontSize: 10 }}>
@@ -1521,10 +1519,10 @@ export function VehicleDetailPage({
                           </span>
                         </td>
                         <td>
-                          <strong>{m.performed_km.toLocaleString('pt-PT')} km</strong>
+                          <strong>{m.performed_km.toLocaleString(language)} km</strong>
                         </td>
                         <td>
-                          {m.next_due_km ? `${m.next_due_km.toLocaleString('pt-PT')} km` : '—'}
+                          {m.next_due_km ? `${m.next_due_km.toLocaleString(language)} km` : '—'}
                         </td>
                         <td>
                           <span style={{ fontSize: 12 }}>{m.service_provider || 'Oficina / Interno'}</span>
@@ -1559,7 +1557,7 @@ export function VehicleDetailPage({
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Package size={20} color="var(--primary)" />
                 <h3 style={{ fontSize: 17, fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>
-                  Carregar Item na Carrinha {vehicle.license_plate}
+                  {t("Carregar Item na Carrinha")}{' '}{vehicle.license_plate}
                 </h3>
               </div>
               <button
@@ -1586,7 +1584,7 @@ export function VehicleDetailPage({
                     .filter((i) => i.available_quantity > 0)
                     .map((item) => (
                       <option key={item.id} value={item.id}>
-                        {item.name} ({item.category}) — Disponível: {item.available_quantity} un.
+                        {item.name} ({item.category}) — Disponível: {item.available_quantity}{' '}{t("un.")}
                       </option>
                     ))}
                 </select>
@@ -1622,7 +1620,7 @@ export function VehicleDetailPage({
                   className="btn-flat-secondary"
                   onClick={() => setLoadStockModalOpen(false)}
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary" style={{ fontWeight: 700 }}>
                   Confirmar e Carregar na Carrinha
@@ -1662,7 +1660,7 @@ export function VehicleDetailPage({
               </p>
 
               <div className="flat-form-group">
-                <label style={{ fontSize: 12, fontWeight: 700 }}>Quantidade a Devolver *</label>
+                <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Quantidade a Devolver *")}</label>
                 <input
                   type="number"
                   min="1"
@@ -1689,10 +1687,10 @@ export function VehicleDetailPage({
                   className="btn-flat-secondary"
                   onClick={() => setReturnStockModalOpen(false)}
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary" style={{ fontWeight: 700 }}>
-                  Confirmar Devolução
+                  {t("Confirmar Devolução")}
                 </button>
               </div>
             </form>
@@ -1749,9 +1747,9 @@ export function VehicleDetailPage({
                     }}
                     style={{ padding: '8px 12px' }}
                   >
-                    <option value="oleo">Troca de Óleo & Filtros</option>
-                    <option value="pneus">Pneus & Alinhamento</option>
-                    <option value="travoes">Pastilhas & Travões</option>
+                    <option value="oleo">{t("Troca de Óleo & Filtros")}</option>
+                    <option value="pneus">{t("Pneus & Alinhamento")}</option>
+                    <option value="travoes">{t("Pastilhas & Travões")}</option>
                     <option value="revisao_geral">Revisão Geral</option>
                     <option value="ipo">Inspeção IPO</option>
                     <option value="outro">Outra Reparação</option>
@@ -1817,7 +1815,7 @@ export function VehicleDetailPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Oficina / Fornecedor</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Oficina / Fornecedor")}</label>
                   <input
                     type="text"
                     placeholder="Ex: PneuCity, Mecânica Central..."
@@ -1845,7 +1843,7 @@ export function VehicleDetailPage({
                   className="btn-flat-secondary"
                   onClick={() => setAddMaintenanceModalOpen(false)}
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary" style={{ fontWeight: 700 }}>
                   Salvar Manutenção
@@ -1942,7 +1940,7 @@ export function VehicleDetailPage({
                   className="btn-flat-secondary"
                   onClick={() => setAssignModalOpen(false)}
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary" style={{ fontWeight: 700 }}>
                   Salvar Atribuição
@@ -1975,7 +1973,7 @@ export function VehicleDetailPage({
                   <div style={{ position: 'relative', display: 'inline-block', width: '100%' }}>
                     <img
                       src={newPhotoUrl}
-                      alt="Prévia Carrinha"
+                      alt={t("Prévia Carrinha")}
                       style={{
                         width: '100%',
                         height: 190,
@@ -1998,7 +1996,7 @@ export function VehicleDetailPage({
                         color: '#ffffff',
                       }}
                     >
-                      <X size={12} /> Limpar
+                      <X size={12} />{' '}{t("Limpar")}
                     </button>
                   </div>
                 ) : (
@@ -2040,7 +2038,7 @@ export function VehicleDetailPage({
                   }}
                 >
                   <Upload size={16} />
-                  {uploadingPhoto ? 'A enviar imagem para a nuvem...' : (newPhotoUrl ? 'Carregar Outra Imagem' : 'Escolher Imagem do Dispositivo')}
+                  {uploadingPhoto ? t("A enviar imagem para a nuvem...") : (newPhotoUrl ? 'Carregar Outra Imagem' : 'Escolher Imagem do Dispositivo')}
                   <input
                     type="file"
                     accept="image/*"
@@ -2081,8 +2079,7 @@ export function VehicleDetailPage({
                       }
                     }}
                     style={{ marginRight: 'auto', fontSize: 12 }}
-                  >
-                    Remover Foto
+                  >{t("Remover Foto")}
                   </button>
                 )}
                 <button
@@ -2090,10 +2087,10 @@ export function VehicleDetailPage({
                   className="btn-flat-secondary"
                   onClick={() => setPhotoModalOpen(false)}
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" disabled={savingPhoto} className="btn-flat-primary" style={{ fontWeight: 700 }}>
-                  {savingPhoto ? 'A guardar...' : 'Guardar Foto'}
+                  {savingPhoto ? t("A guardar...") : t("Guardar Foto")}
                 </button>
               </div>
             </form>
@@ -2143,10 +2140,10 @@ export function VehicleDetailPage({
                   className="btn-flat-secondary"
                   onClick={() => setChangeDriverModalOpen(false)}
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" disabled={savingDriver} className="btn-flat-primary" style={{ fontWeight: 700 }}>
-                  {savingDriver ? 'A guardar...' : 'Confirmar Motorista'}
+                  {savingDriver ? t("A guardar...") : t("Confirmar Motorista")}
                 </button>
               </div>
             </form>

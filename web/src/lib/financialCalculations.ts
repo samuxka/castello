@@ -28,9 +28,9 @@ export function subMoney(a: number, b: number): number {
   return Math.round(a * 100 - b * 100) / 100;
 }
 
-export function formatEuro(val: number, detailed = false): string {
+export function formatEuro(val: number, detailed = false, locale = 'pt-PT'): string {
   const num = Number.isFinite(val) ? val : 0;
-  return num.toLocaleString('pt-PT', {
+  return num.toLocaleString(locale, {
     style: 'currency',
     currency: 'EUR',
     minimumFractionDigits: detailed ? 2 : 0,

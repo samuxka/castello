@@ -1,15 +1,16 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { AccessGate } from './pages/AccessGate';
 import './index.css';
-import { DialogProvider } from './context/DialogContext';
+import { LanguageProvider } from './context/LanguageContext';
 import { initPerformanceTelemetry } from './lib/telemetry';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <DialogProvider>
-      <App />
-    </DialogProvider>
+    <LanguageProvider>
+      <AccessGate><App /></AccessGate>
+    </LanguageProvider>
   </React.StrictMode>
 );
 

@@ -1,8 +1,9 @@
+import { useLanguage } from '../context/LanguageContext';
 import React, { useMemo, useState } from 'react';
 import { FinancialRecord } from '../types';
 import { TrendingUp } from 'lucide-react';
 import {
-  formatEuro,
+  formatEuro as formatEuroForLocale,
   getEffectivePaidAmount,
   getEffectiveRemainingAmount,
   roundCents,
@@ -19,6 +20,8 @@ export function CashFlowChart({
   monthsCount = 6,
   selectedSiteName,
 }: CashFlowChartProps) {
+  const { t, language } = useLanguage();
+  const formatEuro = (value: number, detailed?: boolean) => formatEuroForLocale(value, detailed, language);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [includePendingForecast, setIncludePendingForecast] = useState<boolean>(false);
 
@@ -54,7 +57,7 @@ export function CashFlowChart({
     for (let i = monthsCount - 1; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const mStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const mLabel = d.toLocaleDateString('pt-PT', { month: 'short' });
+      const mLabel = d.toLocaleDateString(language, { month: 'short' });
 
       const monthRecords = activeRecords.filter((r) => {
         const refDate =
@@ -104,7 +107,7 @@ export function CashFlowChart({
     }
 
     return list;
-  }, [records, monthsCount, includePendingForecast]);
+  }, [records, monthsCount, includePendingForecast, language]);
 
   const currentMonth = monthsData[monthsData.length - 1] || {
     entradas: 0,
@@ -193,7 +196,7 @@ export function CashFlowChart({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <TrendingUp size={18} color="var(--primary)" />
             <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-              Fluxo de Caixa & Evolução do Saldo ({monthsCount} Meses)
+              {t('Fluxo de Caixa & Evolução do Saldo ({count} Meses)', { count: monthsCount })}
             </h3>
             {selectedSiteName && (
               <span className="badge-flat primary" style={{ fontSize: 10 }}>
@@ -201,8 +204,7 @@ export function CashFlowChart({
               </span>
             )}
           </div>
-          <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0' }}>
-            Gráfico de linhas comparando entradas, saídas e evolução do saldo acumulado de tesouraria
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0' }}>{t("Gráfico de linhas comparando entradas, saídas e evolução do saldo acumulado de tesouraria")}
           </p>
         </div>
 
@@ -227,13 +229,11 @@ export function CashFlowChart({
               checked={includePendingForecast}
               onChange={(e) => setIncludePendingForecast(e.target.checked)}
               style={{ accentColor: 'var(--primary)' }}
-            />
-            Incluir previstos pendentes
+            />{t("Incluir previstos pendentes")}
           </label>
 
           <div style={{ textAlign: 'right' }}>
-            <span style={{ fontSize: 10, color: 'var(--text-muted)', display: 'block' }}>
-              Entradas Mês Atual
+            <span style={{ fontSize: 10, color: 'var(--text-muted)', display: 'block' }}>{t("Entradas Mês Atual")}
             </span>
             <span style={{ fontSize: 13, fontWeight: 800, color: '#10B981' }}>
               +{formatEuro(currentMonth.entradas)}
@@ -241,8 +241,7 @@ export function CashFlowChart({
           </div>
 
           <div style={{ textAlign: 'right' }}>
-            <span style={{ fontSize: 10, color: 'var(--text-muted)', display: 'block' }}>
-              Saídas Mês Atual
+            <span style={{ fontSize: 10, color: 'var(--text-muted)', display: 'block' }}>{t("Saídas Mês Atual")}
             </span>
             <span style={{ fontSize: 13, fontWeight: 800, color: '#EF4444' }}>
               -{formatEuro(currentMonth.saidas)}
@@ -440,11 +439,9 @@ export function CashFlowChart({
             <strong style={{ color: 'var(--text-main)', fontSize: 12 }}>
               {monthsData[hoveredIdx].label}
             </strong>
-            <span style={{ color: '#10B981', fontWeight: 700 }}>
-              Entradas: +{formatEuro(monthsData[hoveredIdx].entradas, true)}
+            <span style={{ color: '#10B981', fontWeight: 700 }}>{t("Entradas: +")}{formatEuro(monthsData[hoveredIdx].entradas, true)}
             </span>
-            <span style={{ color: '#EF4444', fontWeight: 700 }}>
-              Saídas: -{formatEuro(monthsData[hoveredIdx].saidas, true)}
+            <span style={{ color: '#EF4444', fontWeight: 700 }}>{t("Saídas: -")}{formatEuro(monthsData[hoveredIdx].saidas, true)}
             </span>
             <span
               style={{
@@ -453,8 +450,7 @@ export function CashFlowChart({
                 borderTop: '1px solid var(--border-color)',
                 paddingTop: 3,
               }}
-            >
-              Saldo Acumulado: {formatEuro(monthsData[hoveredIdx].saldoAcumulado, true)}
+            >{t("Saldo Acumulado:")}{' '}{formatEuro(monthsData[hoveredIdx].saldoAcumulado, true)}
             </span>
           </div>
         )}
@@ -475,15 +471,15 @@ export function CashFlowChart({
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span style={{ width: 14, height: 3, borderRadius: 2, backgroundColor: '#3B82F6' }} />
-          <span>Evolução do Saldo de Caixa</span>
+          <span>{t("Evolução do Saldo de Caixa")}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span style={{ width: 14, height: 2, borderBottom: '2px dashed #10B981' }} />
-          <span>Entradas (Receitas & Medições)</span>
+          <span>{t("Entradas (Receitas & Medições)")}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span style={{ width: 14, height: 2, borderBottom: '2px dashed #EF4444' }} />
-          <span>Saídas (Custos & Despesas)</span>
+          <span>{t("Saídas (Custos & Despesas)")}</span>
         </div>
       </div>
     </div>

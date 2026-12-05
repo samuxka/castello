@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import React, { useEffect, useState } from 'react';
 import { ClientPortalSkeleton } from '../components/Skeletons';
 import {
@@ -50,6 +51,7 @@ interface ClientPortalPageProps {
 type ClientTab = 'geral' | 'tarefas' | 'galeria' | 'documentos';
 
 export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({ shareCode }) => {
+  const { t } = useLanguage();
   const [site, setSite] = useState<ConstructionSite | null>(null);
   const [company, setCompany] = useState<Partial<Company> | null>(null);
   const [tasks, setTasks] = useState<SiteTask[]>([]);
@@ -509,7 +511,7 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({ shareCode })
               transition: 'all 0.15s ease',
             }}
           >
-            <Layers size={16} /> Informações Gerais
+            <Layers size={16} />{' '}{t("Informações Gerais")}
           </button>
 
           <button
@@ -633,7 +635,7 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({ shareCode })
                   {site.expected_end_date ? site.expected_end_date.split('-').reverse().join('/') : 'Em definição'}
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  Início: {site.start_date ? site.start_date.split('-').reverse().join('/') : 'N/D'}
+                  {t("Início:")}{' '}{site.start_date ? site.start_date.split('-').reverse().join('/') : 'N/D'}
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 8 }}>
                   Encarregado: {site.manager_name || 'Geral'}
@@ -1175,7 +1177,7 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({ shareCode })
                           }`}
                           style={{ fontSize: 10, textTransform: 'uppercase', flexShrink: 0 }}
                         >
-                          {isDone ? 'Concluída' : isInProgress ? 'Em Validação' : 'A Iniciar'}
+                          {isDone ? t("Concluída") : isInProgress ? 'Em Validação' : 'A Iniciar'}
                         </span>
                       </div>
 
@@ -1199,7 +1201,7 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({ shareCode })
                                   cursor: 'pointer',
                                   backgroundColor: '#000',
                                 }}
-                                title="Clique para ampliar"
+                                title={t("Clique para ampliar")}
                               >
                                 <img src={pUrl} alt={task.title} width={96} height={96} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                               </div>
@@ -1399,7 +1401,7 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({ shareCode })
                   <div>
                     <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Prazo da Empreitada:</span>
                     <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>
-                      {site.start_date ? site.start_date.split('-').reverse().join('/') : 'Início'} até{' '}
+                      {site.start_date ? site.start_date.split('-').reverse().join('/') : 'Início'}{' '}{t("até")}{' '}
                       {site.expected_end_date ? site.expected_end_date.split('-').reverse().join('/') : 'Conclusão'}
                     </div>
                   </div>

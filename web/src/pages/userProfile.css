@@ -1,0 +1,31 @@
+.user-profile { width: min(100%, 780px); display: grid; gap: 16px; }
+.user-profile-back { width: fit-content; }
+.user-profile-card { margin: 0; display: grid; gap: 20px; }
+.user-profile-photo-row { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+.user-profile-photo-row h2 { font-size: 15px; margin: 0 0 4px; }
+.user-profile-photo-row p { font-size: 12px; color: var(--text-muted); margin: 0 0 10px; }
+.user-profile-avatar {
+  display: grid; place-items: center; width: 82px; height: 82px; border-radius: 50%; overflow: hidden;
+  color: var(--primary); background: var(--primary-subtle);
+}
+.user-profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.user-profile-actions, .user-profile-save { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.user-profile-actions > *, .user-profile-card button, .user-profile-back { display: inline-flex; gap: 6px; align-items: center; }
+.user-profile-upload { position: relative; cursor: pointer; }
+.user-profile-upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: inherit; }
+.user-profile-upload:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+.user-profile-fields {
+  display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  border-top: 1px solid var(--border-color); padding-top: 16px;
+}
+.user-profile-fields label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; min-width: 0; }
+.user-profile-fields input {
+  width: 100%; padding: 8px 10px; min-width: 0; border: 1px solid var(--border-color); border-radius: 7px;
+  background: var(--bg-card); color: var(--text-main); font: inherit; font-weight: 400;
+}
+.user-profile-email { display: flex; gap: 7px; align-items: center; color: var(--text-muted); }
+.user-profile-email svg { flex-shrink: 0; }
+.user-profile-save { justify-content: flex-end; }
+.user-profile-save p { margin-right: auto; font-size: 13px; }
+.user-profile-error { color: var(--danger); }
+.user-profile-success { color: var(--success); }

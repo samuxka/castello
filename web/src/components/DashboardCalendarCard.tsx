@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import React, { useEffect, useState } from 'react';
 import { Calendar as CalendarIcon, Clock, ArrowRight, CheckCircle2, Circle } from 'lucide-react';
 import { getCalendarEvents, toggleCalendarEventCompleted } from '../lib/supabase';
@@ -16,6 +17,7 @@ function DashboardCalendarCardBase({
   employees,
   onOpenCalendar,
 }: DashboardCalendarCardProps) {
+  const { t, language } = useLanguage();
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -98,7 +100,7 @@ function DashboardCalendarCardBase({
     const parts = dateStr.split('-');
     if (parts.length < 3) return '';
     const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-    return d.toLocaleDateString('pt-PT', { month: 'short' }).toUpperCase().replace('.', '');
+    return d.toLocaleDateString(language, { month: 'short' }).toUpperCase().replace('.', '');
   };
 
   const formatDayNum = (dateStr: string) => {
@@ -132,12 +134,10 @@ function DashboardCalendarCardBase({
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <CalendarIcon size={16} color="var(--primary)" />
-            <h2 className="panel-title" style={{ fontSize: 14, margin: 0 }}>
-              Próximos Eventos & Agenda
+            <h2 className="panel-title" style={{ fontSize: 14, margin: 0 }}>{t("Próximos Eventos & Agenda")}
             </h2>
           </div>
-          <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>
-            Compromissos agendados da firma
+          <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>{t("Compromissos agendados da firma")}
           </p>
         </div>
 
@@ -145,9 +145,9 @@ function DashboardCalendarCardBase({
           className="btn-flat-secondary"
           style={{ padding: '3px 8px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4 }}
           onClick={onOpenCalendar}
-          title="Abrir calendário mensal completo"
+          title={t("Abrir calendário mensal completo")}
         >
-          <span>Agenda</span>
+          <span>{t("Agenda")}</span>
           <ArrowRight size={12} />
         </button>
       </div>
@@ -168,13 +168,12 @@ function DashboardCalendarCardBase({
       >
         {upcomingEvents.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '36px 12px', color: 'var(--text-muted)', fontSize: 12 }}>
-            <p>Nenhum compromisso agendado.</p>
+            <p>{t("Nenhum compromisso agendado.")}</p>
             <button
               className="btn-flat-primary"
               style={{ padding: '4px 10px', fontSize: 11, marginTop: 8 }}
               onClick={onOpenCalendar}
-            >
-              + Adicionar na Agenda
+            >{t("+ Adicionar na Agenda")}
             </button>
           </div>
         ) : (
@@ -271,7 +270,7 @@ function DashboardCalendarCardBase({
                     alignItems: 'center',
                   }}
                   onClick={(e) => handleToggle(e, evt.id)}
-                  title={evt.is_completed ? 'Marcar como pendente' : 'Marcar como concluído'}
+                  title={evt.is_completed ? t("Marcar como pendente") : t("Marcar como concluído")}
                 >
                   {evt.is_completed ? <CheckCircle2 size={16} /> : <Circle size={16} />}
                 </button>

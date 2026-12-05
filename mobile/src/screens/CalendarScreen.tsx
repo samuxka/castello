@@ -30,9 +30,14 @@ import {
   registerTimeEntry,
   submitAbsenceJustification,
 } from '../lib/supabase';
-import { uploadImageToCloudinary } from '../services/cloudinary';
+import { resolvePrivateFile, uploadPrivateFile } from '../lib/privateFiles';
 import { showCustomAlert } from '../context/DialogContext';
 
+function AttachmentImage({reference}:{reference:string}){
+  const [uri,setUri]=useState('');
+  useEffect(()=>{let active=true;resolvePrivateFile(reference).then(url=>{if(active)setUri(url)}).catch(()=>{});return ()=>{active=false}},[reference]);
+  return uri?<Image source={{uri}} style={{width:'100%',height:'100%'}}/>:null;
+}
 interface CalendarScreenProps {
   entries: TimeEntry[];
   employee?: EmployeeProfile | null;
@@ -297,12 +302,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
         if (p.startsWith('http')) {
           uploadedPhotos.push(p);
         } else {
-          try {
-            const url = await uploadImageToCloudinary(p, 'castello_justifications');
-            uploadedPhotos.push(url);
-          } catch {
-            uploadedPhotos.push(p);
-          }
+          uploadedPhotos.push(await uploadPrivateFile(p,'medical'));
         }
       }
 
@@ -827,7 +827,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                       {currentJustif.photos.map((uri, pIdx) => (
                         <TouchableOpacity
                           key={pIdx}
-                          onPress={() => setFullscreenPhoto(uri)}
+                          onPress={() => resolvePrivateFile(uri).then(setFullscreenPhoto).catch(()=>Alert.alert('Arquivo indisponível'))}
                           activeOpacity={0.8}
                           style={{
                             width: 64,
@@ -838,7 +838,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                             borderColor: colors.border,
                           }}
                         >
-                          <Image source={{ uri }} style={{ width: '100%', height: '100%' }} />
+                          <AttachmentImage reference={uri}/>
                         </TouchableOpacity>
                       ))}
                     </ScrollView>
@@ -1047,7 +1047,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                         borderColor: colors.border,
                       }}
                     >
-                      <Image source={{ uri: photoUri }} style={{ width: '100%', height: '100%' }} />
+                      <AttachmentImage reference={photoUri}/>
                       <TouchableOpacity
                         style={{
                           position: 'absolute',

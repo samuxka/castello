@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import React, { useState, useMemo } from 'react';
 import { PieChart, AlertCircle, PlayCircle, PauseCircle, CheckCircle, Filter } from 'lucide-react';
 import { ConstructionSite } from '../types';
@@ -8,6 +9,7 @@ interface SiteStatusDonutChartProps {
 }
 
 function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartProps) {
+  const { t } = useLanguage();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [periodFilter, setPeriodFilter] = useState<'todos' | 'trimestre' | 'ano'>('todos');
 
@@ -58,7 +60,7 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
     const slices = [
       {
         id: 'em_andamento',
-        label: 'Em Andamento',
+        label: t("Em Andamento"),
         count: groups.em_andamento.length,
         pct: total > 0 ? Math.round((groups.em_andamento.length / total) * 100) : 0,
         color: '#2563EB',
@@ -67,7 +69,7 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
       },
       {
         id: 'atrasadas',
-        label: 'Atrasadas',
+        label: t("Atrasadas"),
         count: groups.atrasadas.length,
         pct: total > 0 ? Math.round((groups.atrasadas.length / total) * 100) : 0,
         color: '#EF4444',
@@ -76,7 +78,7 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
       },
       {
         id: 'concluidas',
-        label: 'Concluídas',
+        label: t("Concluídas"),
         count: groups.concluidas.length,
         pct: total > 0 ? Math.round((groups.concluidas.length / total) * 100) : 0,
         color: '#10B981',
@@ -85,7 +87,7 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
       },
       {
         id: 'pausadas',
-        label: 'Pausadas',
+        label: t("Pausadas"),
         count: groups.pausadas.length,
         pct: total > 0 ? Math.round((groups.pausadas.length / total) * 100) : 0,
         color: '#F59E0B',
@@ -95,7 +97,7 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
     ];
 
     return { groups, total, slices };
-  }, [filteredSites]);
+  }, [filteredSites, t]);
 
   // Cálculo dos arcos do Donut SVG
   const size = 180;
@@ -136,12 +138,10 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <PieChart size={18} color="var(--primary)" />
-            <h3 style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-              Distribuição das Obras por Estado
+            <h3 style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>{t("Distribuição das Obras por Estado")}
             </h3>
           </div>
-          <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '3px 0 0' }}>
-            Visão proporcional do estado operacional das empreitadas
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '3px 0 0' }}>{t("Visão proporcional do estado operacional das empreitadas")}
           </p>
         </div>
 
@@ -162,9 +162,9 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
               outline: 'none',
             }}
           >
-            <option value="todos">Todo o Histórico</option>
-            <option value="trimestre">Últimos 3 Meses</option>
-            <option value="ano">Este Ano</option>
+            <option value="todos">{t("Todo o Histórico")}</option>
+            <option value="trimestre">{t("Últimos 3 Meses")}</option>
+            <option value="ano">{t("Este Ano")}</option>
           </select>
         </div>
       </div>
@@ -226,7 +226,7 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
               {categorized.total}
             </span>
             <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 }}>
-              {categorized.total === 1 ? 'Obra' : 'Obras'}
+              {categorized.total === 1 ? t("Obra") : t("Obras")}
             </span>
           </div>
         </div>
@@ -294,8 +294,7 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: activeSlice.color }}>
-              Obras {activeSlice.label} ({activeSlice.count})
+            <span style={{ fontSize: 12, fontWeight: 700, color: activeSlice.color }}>{t('Obras {status} ({count})', { status: activeSlice.label, count: activeSlice.count })}
             </span>
             <button
               type="button"
@@ -313,8 +312,7 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
           </div>
 
           {activeSlice.sites.length === 0 ? (
-            <span style={{ fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic' }}>
-              Nenhuma obra nesta condição.
+            <span style={{ fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic' }}>{t("Nenhuma obra nesta condição.")}
             </span>
           ) : (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -332,7 +330,7 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
                     color: 'var(--text-main)',
                     cursor: onSelectSite ? 'pointer' : 'default',
                   }}
-                  title={onSelectSite ? 'Clique para abrir os detalhes desta obra' : undefined}
+                  title={onSelectSite ? t("Clique para abrir os detalhes desta obra") : undefined}
                 >
                   {s.name}
                 </span>

@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import React, { useMemo, useState } from 'react';
 import {
   BarChart3,
@@ -13,7 +14,7 @@ import {
   EXPENSE_CATEGORIES,
   SiteProfitabilitySummary,
   addMoney,
-  formatEuro,
+  formatEuro as formatEuroForLocale,
   getEffectivePaidAmount,
   getEffectiveRemainingAmount,
   roundCents,
@@ -28,7 +29,6 @@ interface FinancialOverviewChartsProps {
   onSelectSite?: (siteId: string) => void;
 }
 
-const MONTH_SHORT_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
 export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = ({
   records,
@@ -37,6 +37,8 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
   selectedSiteId,
   onSelectSite,
 }) => {
+  const { t, language } = useLanguage();
+  const formatEuro = (value: number, detailed?: boolean) => formatEuroForLocale(value, detailed, language);
   const [monthsSpan, setMonthsSpan] = useState<6 | 12>(6);
   const [includeCommittedInCategory, setIncludeCommittedInCategory] = useState<boolean>(false);
 
@@ -66,7 +68,7 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
       const key = `${y}-${String(m + 1).padStart(2, '0')}`;
       buckets.push({
         key,
-        label: `${MONTH_SHORT_PT[m]}/${String(y).slice(2)}`,
+        label: `${new Date(y, m, 1).toLocaleDateString(language, { month: 'short' }).replace('.', '')}/${String(y).slice(2)}`,
         receitas: 0,
         despesas: 0,
         saldoMes: 0,
@@ -109,7 +111,7 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
 
     const maxVal = Math.max(...buckets.map((b) => Math.max(b.receitas, b.despesas)), 500);
     return { buckets, maxVal };
-  }, [siteScopedRecords, monthsSpan]);
+  }, [siteScopedRecords, monthsSpan, language]);
 
   // ==========================================================================
   // GRÁFICO 3: DISTRIBUIÇÃO DE DESPESAS POR CATEGORIA (Período e Obra ativos)
@@ -214,7 +216,7 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
 
       points.push({
         key,
-        label: `${MONTH_SHORT_PT[m]}/${String(y).slice(2)}`,
+        label: `${new Date(y, m, 1).toLocaleDateString(language, { month: 'short' }).replace('.', '')}/${String(y).slice(2)}`,
         cumRevenue: runningRev,
         cumCost: runningCost,
         cumResult,
@@ -223,7 +225,7 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
     }
 
     return points;
-  }, [siteScopedRecords, monthsSpan]);
+  }, [siteScopedRecords, monthsSpan, language]);
 
   // SVG da Evolução da Rentabilidade
   const evoSvgWidth = 540;
@@ -292,12 +294,10 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <BarChart3 size={17} color="var(--primary)" />
-                  <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>
-                    Receitas vs. Despesas Mensal
+                  <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>{t("Receitas vs. Despesas Mensal")}
                   </h3>
                 </div>
-                <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '3px 0 0' }}>
-                  Comparativo mensal de entradas e saídas efetivadas (meses sem movimento incluídos)
+                <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '3px 0 0' }}>{t("Comparativo mensal de entradas e saídas efetivadas (meses sem movimento incluídos)")}
                 </p>
               </div>
 
@@ -321,8 +321,7 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
                     backgroundColor: monthsSpan === 6 ? 'var(--primary)' : 'transparent',
                     color: monthsSpan === 6 ? '#fff' : 'var(--text-muted)',
                   }}
-                >
-                  6 Meses
+                >{t("6 Meses")}
                 </button>
                 <button
                   type="button"
@@ -336,8 +335,7 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
                     backgroundColor: monthsSpan === 12 ? 'var(--primary)' : 'transparent',
                     color: monthsSpan === 12 ? '#fff' : 'var(--text-muted)',
                   }}
-                >
-                  12 Meses
+                >{t("12 Meses")}
                 </button>
               </div>
             </div>
@@ -345,12 +343,10 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
             {/* Legenda */}
             <div style={{ display: 'flex', gap: 16, fontSize: 11, fontWeight: 600, marginBottom: 14 }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text-muted)' }}>
-                <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: '#10B981' }} />
-                Receitas Recebidas (€)
+                <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: '#10B981' }} />{t("Receitas Recebidas (€)")}
               </span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text-muted)' }}>
-                <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: '#EF4444' }} />
-                Despesas Pagas (€)
+                <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: '#EF4444' }} />{t("Despesas Pagas (€)")}
               </span>
             </div>
           </div>
@@ -380,7 +376,7 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
               return (
                 <div
                   key={b.key}
-                  title={`${b.label}\nReceitas: ${formatEuro(b.receitas, true)}\nDespesas: ${formatEuro(b.despesas, true)}\nSaldo do Mês: ${formatEuro(b.saldoMes, true)}`}
+                  title={`${b.label}\n${t("Receitas")}: ${formatEuro(b.receitas, true)}\n${t("Despesas")}: ${formatEuro(b.despesas, true)}\n${t("Saldo do Mês")}: ${formatEuro(b.saldoMes, true)}`}
                   style={{
                     flex: 1,
                     display: 'flex',
@@ -462,12 +458,10 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <PieChart size={17} color="var(--primary)" />
-                  <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>
-                    Distribuição de Despesas por Categoria
+                  <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>{t("Distribuição de Despesas por Categoria")}
                   </h3>
                 </div>
-                <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '3px 0 0' }}>
-                  Total analisado: <strong>{formatEuro(categoryBreakdown.totalValue, true)}</strong>
+                <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '3px 0 0' }}>{t("Total analisado:")}{' '}<strong>{formatEuro(categoryBreakdown.totalValue, true)}</strong>
                 </p>
               </div>
 
@@ -486,8 +480,7 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
                   type="checkbox"
                   checked={includeCommittedInCategory}
                   onChange={(e) => setIncludeCommittedInCategory(e.target.checked)}
-                />
-                Incluir comprometidos
+                />{t("Incluir comprometidos")}
               </label>
             </div>
 
@@ -503,8 +496,7 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
                   borderRadius: 8,
                   marginTop: 12,
                 }}
-              >
-                Sem despesas registadas para o período e obra selecionados.
+              >{t("Sem despesas registadas para o período e obra selecionados.")}
               </div>
             ) : (
               <>
@@ -522,7 +514,7 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
                   {categoryBreakdown.items.map((cat) => (
                     <div
                       key={cat.id}
-                      title={`${cat.label}: ${formatEuro(cat.value, true)} (${cat.pct.toFixed(1)}%)`}
+                      title={`${t(cat.label)}: ${formatEuro(cat.value, true)} (${cat.pct.toFixed(1)}%)`}
                       style={{
                         width: `${Math.max(cat.pct, 1.5)}%`,
                         backgroundColor: cat.color,
@@ -574,7 +566,7 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
                             textOverflow: 'ellipsis',
                           }}
                         >
-                          {cat.label}
+                          {t(cat.label)}
                         </span>
                         <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
                           ({cat.count})
@@ -619,33 +611,27 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Building2 size={17} color="var(--primary)" />
-              <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>
-                Orçamento vs. Custo Realizado e Comprometido
+              <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>{t("Orçamento vs. Custo Realizado e Comprometido")}
               </h3>
             </div>
           </div>
-          <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 12px' }}>
-            Controlo de consumo orçamental e identificação imediata de desvios por obra
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 12px' }}>{t("Controlo de consumo orçamental e identificação imediata de desvios por obra")}
           </p>
 
           <div style={{ display: 'flex', gap: 14, fontSize: 11, fontWeight: 600, marginBottom: 14, flexWrap: 'wrap' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--text-muted)' }}>
-              <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: '#2563EB' }} />
-              Realizado (Pago)
+              <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: '#2563EB' }} />{t("Realizado (Pago)")}
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--text-muted)' }}>
-              <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: '#F59E0B' }} />
-              Comprometido (A Pagar)
+              <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: '#F59E0B' }} />{t("Comprometido (A Pagar)")}
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--text-muted)' }}>
-              <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: '#EF4444' }} />
-              Desvio (&gt;100% Orçamento)
+              <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: '#EF4444' }} />{t("Desvio (>100% Orçamento)")}
             </span>
           </div>
 
           {targetSitesProfitability.length === 0 ? (
-            <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)', fontSize: 12 }}>
-              Nenhuma obra registada.
+            <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)', fontSize: 12 }}>{t("Nenhuma obra registada.")}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: 210, overflowY: 'auto', paddingRight: 4 }}>
@@ -695,7 +681,7 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
                               gap: 3,
                             }}
                           >
-                            <AlertTriangle size={11} /> +{formatEuro(sp.budgetDeviation)} acima
+                            <AlertTriangle size={11} /> +{formatEuro(sp.budgetDeviation)}{' '}{t("acima")}
                           </span>
                         )}
                       </div>
@@ -706,7 +692,7 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
                           color: isOver ? '#EF4444' : isWarn ? '#F59E0B' : '#10B981',
                         }}
                       >
-                        {sp.budgetCommittedPct.toFixed(1)}% do orçamento
+                        {sp.budgetCommittedPct.toFixed(1)}{t("% do orçamento")}
                       </span>
                     </div>
 
@@ -721,14 +707,14 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
                       }}
                     >
                       <div
-                        title={`Realizado: ${formatEuro(sp.realizedCosts, true)}`}
+                        title={`${t("Realizado")}: ${formatEuro(sp.realizedCosts, true)}`}
                         style={{
                           width: `${realizedBarPct}%`,
                           backgroundColor: isOver ? '#EF4444' : '#2563EB',
                         }}
                       />
                       <div
-                        title={`Comprometido: ${formatEuro(sp.committedCosts, true)}`}
+                        title={`${t("Comprometido")}: ${formatEuro(sp.committedCosts, true)}`}
                         style={{
                           width: `${committedBarPct}%`,
                           backgroundColor: '#F59E0B',
@@ -737,12 +723,10 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
                     </div>
 
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted)', flexWrap: 'wrap', gap: 6 }}>
-                      <span>
-                        Orçamento Custos: <strong style={{ color: 'var(--text-main)' }}>{formatEuro(sp.costBudget)}</strong>
+                      <span>{t("Orçamento Custos:")}{' '}<strong style={{ color: 'var(--text-main)' }}>{formatEuro(sp.costBudget)}</strong>
                       </span>
-                      <span>
-                        Realizado: <strong style={{ color: '#2563EB' }}>{formatEuro(sp.realizedCosts)}</strong> • Comprometido:{' '}
-                        <strong style={{ color: '#F59E0B' }}>{formatEuro(sp.committedCosts)}</strong> (Total: {formatEuro(totalUsed)})
+                      <span>{t("Realizado:")}{' '}<strong style={{ color: '#2563EB' }}>{formatEuro(sp.realizedCosts)}</strong>{' '}{t("• Comprometido:")}{' '}
+                        <strong style={{ color: '#F59E0B' }}>{formatEuro(sp.committedCosts)}</strong>{' '}{t("(Total:")}{' '}{formatEuro(totalUsed)})
                       </span>
                     </div>
                   </div>
@@ -758,8 +742,7 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <TrendingUp size={17} color="var(--primary)" />
-                <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>
-                  Evolução da Rentabilidade das Obras
+                <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>{t("Evolução da Rentabilidade das Obras")}
                 </h3>
               </div>
               {profitabilityEvolution.length > 0 && (
@@ -778,14 +761,12 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
                         ? '#10B981'
                         : '#EF4444',
                   }}
-                >
-                  Margem acumulada:{' '}
+                >{t("Margem acumulada:")}{' '}
                   {profitabilityEvolution[profitabilityEvolution.length - 1].marginPct.toFixed(1)}%
                 </span>
               )}
             </div>
-            <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 12px' }}>
-              Curva de resultado acumulado (Receitas recebidas − Custos realizados) e margem percentual
+            <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 12px' }}>{t("Curva de resultado acumulado (Receitas recebidas − Custos realizados) e margem percentual")}
             </p>
           </div>
 
@@ -845,7 +826,7 @@ export const FinancialOverviewCharts: React.FC<FinancialOverviewChartsProps> = (
                       stroke="var(--bg-card)"
                       strokeWidth="1.5"
                     >
-                      <title>{`${p.label}\nResultado Acumulado: ${formatEuro(p.cumResult, true)}\nMargem: ${p.marginPct.toFixed(1)}%\nReceitas Acum.: ${formatEuro(p.cumRevenue)}\nCustos Acum.: ${formatEuro(p.cumCost)}`}</title>
+                      <title>{`${p.label}\n${t("Resultado Acumulado")}: ${formatEuro(p.cumResult, true)}\n${t("Margem")}: ${p.marginPct.toFixed(1)}%\n${t("Receitas Acum.")}: ${formatEuro(p.cumRevenue)}\n${t("Custos Acum.")}: ${formatEuro(p.cumCost)}`}</title>
                     </circle>
                     <text
                       x={x}

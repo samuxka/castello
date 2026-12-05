@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowLeft,
@@ -140,6 +141,7 @@ export function TeamDetailPage({
   onOpenSite,
   showNotice,
 }: TeamDetailPageProps) {
+  const { t, language } = useLanguage();
   const [activeTab, setActiveTab] = useState<TeamDetailTab>(initialTab);
   const [sessions, setSessions] = useState<SiteWorkSession[]>([]);
   const [allTasks, setAllTasks] = useState<SiteTask[]>([]);
@@ -1242,7 +1244,7 @@ export function TeamDetailPage({
           }}
         >
           <ArrowLeft size={16} />
-          Voltar à Gestão de Equipas
+          {t("Voltar à Gestão de Equipas")}
         </button>
 
         <div
@@ -1278,9 +1280,6 @@ export function TeamDetailPage({
 
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <h1 style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                  {team.name}
-                </h1>
                 <span
                   style={{
                     display: 'inline-flex',
@@ -1309,7 +1308,7 @@ export function TeamDetailPage({
 
               <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
                 Líder responsável: <strong style={{ color: 'var(--text-main)' }}>{team.leader_name}</strong> •{' '}
-                {totalMembersCount} elemento(s) ({memberEmployees.length} integrante{memberEmployees.length === 1 ? '' : 's'})
+                {totalMembersCount} elemento(s) ({memberEmployees.length}{' '}{t("integrante")}{memberEmployees.length === 1 ? '' : 's'})
                 {team.current_site_name ? (
                   <>
                     {' '}
@@ -1339,7 +1338,7 @@ export function TeamDetailPage({
                 className="btn-flat-secondary"
                 style={{ padding: '8px 12px', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
-                <Edit2 size={14} /> Editar Equipa
+                <Edit2 size={14} />{' '}{t("Editar Equipa")}
               </button>
             )}
 
@@ -1354,7 +1353,7 @@ export function TeamDetailPage({
                   className="btn-flat-secondary"
                   style={{ padding: '8px 12px', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
-                  <Plus size={14} /> Atribuir Tarefa
+                  <Plus size={14} />{' '}{t("Atribuir Tarefa")}
                 </button>
 
                 {team.current_site_id ? (
@@ -1368,7 +1367,7 @@ export function TeamDetailPage({
                       className="btn-flat-primary"
                       style={{ padding: '8px 12px', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     >
-                      <ArrowRightLeft size={14} /> Transferir Obra
+                      <ArrowRightLeft size={14} />{' '}{t("Transferir Obra")}
                     </button>
                     <button
                       type="button"
@@ -1379,7 +1378,7 @@ export function TeamDetailPage({
                       className="btn-flat-secondary"
                       style={{ padding: '8px 12px', fontSize: 12, fontWeight: 700, color: 'var(--danger)' }}
                     >
-                      Terminar Alocação
+                      {t("Terminar Alocação")}
                     </button>
                   </>
                 ) : (
@@ -1392,7 +1391,7 @@ export function TeamDetailPage({
                     className="btn-flat-primary"
                     style={{ padding: '8px 14px', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                   >
-                    <Building2 size={14} /> Alocar a Obra
+                    <Building2 size={14} />{' '}{t("Alocar a Obra")}
                   </button>
                 )}
               </>
@@ -1405,7 +1404,7 @@ export function TeamDetailPage({
               style={{ padding: '8px 12px', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               {team.is_archived ? <RotateCcw size={14} /> : <Archive size={14} />}
-              {team.is_archived ? 'Restaurar' : 'Arquivar'}
+              {team.is_archived ? t("Restaurar") : t("Arquivar")}
             </button>
           </div>
         </div>
@@ -1550,7 +1549,7 @@ export function TeamDetailPage({
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
                 {team.allocated_at ? (
                   <>
-                    Início: {new Date(team.allocated_at).toLocaleDateString('pt-PT')}
+                    {t("Início:")}{' '}{new Date(team.allocated_at).toLocaleDateString(language)}
                     {team.allocation_start_time ? ` às ${team.allocation_start_time}` : ''}
                   </>
                 ) : (
@@ -1568,7 +1567,7 @@ export function TeamDetailPage({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                   <h3 style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-main)', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Building2 size={18} color="var(--primary)" />
-                    Acompanhamento da Obra Atual
+                    {t("Acompanhamento da Obra Atual")}
                   </h3>
                   {currentSite && onOpenSite && (
                     <button
@@ -1577,7 +1576,7 @@ export function TeamDetailPage({
                       className="btn-flat-secondary"
                       style={{ padding: '5px 10px', fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}
                     >
-                      Consultar Obra <ExternalLink size={12} />
+                      {t("Consultar Obra")}{' '}<ExternalLink size={12} />
                     </button>
                   )}
                 </div>
@@ -1606,7 +1605,7 @@ export function TeamDetailPage({
                           className="btn-flat-primary"
                           style={{ padding: '7px 14px', fontSize: 12 }}
                         >
-                          Alocar a uma Obra
+                          {t("Alocar a uma Obra")}
                         </button>
                       </div>
                     )}
@@ -1653,8 +1652,8 @@ export function TeamDetailPage({
                           </span>
                           <strong style={{ color: 'var(--text-main)' }}>
                             {team.allocated_at
-                              ? new Date(team.allocated_at).toLocaleDateString('pt-PT')
-                              : 'Registada'}
+                              ? new Date(team.allocated_at).toLocaleDateString(language)
+                              : t("Registada")}
                             {team.allocation_start_time ? ` (${team.allocation_start_time})` : ''}
                           </strong>
                         </div>
@@ -1667,7 +1666,7 @@ export function TeamDetailPage({
                               ? team.allocation_end_date.split('-').reverse().join('/')
                               : currentSite?.expected_end_date
                               ? currentSite.expected_end_date.split('-').reverse().join('/')
-                              : 'Não definida'}
+                              : t("Não definida")}
                           </strong>
                         </div>
                       </div>
@@ -1722,7 +1721,7 @@ export function TeamDetailPage({
                   className="btn-flat-secondary"
                   style={{ fontSize: 12, padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: 5 }}
                 >
-                  <UserPlus size={13} /> Adicionar Colaborador
+                  <UserPlus size={13} />{' '}{t("Adicionar Colaborador")}
                 </button>
                 <button
                   type="button"
@@ -1733,7 +1732,7 @@ export function TeamDetailPage({
                   className="btn-flat-secondary"
                   style={{ fontSize: 12, padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: 5 }}
                 >
-                  <Plus size={13} /> Atribuir Tarefa
+                  <Plus size={13} />{' '}{t("Atribuir Tarefa")}
                 </button>
                 <button
                   type="button"
@@ -1741,7 +1740,7 @@ export function TeamDetailPage({
                   className="btn-flat-secondary"
                   style={{ fontSize: 12, padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: 5 }}
                 >
-                  <Clock size={13} /> Registar Sessão
+                  <Clock size={13} />{' '}{t("Registar Sessão")}
                 </button>
               </div>
             </div>
@@ -1750,12 +1749,12 @@ export function TeamDetailPage({
             <div className="content-panel" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
               <h3 style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-main)', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Shield size={18} color="var(--primary)" />
-                Ficha Operacional da Equipa
+                {t("Ficha Operacional da Equipa")}
               </h3>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 13 }}>
                 <div style={{ padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-card-subtle)' }}>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Líder Responsável</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t("Líder Responsável")}</div>
                   <div style={{ fontWeight: 700, color: 'var(--text-main)', marginTop: 2 }}>
                     {team.leader_name}
                   </div>
@@ -1845,11 +1844,11 @@ export function TeamDetailPage({
                   fontWeight: 600,
                 }}
               >
-                <option value="7d">Últimos 7 dias</option>
-                <option value="30d">Últimos 30 dias</option>
-                <option value="mes">Este mês</option>
-                <option value="3m">Últimos 3 meses</option>
-                <option value="tudo">Todo o período</option>
+                <option value="7d">{t("Últimos 7 dias")}</option>
+                <option value="30d">{t("Últimos 30 dias")}</option>
+                <option value="mes">{t("Este mês")}</option>
+                <option value="3m">{t("Últimos 3 meses")}</option>
+                <option value="tudo">{t("Todo o período")}</option>
               </select>
             </div>
 
@@ -1863,7 +1862,7 @@ export function TeamDetailPage({
                 className="btn-flat-secondary"
                 style={{ padding: '7px 12px', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
-                <Shield size={14} /> Alterar Líder
+                <Shield size={14} />{' '}{t("Alterar Líder")}
               </button>
               <button
                 type="button"
@@ -1871,7 +1870,7 @@ export function TeamDetailPage({
                 className="btn-flat-primary"
                 style={{ padding: '7px 14px', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
-                <UserPlus size={14} /> Adicionar Colaborador
+                <UserPlus size={14} />{' '}{t("Adicionar Colaborador")}
               </button>
             </div>
           </div>
@@ -1882,7 +1881,7 @@ export function TeamDetailPage({
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Shield size={18} color="var(--primary)" />
                 <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                  Líder Responsável
+                  {t("Líder Responsável")}
                 </h3>
               </div>
             </div>
@@ -1939,7 +1938,7 @@ export function TeamDetailPage({
                         className={`badge-flat ${leaderEmployee.is_active ? 'success' : 'danger'}`}
                         style={{ fontSize: 10 }}
                       >
-                        {leaderEmployee.is_active ? 'Ativo' : 'Inativo'}
+                        {leaderEmployee.is_active ? t("Ativo") : t("Inativo")}
                       </span>
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
@@ -1955,7 +1954,7 @@ export function TeamDetailPage({
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
                   <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Horas no período</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t("Horas no período")}</div>
                     <div style={{ fontSize: 16, fontWeight: 800, color: '#10B981' }}>
                       {calculateEmployeeHoursFromEntries({
                         entries,
@@ -1974,7 +1973,7 @@ export function TeamDetailPage({
                       className="btn-flat-secondary"
                       style={{ padding: '7px 12px', fontSize: 12, fontWeight: 700 }}
                     >
-                      Abrir Perfil
+                      {t("Abrir Perfil")}
                     </button>
                   )}
                 </div>
@@ -2079,7 +2078,7 @@ export function TeamDetailPage({
                           className={`badge-flat ${member.is_active ? 'success' : 'danger'}`}
                           style={{ fontSize: 10 }}
                         >
-                          {member.is_active ? 'Ativo' : 'Inativo'}
+                          {member.is_active ? t("Ativo") : t("Inativo")}
                         </span>
                       </div>
 
@@ -2097,7 +2096,7 @@ export function TeamDetailPage({
                       >
                         <div>
                           <span style={{ fontSize: 10, color: 'var(--text-muted)', display: 'block' }}>
-                            Horas no período
+                            {t("Horas no período")}
                           </span>
                           <strong style={{ color: '#10B981' }}>{memberHours.toFixed(1)}h</strong>
                         </div>
@@ -2126,7 +2125,7 @@ export function TeamDetailPage({
                               fontSize: 11,
                             }}
                           >
-                            <option value="">Geral / Polivalente</option>
+                            <option value="">{t("Geral / Polivalente")}</option>
                             {TEAM_SPECIALTIES_CATALOG.map((sp) => (
                               <option key={sp} value={sp}>
                                 {sp}
@@ -2144,7 +2143,7 @@ export function TeamDetailPage({
                             className="btn-flat-secondary"
                             style={{ padding: '5px 10px', fontSize: 11, fontWeight: 700 }}
                           >
-                            Ver Perfil
+                            {t("Ver Perfil")}
                           </button>
                         ) : (
                           <span />
@@ -2164,7 +2163,7 @@ export function TeamDetailPage({
                               style={{ padding: '5px 9px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4 }}
                               title="Transferir para outra equipa"
                             >
-                              <ArrowRightLeft size={12} /> Transferir
+                              <ArrowRightLeft size={12} />{' '}{t("Transferir")}
                             </button>
                           )}
                           <button
@@ -2172,9 +2171,9 @@ export function TeamDetailPage({
                             onClick={() => handleRemoveMemberFromTeam(member)}
                             className="btn-flat-danger"
                             style={{ padding: '5px 9px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                            title="Remover da equipa"
+                            title={t("Remover da equipa")}
                           >
-                            <UserMinus size={12} /> Remover
+                            <UserMinus size={12} />{t("Remover")}
                           </button>
                         </div>
                       </div>
@@ -2239,11 +2238,11 @@ export function TeamDetailPage({
                   fontSize: 12,
                 }}
               >
-                <option value="todas">Todos os Estados</option>
-                <option value="pendente">Pendente</option>
-                <option value="em_execucao">Em Execução</option>
-                <option value="concluida">Concluída</option>
-                <option value="atrasada">Atrasada</option>
+                <option value="todas">{t("Todos os Estados")}</option>
+                <option value="pendente">{t("Pendente")}</option>
+                <option value="em_execucao">{t("Em Execução")}</option>
+                <option value="concluida">{t("Concluída")}</option>
+                <option value="atrasada">{t("Atrasada")}</option>
               </select>
 
               <select
@@ -2258,7 +2257,7 @@ export function TeamDetailPage({
                   fontSize: 12,
                 }}
               >
-                <option value="all">Todas as Obras</option>
+                <option value="all">{t("Todas as Obras")}</option>
                 {sites.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -2278,11 +2277,11 @@ export function TeamDetailPage({
                   fontSize: 12,
                 }}
               >
-                <option value="all">Todas Prioridades</option>
-                <option value="urgente">Urgente</option>
-                <option value="alta">Alta</option>
-                <option value="media">Média</option>
-                <option value="baixa">Baixa</option>
+                <option value="all">{t("Todas Prioridades")}</option>
+                <option value="urgente">{t("Urgente")}</option>
+                <option value="alta">{t("Alta")}</option>
+                <option value="media">{t("Média")}</option>
+                <option value="baixa">{t("Baixa")}</option>
               </select>
 
               <select
@@ -2297,10 +2296,10 @@ export function TeamDetailPage({
                   fontSize: 12,
                 }}
               >
-                <option value="prazo">Ordenar por Prazo</option>
-                <option value="prioridade">Ordenar por Prioridade</option>
-                <option value="progresso">Ordenar por Progresso</option>
-                <option value="recentes">Mais Recentes</option>
+                <option value="prazo">{t("Ordenar por Prazo")}</option>
+                <option value="prioridade">{t("Ordenar por Prioridade")}</option>
+                <option value="progresso">{t("Ordenar por Progresso")}</option>
+                <option value="recentes">{t("Mais Recentes")}</option>
               </select>
             </div>
 
@@ -2310,7 +2309,7 @@ export function TeamDetailPage({
               className="btn-flat-primary"
               style={{ padding: '8px 14px', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
-              <Plus size={15} /> Criar Tarefa
+              <Plus size={15} />{' '}{t("Criar Tarefa")}
             </button>
           </div>
 
@@ -2325,7 +2324,7 @@ export function TeamDetailPage({
                 Crie e distribua tarefas para acompanhar prazos, progresso e registo fotográfico antes/depois.
               </p>
               <button type="button" onClick={openCreateTaskModal} className="btn-flat-primary" style={{ padding: '8px 16px', fontSize: 12 }}>
-                + Criar Primeira Tarefa
+                {t("+ Criar Primeira Tarefa")}
               </button>
             </div>
           ) : (
@@ -2398,7 +2397,7 @@ export function TeamDetailPage({
                             className="btn-flat-primary"
                             style={{ padding: '5px 10px', fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}
                           >
-                            <CheckCircle2 size={13} /> Concluir
+                            <CheckCircle2 size={13} />{' '}{t("Concluir")}
                           </button>
                         )}
                         <button
@@ -2407,7 +2406,7 @@ export function TeamDetailPage({
                           className="btn-flat-secondary"
                           style={{ padding: '5px 10px', fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}
                         >
-                          <Edit2 size={12} /> Editar / Fotos
+                          <Edit2 size={12} />{' '}{t("Editar / Fotos")}
                         </button>
                         <button
                           type="button"
@@ -2433,22 +2432,22 @@ export function TeamDetailPage({
                       }}
                     >
                       <div>
-                        <span style={{ color: 'var(--text-muted)', fontSize: 11, display: 'block' }}>Obra Associada</span>
+                        <span style={{ color: 'var(--text-muted)', fontSize: 11, display: 'block' }}>{t("Obra Associada")}</span>
                         <strong style={{ color: 'var(--text-main)' }}>{site?.name || 'Obra'}</strong>
                       </div>
                       <div>
-                        <span style={{ color: 'var(--text-muted)', fontSize: 11, display: 'block' }}>Responsável</span>
+                        <span style={{ color: 'var(--text-muted)', fontSize: 11, display: 'block' }}>{t("Responsável")}</span>
                         <strong style={{ color: 'var(--text-main)' }}>{task.assigned_to_name || team.leader_name}</strong>
                       </div>
                       <div>
                         <span style={{ color: 'var(--text-muted)', fontSize: 11, display: 'block' }}>Início / Prazo</span>
                         <strong style={{ color: state === 'atrasada' ? 'var(--danger)' : 'var(--text-main)' }}>
                           {task.start_date ? task.start_date.split('-').reverse().join('/') : '—'} →{' '}
-                          {task.due_date ? task.due_date.split('-').reverse().join('/') : 'Sem prazo'}
+                          {task.due_date ? task.due_date.split('-').reverse().join('/') : t("Sem prazo")}
                         </strong>
                       </div>
                       <div>
-                        <span style={{ color: 'var(--text-muted)', fontSize: 11, display: 'block' }}>Progresso</span>
+                        <span style={{ color: 'var(--text-muted)', fontSize: 11, display: 'block' }}>{t("Progresso")}</span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <strong style={{ color: 'var(--primary)' }}>{task.progress || 0}%</strong>
                           {state !== 'concluida' && (
@@ -2575,7 +2574,7 @@ export function TeamDetailPage({
                     onChange={(e) => setCustomStartDate(e.target.value)}
                     style={{ padding: '5px 8px', fontSize: 11, borderRadius: 6, border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-card-subtle)', color: 'var(--text-main)' }}
                   />
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>até</span>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t("até")}</span>
                   <input
                     type="date"
                     value={customEndDate}
@@ -2591,43 +2590,43 @@ export function TeamDetailPage({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
             <div className="content-panel" style={{ padding: 14 }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                Horas de Sessão
+                {t("Horas de Sessão")}
               </div>
               <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--primary)', marginTop: 4 }}>
                 {hoursMetrics.sessionHours.toFixed(1)}h
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                Duração das sessões da equipa
+                {t("Duração das sessões da equipa")}
               </div>
             </div>
 
             <div className="content-panel" style={{ padding: 14 }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                Horas-Homem Acumuladas
+                {t("Horas-Homem Acumuladas")}
               </div>
               <div style={{ fontSize: 22, fontWeight: 800, color: '#10B981', marginTop: 4 }}>
                 {hoursMetrics.manHours.toFixed(1)}h
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                Soma efetiva dos colaboradores
+                {t("Soma efetiva dos colaboradores")}
               </div>
             </div>
 
             <div className="content-panel" style={{ padding: 14 }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                Tarefas Concluídas
+                {t("Tarefas Concluídas")}
               </div>
               <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-main)', marginTop: 4 }}>
                 {taskStats.concluidas}
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                Entregas confirmadas
+                {t("Entregas confirmadas")}
               </div>
             </div>
 
             <div className="content-panel" style={{ padding: 14 }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                Tarefas Atrasadas
+                {t("Tarefas Atrasadas")}
               </div>
               <div
                 style={{
@@ -2640,31 +2639,31 @@ export function TeamDetailPage({
                 {taskStats.atrasadas}
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                Prazo ultrapassado sem fecho
+                {t("Prazo ultrapassado sem fecho")}
               </div>
             </div>
 
             <div className="content-panel" style={{ padding: 14 }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                Cumprimento de Prazos
+                {t("Cumprimento de Prazos")}
               </div>
               <div style={{ fontSize: 22, fontWeight: 800, color: '#3B82F6', marginTop: 4 }}>
                 {taskStats.onTimeRate !== null ? `${taskStats.onTimeRate}%` : '—'}
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                {taskStats.onTimeRate !== null ? 'Concluídas dentro do prazo' : 'Sem tarefas com prazo concluídas'}
+                {taskStats.onTimeRate !== null ? t("Concluídas dentro do prazo") : t("Sem tarefas com prazo concluídas")}
               </div>
             </div>
 
             <div className="content-panel" style={{ padding: 14 }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                Obras Atendidas
+                {t("Obras Atendidas")}
               </div>
               <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-main)', marginTop: 4 }}>
                 {distinctSitesServed}
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                Canteiros com atuação
+                {t("Canteiros com atuação")}
               </div>
             </div>
           </div>
@@ -2674,10 +2673,10 @@ export function TeamDetailPage({
             {/* Gráfico 1: Horas Trabalhadas por Semana (Barras) */}
             <div className="content-panel" style={{ padding: 20 }}>
               <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                Gráfico 1 — Horas Trabalhadas por Semana
+                {t("Gráfico 1 — Horas Trabalhadas por Semana")}
               </h3>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 16px' }}>
-                Comparativo entre Horas de Sessão da equipa e Horas-Homem totais por semana
+                {t("Comparativo entre Horas de Sessão da equipa e Horas-Homem totais por semana")}
               </p>
 
               {(() => {
@@ -2718,7 +2717,7 @@ export function TeamDetailPage({
                             </div>
                             <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: '80%', width: '100%', justifyContent: 'center' }}>
                               <div
-                                title={`Horas de Sessão: ${w.sessionHours}h`}
+                                title={`${t("Horas de Sessão")}: ${w.sessionHours}h`}
                                 style={{
                                   width: 14,
                                   height: `${Math.max(4, hSessPct)}%`,
@@ -2727,7 +2726,7 @@ export function TeamDetailPage({
                                 }}
                               />
                               <div
-                                title={`Horas-Homem: ${w.manHours}h`}
+                                title={`${t("Horas-Homem")}: ${w.manHours}h`}
                                 style={{
                                   width: 14,
                                   height: `${Math.max(4, hManPct)}%`,
@@ -2756,11 +2755,11 @@ export function TeamDetailPage({
                     <div style={{ display: 'flex', gap: 16, fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                         <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: 'var(--primary)' }} />
-                        Horas de Sessão
+                        {t("Horas de Sessão")}
                       </span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                         <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: '#10B981' }} />
-                        Horas-Homem
+                        {t("Horas-Homem")}
                       </span>
                     </div>
                   </div>
@@ -2771,7 +2770,7 @@ export function TeamDetailPage({
             {/* Gráfico 2: Tarefas Concluídas por Semana (Linhas) */}
             <div className="content-panel" style={{ padding: 20 }}>
               <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                Gráfico 2 — Tarefas Concluídas por Semana
+                {t("Gráfico 2 — Tarefas Concluídas por Semana")}
               </h3>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 16px' }}>
                 Evolução semanal das entregas concluídas pela equipa
@@ -2869,7 +2868,7 @@ export function TeamDetailPage({
             {/* Gráfico 3: Distribuição de Horas por Obra */}
             <div className="content-panel" style={{ padding: 20 }}>
               <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                Gráfico 3 — Distribuição de Horas por Obra
+                {t("Gráfico 3 — Distribuição de Horas por Obra")}
               </h3>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 16px' }}>
                 Proporção de horas de sessão e horas-homem dedicadas a cada empreitada no período
@@ -2919,7 +2918,7 @@ export function TeamDetailPage({
             {/* Gráfico 4: Horas Previstas vs. Realizadas */}
             <div className="content-panel" style={{ padding: 20 }}>
               <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                Gráfico 4 — Horas Previstas vs. Realizadas
+                {t("Gráfico 4 — Horas Previstas vs. Realizadas")}
               </h3>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 16px' }}>
                 Comparação entre as horas planeadas nas tarefas e as horas de sessão realizadas
@@ -2983,7 +2982,7 @@ export function TeamDetailPage({
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
               <Award size={18} color="var(--primary)" />
               <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                Produtividade por Quantidade de Serviço Realizado
+                {t("Produtividade por Quantidade de Serviço Realizado")}
               </h3>
             </div>
             <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 14px' }}>
@@ -3068,13 +3067,13 @@ export function TeamDetailPage({
                   fontSize: 12,
                 }}
               >
-                <option value="todos">Todos os Tipos de Evento</option>
-                <option value="sessao">Sessões de Trabalho</option>
-                <option value="tarefa">Tarefas Concluídas</option>
-                <option value="alocacao">Alocações e Transferências</option>
-                <option value="composicao">Alterações na Composição</option>
-                <option value="lider">Mudanças de Líder</option>
-                <option value="ocorrencia">Ocorrências Registadas</option>
+                <option value="todos">{t("Todos os Tipos de Evento")}</option>
+                <option value="sessao">{t("Sessões de Trabalho")}</option>
+                <option value="tarefa">{t("Tarefas Concluídas")}</option>
+                <option value="alocacao">{t("Alocações e Transferências")}</option>
+                <option value="composicao">{t("Alterações na Composição")}</option>
+                <option value="lider">{t("Mudanças de Líder")}</option>
+                <option value="ocorrencia">{t("Ocorrências Registadas")}</option>
               </select>
 
               <select
@@ -3089,7 +3088,7 @@ export function TeamDetailPage({
                   fontSize: 12,
                 }}
               >
-                <option value="all">Todas as Obras</option>
+                <option value="all">{t("Todas as Obras")}</option>
                 {sites.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -3134,7 +3133,7 @@ export function TeamDetailPage({
                 className="btn-flat-secondary"
                 style={{ padding: '7px 12px', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}
               >
-                <Clock size={13} /> + Sessão de Trabalho
+                <Clock size={13} />{' '}{t("+ Sessão de Trabalho")}
               </button>
               <button
                 type="button"
@@ -3142,7 +3141,7 @@ export function TeamDetailPage({
                 className="btn-flat-primary"
                 style={{ padding: '7px 12px', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}
               >
-                <AlertCircle size={13} /> + Registar Ocorrência
+                <AlertCircle size={13} />{' '}{t("+ Registar Ocorrência")}
               </button>
             </div>
           </div>
@@ -3162,13 +3161,13 @@ export function TeamDetailPage({
                 <table className="flat-table" style={{ width: '100%', fontSize: 12 }}>
                   <thead>
                     <tr>
-                      <th>Obra</th>
-                      <th>Data de Início</th>
-                      <th>Data de Fim</th>
-                      <th>Duração</th>
-                      <th>Estado</th>
-                      <th>Responsável</th>
-                      <th>Motivo / Notas</th>
+                      <th>{t("Obra")}</th>
+                      <th>{t("Data de Início")}</th>
+                      <th>{t("Data de Fim")}</th>
+                      <th>{t("Duração")}</th>
+                      <th>{t("Estado")}</th>
+                      <th>{t("Responsável")}</th>
+                      <th>{t("Motivo / Notas")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -3186,7 +3185,7 @@ export function TeamDetailPage({
                             {alloc.start_time ? ` (${alloc.start_time})` : ''}
                           </td>
                           <td>
-                            {alloc.end_date ? alloc.end_date.split('-').reverse().join('/') : 'Em curso'}
+                            {alloc.end_date ? alloc.end_date.split('-').reverse().join('/') : t("Em curso")}
                           </td>
                           <td>{daysDiff} dia(s)</td>
                           <td>
@@ -3219,7 +3218,7 @@ export function TeamDetailPage({
           {/* Categoria 2: Linha Temporal de Atividades */}
           <div className="content-panel" style={{ padding: 20 }}>
             <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-main)', margin: '0 0 14px' }}>
-              2. Histórico de Atividades (Linha Temporal Cronológica)
+              {t("2. Histórico de Atividades (Linha Temporal Cronológica)")}
             </h3>
 
             {loadingData ? (
@@ -3340,7 +3339,7 @@ export function TeamDetailPage({
                   onChange={(e) => setSelectedNewMemberSpec(e.target.value)}
                   style={{ padding: '9px 12px' }}
                 >
-                  <option value="">Geral / Polivalente</option>
+                  <option value="">{t("Geral / Polivalente")}</option>
                   {TEAM_SPECIALTIES_CATALOG.map((sp) => (
                     <option key={sp} value={sp}>
                       {sp}
@@ -3351,10 +3350,10 @@ export function TeamDetailPage({
 
               <div className="flat-modal-actions">
                 <button type="button" className="btn-flat-secondary" onClick={() => setAddMemberModalOpen(false)}>
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary" disabled={savingMemberAction}>
-                  {savingMemberAction ? 'A guardar...' : 'Adicionar à Equipa'}
+                  {savingMemberAction ? t("A guardar...") : 'Adicionar à Equipa'}
                 </button>
               </div>
             </form>
@@ -3397,7 +3396,7 @@ export function TeamDetailPage({
 
               <div className="flat-modal-actions">
                 <button type="button" className="btn-flat-secondary" onClick={() => setChangeLeaderModalOpen(false)}>
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary" disabled={savingMemberAction}>
                   Confirmar Novo Líder
@@ -3413,7 +3412,7 @@ export function TeamDetailPage({
         <div className="flat-modal-backdrop" onClick={() => setTransferMemberModal(null)}>
           <div className="flat-modal-box" style={{ maxWidth: 460, width: '100%' }} onClick={(e) => e.stopPropagation()}>
             <div className="flat-modal-header">
-              <h3 className="flat-modal-title">Transferir {transferMemberModal.full_name}</h3>
+              <h3 className="flat-modal-title">{t("Transferir")}{' '}{transferMemberModal.full_name}</h3>
               <button type="button" onClick={() => setTransferMemberModal(null)} className="btn-icon">
                 <X size={16} />
               </button>
@@ -3448,7 +3447,7 @@ export function TeamDetailPage({
               </div>
               <div className="flat-modal-actions">
                 <button type="button" className="btn-flat-secondary" onClick={() => setTransferMemberModal(null)}>
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary" disabled={savingMemberAction}>
                   Confirmar Transferência
@@ -3473,7 +3472,7 @@ export function TeamDetailPage({
             </div>
             <form onSubmit={handleSaveTask} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="flat-form-group">
-                <label style={{ fontSize: 12, fontWeight: 700 }}>Título da Tarefa *</label>
+                <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Título da Tarefa *")}</label>
                 <input
                   type="text"
                   required
@@ -3519,21 +3518,21 @@ export function TeamDetailPage({
 
               <div className="responsive-form-grid-3">
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Prioridade</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Prioridade")}</label>
                   <select
                     value={taskPriority}
                     onChange={(e) => setTaskPriority(e.target.value as TaskPriority)}
                     style={{ padding: '8px 12px' }}
                   >
-                    <option value="baixa">Baixa</option>
-                    <option value="media">Média</option>
-                    <option value="alta">Alta</option>
-                    <option value="urgente">Urgente</option>
+                    <option value="baixa">{t("Baixa")}</option>
+                    <option value="media">{t("Média")}</option>
+                    <option value="alta">{t("Alta")}</option>
+                    <option value="urgente">{t("Urgente")}</option>
                   </select>
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 12, fontWeight: 700 }}>Data de Início</label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Data de Início")}</label>
                   <input
                     type="date"
                     value={taskStartDate}
@@ -3561,9 +3560,9 @@ export function TeamDetailPage({
                     onChange={(e) => setTaskExecStatus(e.target.value as TaskExecutionStatus)}
                     style={{ padding: '8px 12px' }}
                   >
-                    <option value="pendente">Pendente</option>
-                    <option value="em_execucao">Em Execução</option>
-                    <option value="concluida">Concluída</option>
+                    <option value="pendente">{t("Pendente")}</option>
+                    <option value="em_execucao">{t("Em Execução")}</option>
+                    <option value="concluida">{t("Concluída")}</option>
                   </select>
                 </div>
 
@@ -3646,7 +3645,7 @@ export function TeamDetailPage({
                     style={{ padding: '7px 10px', fontSize: 11, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
                   >
                     <Camera size={13} />
-                    {uploadingTaskPhoto === 'before' ? 'A enviar...' : 'Anexar Foto Antes'}
+                    {uploadingTaskPhoto === 'before' ? t("A enviar...") : 'Anexar Foto Antes'}
                     <input
                       type="file"
                       accept="image/*"
@@ -3664,7 +3663,7 @@ export function TeamDetailPage({
                     style={{ padding: '7px 10px', fontSize: 11, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
                   >
                     <Camera size={13} />
-                    {uploadingTaskPhoto === 'after' ? 'A enviar...' : 'Anexar Foto Depois'}
+                    {uploadingTaskPhoto === 'after' ? t("A enviar...") : 'Anexar Foto Depois'}
                     <input
                       type="file"
                       accept="image/*"
@@ -3678,10 +3677,10 @@ export function TeamDetailPage({
 
               <div className="flat-modal-actions">
                 <button type="button" className="btn-flat-secondary" onClick={() => setTaskModalOpen(false)}>
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary" disabled={savingTask}>
-                  {savingTask ? 'A guardar...' : editingTask ? 'Guardar Tarefa' : 'Criar Tarefa'}
+                  {savingTask ? t("A guardar...") : editingTask ? 'Guardar Tarefa' : t("Criar Tarefa")}
                 </button>
               </div>
             </form>
@@ -3734,7 +3733,7 @@ export function TeamDetailPage({
               </div>
               <div className="flat-modal-actions">
                 <button type="button" className="btn-flat-secondary" onClick={() => setOccurrenceModalOpen(false)}>
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary" disabled={savingOccurrence}>
                   Guardar Ocorrência
@@ -3757,7 +3756,7 @@ export function TeamDetailPage({
             </div>
             <form onSubmit={handleSaveManualSession} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="flat-form-group">
-                <label style={{ fontSize: 12, fontWeight: 700 }}>Obra *</label>
+                <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Obra *")}</label>
                 <select required value={sessSiteId} onChange={(e) => setSessSiteId(e.target.value)} style={{ padding: '8px 12px' }}>
                   {sites.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -3786,7 +3785,7 @@ export function TeamDetailPage({
               </div>
               <div className="flat-modal-actions">
                 <button type="button" className="btn-flat-secondary" onClick={() => setSessionModalOpen(false)}>
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary" disabled={savingSession}>
                   Guardar Sessão

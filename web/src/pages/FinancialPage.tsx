@@ -1,3 +1,5 @@
+import { weekdayLabels } from '../lib/localeFormat';
+import { useLanguage } from '../context/LanguageContext';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
@@ -85,7 +87,7 @@ import {
   computeSiteProfitability,
   findUnaccountedMaterialsAndEquipment,
   formatDatePt,
-  formatEuro,
+  formatEuro as formatEuroForLocale,
   generateFinancialAlerts,
   getCategoryDefinition,
   getEffectivePaidAmount,
@@ -102,11 +104,21 @@ import {
 } from '../lib/financialReports';
 import { CashFlowChart } from '../components/CashFlowChart';
 import { FinancialOverviewCharts } from '../components/FinancialOverviewCharts';
-import { uploadImageToCloudinary } from '../lib/cloudinary';
+import { resolvePrivateFile, uploadPrivateFile } from '../lib/privateFiles';
+function openReceipt(e:React.MouseEvent<HTMLAnchorElement>){
+  const url=e.currentTarget.href;
+  if(!url.includes('/storage/v1/object/authenticated/castello-private/'))return;
+  e.preventDefault();
+  const tab=window.open('about:blank','_blank');if(tab)tab.opener=null;
+  resolvePrivateFile(url).then(link=>{if(tab)tab.location.replace(link);else location.assign(link)})
+    .catch(()=>{tab?.close();alert('Comprovativo indisponível.')});
+}
 import { DOCUMENT_MIME_TYPES, toSafeExternalUrl, validateUploadFile } from '../lib/urlSafety';
 import { customAlert, customConfirm } from '../context/DialogContext';
 
 export interface FinancialPageProps {
+  searchRecordId?: string;
+  onSearchRecordCleared?: () => void;
   company: Company;
   sites: ConstructionSite[];
   records: FinancialRecord[];
@@ -150,23 +162,10 @@ const MEASUREMENT_STATUS_MAP: Record<
   recebida: { label: 'Recebida Integralmente', color: '#10B981', bg: 'rgba(16,185,129,0.14)' },
 };
 
-const WEEKDAYS_PT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
-const MONTHS_PT = [
-  'Janeiro',
-  'Fevereiro',
-  'Março',
-  'Abril',
-  'Maio',
-  'Junho',
-  'Julho',
-  'Agosto',
-  'Setembro',
-  'Outubro',
-  'Novembro',
-  'Dezembro',
-];
 
 export function FinancialPage({
+  searchRecordId,
+  onSearchRecordCleared,
   company,
   sites,
   records,
@@ -176,10 +175,13 @@ export function FinancialPage({
   showNotice,
   onOpenSite,
 }: FinancialPageProps) {
+  const { t, language } = useLanguage();
+  const formatEuro = (value: number, detailed?: boolean) => formatEuroForLocale(value, detailed, language);
   // ==========================================================================
   // NAVEGAÇÃO PRINCIPAL (5 ABAS) E FILTROS GLOBAIS
   // ==========================================================================
   const [activeTab, setActiveTab] = useState<FinancialTab>('visao_geral');
+  const [focusedRecord, setFocusedRecord] = useState(searchRecordId);
   const [selectedSiteId, setSelectedSiteId] = useState<string>('todos');
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>('todo_periodo');
   const [customStartDate, setCustomStartDate] = useState<string>(
@@ -309,8 +311,17 @@ export function FinancialPage({
   >('due_desc');
   const [movPage, setMovPage] = useState(1);
   const MOV_PAGE_SIZE = 15;
+  useEffect(() => {
+    setFocusedRecord(searchRecordId);
+    if (searchRecordId) {
+      setActiveTab('movimentacoes');
+      setMovPage(1);
+    }
+  }, [searchRecordId]);
 
   const clearMovFilters = () => {
+    setFocusedRecord(undefined);
+    onSearchRecordCleared?.();
     setMovSearch('');
     setMovTypeFilter('todos');
     setMovCategoryFilter('todas');
@@ -329,6 +340,7 @@ export function FinancialPage({
     const eq = movEntityFilter.trim().toLowerCase();
 
     const list = records.filter((r) => {
+      if (focusedRecord) return r.id === focusedRecord;
       if (selectedSiteId !== 'todos' && r.site_id !== selectedSiteId) return false;
       if (!isRecordInDateRange(r, periodRange.start, periodRange.end, false)) return false;
       if (movTypeFilter !== 'todos' && r.type !== movTypeFilter) return false;
@@ -375,6 +387,7 @@ export function FinancialPage({
     records,
     selectedSiteId,
     periodRange,
+    focusedRecord,
     movTypeFilter,
     movCategoryFilter,
     movStatusFilter,
@@ -600,7 +613,7 @@ export function FinancialPage({
       reader.onload = async () => {
         const base64 = reader.result as string;
         try {
-          const url = await uploadImageToCloudinary(base64, 'castello_receipts');
+          const url = await uploadPrivateFile(base64, 'receipts');
           onSuccessUrl(url);
           showNotice('Comprovativo anexado com sucesso!');
         } catch (err: any) {
@@ -1390,30 +1403,13 @@ export function FinancialPage({
       <div
         style={{
           display: 'flex',
-          justifyContent: 'space-between',
+          justifyContent: 'flex-end',
           alignItems: 'flex-start',
           flexWrap: 'wrap',
           gap: 16,
           marginBottom: 18,
         }}
       >
-        <div>
-          <h1
-            style={{
-              fontSize: 24,
-              fontWeight: 800,
-              color: 'var(--text-main)',
-              letterSpacing: -0.5,
-              margin: 0,
-            }}
-          >
-            Centro de Gestão Financeira & Controlo de Obras
-          </h1>
-          <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4, marginBottom: 0 }}>
-            Controlo de tesouraria, orçamento por obra, contas a pagar/receber, autos de medição e rentabilidade em tempo real.
-          </p>
-        </div>
-
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           {/* Botão de Integração Operacional (Mão de Obra / Materiais / Equipamentos) */}
           <button
@@ -1482,7 +1478,7 @@ export function FinancialPage({
             }}
           >
             <ArrowUpCircle size={16} />
-            Nova Receita
+            {t("Nova Receita")}
           </button>
 
           <button
@@ -1499,7 +1495,7 @@ export function FinancialPage({
             }}
           >
             <Plus size={16} />
-            Nova Despesa
+            {t("Nova Despesa")}
           </button>
         </div>
       </div>
@@ -1542,10 +1538,10 @@ export function FinancialPage({
               minWidth: 250,
             }}
           >
-            <option value="todos">Todas as Obras & Custos Gerais da Empresa</option>
+            <option value="todos">{t("Todas as Obras & Custos Gerais da Empresa")}</option>
             {sites.map((s) => (
               <option key={s.id} value={s.id}>
-                Obra: {s.name} ({s.status.toUpperCase()})
+                {t("Obra:")}{' '}{s.name} ({s.status.toUpperCase()})
               </option>
             ))}
           </select>
@@ -1557,7 +1553,7 @@ export function FinancialPage({
               style={{ fontSize: 11, padding: '5px 10px' }}
               onClick={() => setSelectedSiteId('todos')}
             >
-              Ver Empresa Completa
+              {t("Ver Empresa Completa")}
             </button>
           )}
         </div>
@@ -1584,13 +1580,13 @@ export function FinancialPage({
               color: 'var(--text-main)',
             }}
           >
-            <option value="todo_periodo">Todo o período</option>
-            <option value="este_mes">Este mês</option>
-            <option value="mes_anterior">Mês anterior</option>
-            <option value="ultimos_3_meses">Últimos 3 meses</option>
-            <option value="ultimos_6_meses">Últimos 6 meses</option>
-            <option value="este_ano">Este ano</option>
-            <option value="personalizado">Intervalo personalizado</option>
+            <option value="todo_periodo">{t("Todo o período")}</option>
+            <option value="este_mes">{t("Este mês")}</option>
+            <option value="mes_anterior">{t("Mês anterior")}</option>
+            <option value="ultimos_3_meses">{t("Últimos 3 meses")}</option>
+            <option value="ultimos_6_meses">{t("Últimos 6 meses")}</option>
+            <option value="este_ano">{t("Este ano")}</option>
+            <option value="personalizado">{t("Intervalo personalizado")}</option>
           </select>
 
           {periodPreset === 'personalizado' && (
@@ -1608,7 +1604,7 @@ export function FinancialPage({
                   color: 'var(--text-main)',
                 }}
               />
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>até</span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t("até")}</span>
               <input
                 type="date"
                 value={customEndDate}
@@ -1685,7 +1681,7 @@ export function FinancialPage({
               }}
             >
               <Icon size={16} />
-              <span>{tab.label}</span>
+              <span>{t(tab.label)}</span>
             </button>
           );
         })}
@@ -1715,7 +1711,7 @@ export function FinancialPage({
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 11, fontWeight: 700, color: '#10B981', textTransform: 'uppercase' }}>
-                  Total Recebido
+                  {t("Total Recebido")}
                 </span>
                 <ArrowUpCircle size={17} color="#10B981" />
               </div>
@@ -1734,7 +1730,7 @@ export function FinancialPage({
                     {overviewMetrics.receivedVariationPct.toFixed(1)}% vs período anterior
                   </span>
                 ) : (
-                  `Recebimentos efetivos (${periodRange.label})`
+                  `Recebimentos efetivos (${t(periodRange.label)})`
                 )}
               </div>
             </div>
@@ -1750,7 +1746,7 @@ export function FinancialPage({
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 11, fontWeight: 700, color: '#EF4444', textTransform: 'uppercase' }}>
-                  Total Pago
+                  {t("Total Pago")}
                 </span>
                 <ArrowDownCircle size={17} color="#EF4444" />
               </div>
@@ -1769,7 +1765,7 @@ export function FinancialPage({
                     {overviewMetrics.paidVariationPct.toFixed(1)}% vs período anterior
                   </span>
                 ) : (
-                  `Despesas efetivamente pagas (${periodRange.label})`
+                  `Despesas efetivamente pagas (${t(periodRange.label)})`
                 )}
               </div>
             </div>
@@ -1792,7 +1788,7 @@ export function FinancialPage({
                     textTransform: 'uppercase',
                   }}
                 >
-                  Saldo de Caixa
+                  {t("Saldo de Caixa")}
                 </span>
                 <Wallet size={17} color={overviewMetrics.cashBalance >= 0 ? '#2563EB' : '#EF4444'} />
               </div>
@@ -1808,8 +1804,8 @@ export function FinancialPage({
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
                 {overviewMetrics.cashBalance >= 0
-                  ? 'Disponibilidade líquida de caixa (Entradas − Saídas)'
-                  : 'Atenção: Saídas pagas superam entradas em caixa'}
+                  ? t("Disponibilidade líquida de caixa (Entradas − Saídas)")
+                  : t("Atenção: Saídas pagas superam entradas em caixa")}
               </div>
             </div>
 
@@ -1829,7 +1825,7 @@ export function FinancialPage({
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 11, fontWeight: 700, color: '#0D9488', textTransform: 'uppercase' }}>
-                  Contas a Receber
+                  {t("Contas a Receber")}
                 </span>
                 <TrendingUp size={17} color="#0D9488" />
               </div>
@@ -1843,7 +1839,7 @@ export function FinancialPage({
                     {formatEuro(overviewMetrics.overdueReceivablesAmount)})
                   </span>
                 ) : (
-                  'Sem faturas/medições vencidas'
+                  t("Sem faturas/medições vencidas")
                 )}
               </div>
             </div>
@@ -1864,7 +1860,7 @@ export function FinancialPage({
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 11, fontWeight: 700, color: '#F59E0B', textTransform: 'uppercase' }}>
-                  Contas a Pagar
+                  {t("Contas a Pagar")}
                 </span>
                 <Clock size={17} color="#F59E0B" />
               </div>
@@ -1878,7 +1874,7 @@ export function FinancialPage({
                     {formatEuro(overviewMetrics.overduePayablesAmount)})
                   </span>
                 ) : (
-                  'Obrigações em dia'
+                  t("Obrigações em dia")
                 )}
               </div>
             </div>
@@ -1901,7 +1897,7 @@ export function FinancialPage({
                     textTransform: 'uppercase',
                   }}
                 >
-                  Saldo Previsto
+                  {t("Saldo Previsto")}
                 </span>
                 <DollarSign size={17} color={overviewMetrics.forecastBalance >= 0 ? '#7C3AED' : '#EF4444'} />
               </div>
@@ -2052,7 +2048,7 @@ export function FinancialPage({
             >
               <div>
                 <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                  Pesquisa Livre
+                  {t("Pesquisa Livre")}
                 </label>
                 <div style={{ position: 'relative' }}>
                   <Search size={14} color="var(--text-muted)" style={{ position: 'absolute', left: 10, top: 9 }} />
@@ -2062,6 +2058,8 @@ export function FinancialPage({
                     value={movSearch}
                     onChange={(e) => {
                       setMovSearch(e.target.value);
+                      setFocusedRecord(undefined);
+                      onSearchRecordCleared?.();
                       setMovPage(1);
                     }}
                     style={{
@@ -2079,7 +2077,7 @@ export function FinancialPage({
 
               <div>
                 <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                  Tipo
+                  {t("Tipo")}
                 </label>
                 <select
                   value={movTypeFilter}
@@ -2097,15 +2095,15 @@ export function FinancialPage({
                     fontSize: 12.5,
                   }}
                 >
-                  <option value="todos">Receitas e Despesas</option>
-                  <option value="receita">Apenas Receitas (Entradas)</option>
-                  <option value="despesa">Apenas Despesas (Saídas)</option>
+                  <option value="todos">{t("Receitas e Despesas")}</option>
+                  <option value="receita">{t("Apenas Receitas (Entradas)")}</option>
+                  <option value="despesa">{t("Apenas Despesas (Saídas)")}</option>
                 </select>
               </div>
 
               <div>
                 <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                  Categoria
+                  {t("Categoria")}
                 </label>
                 <select
                   value={movCategoryFilter}
@@ -2123,18 +2121,18 @@ export function FinancialPage({
                     fontSize: 12.5,
                   }}
                 >
-                  <option value="todas">Todas as Categorias</option>
+                  <option value="todas">{t("Todas as Categorias")}</option>
                   <optgroup label="Receitas (Entradas)">
                     {INCOME_CATEGORIES.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.label}
+                        {t(c.label)}
                       </option>
                     ))}
                   </optgroup>
                   <optgroup label="Despesas (Custos)">
                     {EXPENSE_CATEGORIES.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.label}
+                        {t(c.label)}
                       </option>
                     ))}
                   </optgroup>
@@ -2143,7 +2141,7 @@ export function FinancialPage({
 
               <div>
                 <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                  Estado
+                  {t("Estado")}
                 </label>
                 <select
                   value={movStatusFilter}
@@ -2161,17 +2159,17 @@ export function FinancialPage({
                     fontSize: 12.5,
                   }}
                 >
-                  <option value="todos">Todos os Estados</option>
-                  <option value="pago">Pago / Recebido</option>
-                  <option value="parcial">Parcialmente Liquidado</option>
-                  <option value="pendente">Pendente</option>
-                  <option value="cancelado">Cancelado</option>
+                  <option value="todos">{t("Todos os Estados")}</option>
+                  <option value="pago">{t("Pago / Recebido")}</option>
+                  <option value="parcial">{t("Parcialmente Liquidado")}</option>
+                  <option value="pendente">{t("Pendente")}</option>
+                  <option value="cancelado">{t("Cancelado")}</option>
                 </select>
               </div>
 
               <div>
                 <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                  Fornecedor / Cliente / Pessoa
+                  {t("Fornecedor / Cliente / Pessoa")}
                 </label>
                 <input
                   type="text"
@@ -2195,7 +2193,7 @@ export function FinancialPage({
 
               <div>
                 <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                  Intervalo de Valor (€)
+                  {t("Intervalo de Valor (€)")}
                 </label>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <input
@@ -2239,7 +2237,7 @@ export function FinancialPage({
 
               <div>
                 <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                  Ordenação Explícita
+                  {t("Ordenação Explícita")}
                 </label>
                 <select
                   value={movSortBy}
@@ -2254,11 +2252,11 @@ export function FinancialPage({
                     fontSize: 12.5,
                   }}
                 >
-                  <option value="due_desc">Vencimento (Mais recente)</option>
-                  <option value="due_asc">Vencimento (Mais antigo)</option>
-                  <option value="paid_desc">Data Pagamento (Recente)</option>
-                  <option value="amount_desc">Valor (Maior → Menor)</option>
-                  <option value="amount_asc">Valor (Menor → Maior)</option>
+                  <option value="due_desc">{t("Vencimento (Mais recente)")}</option>
+                  <option value="due_asc">{t("Vencimento (Mais antigo)")}</option>
+                  <option value="paid_desc">{t("Data Pagamento (Recente)")}</option>
+                  <option value="amount_desc">{t("Valor (Maior → Menor)")}</option>
+                  <option value="amount_asc">{t("Valor (Menor → Maior)")}</option>
                 </select>
               </div>
             </div>
@@ -2287,7 +2285,7 @@ export function FinancialPage({
                 style={{ fontSize: 11.5, padding: '5px 10px', display: 'inline-flex', alignItems: 'center', gap: 5 }}
               >
                 <RotateCcw size={13} />
-                Limpar Filtros
+                {t("Limpar Filtros")}
               </button>
             </div>
           </div>
@@ -2298,13 +2296,13 @@ export function FinancialPage({
               <table className="flat-table">
                 <thead>
                   <tr>
-                    <th>Vencimento / Liquidação</th>
-                    <th>Descrição & Observações</th>
-                    <th>Categoria / Subcategoria</th>
-                    <th>Obra & Entidade</th>
-                    <th style={{ textAlign: 'right' }}>Valor (€)</th>
-                    <th style={{ textAlign: 'center' }}>Estado</th>
-                    <th style={{ textAlign: 'right' }}>Ações</th>
+                    <th>{t("Vencimento / Liquidação")}</th>
+                    <th>{t("Descrição & Observações")}</th>
+                    <th>{t("Categoria / Subcategoria")}</th>
+                    <th>{t("Obra & Entidade")}</th>
+                    <th style={{ textAlign: 'right' }}>{t("Valor (€)")}</th>
+                    <th style={{ textAlign: 'center' }}>{t("Estado")}</th>
+                    <th style={{ textAlign: 'right' }}>{t("Ações")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2360,6 +2358,7 @@ export function FinancialPage({
                             {toSafeExternalUrl(rec.receipt_url) && (
                               <a
                                 href={toSafeExternalUrl(rec.receipt_url)!}
+                                onClick={openReceipt}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 style={{
@@ -2390,7 +2389,7 @@ export function FinancialPage({
                                 color: catDef.color,
                               }}
                             >
-                              {catDef.label}
+                              {t(catDef.label)}
                             </span>
                             {rec.subcategory && (
                               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
@@ -2462,7 +2461,7 @@ export function FinancialPage({
                                   onClick={() => handleOpenPartialModal(rec)}
                                   title="Registar pagamento parcial ou ver parcelas"
                                 >
-                                  Parcelar
+                                  {t("Parcelar")}
                                 </button>
                               )}
 
@@ -2474,8 +2473,8 @@ export function FinancialPage({
                                 onClick={() => handleToggleStatus(rec)}
                                 title={
                                   rec.status === 'pago'
-                                    ? 'Reverter para pendente'
-                                    : 'Liquidar valor total'
+                                    ? t("Reverter para pendente")
+                                    : t("Liquidar valor total")
                                 }
                               >
                                 <Check size={13} />
@@ -2523,7 +2522,7 @@ export function FinancialPage({
                 }}
               >
                 <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  Página {movPage} de {totalMovPages}
+                  {t("Página")} {movPage} de {totalMovPages}
                 </span>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button
@@ -2533,7 +2532,7 @@ export function FinancialPage({
                     onClick={() => setMovPage((p) => Math.max(1, p - 1))}
                     style={{ padding: '5px 10px', fontSize: 12 }}
                   >
-                    <ChevronLeft size={14} /> Anterior
+                    <ChevronLeft size={14} /> {t("Anterior")}
                   </button>
                   <button
                     type="button"
@@ -2542,7 +2541,7 @@ export function FinancialPage({
                     onClick={() => setMovPage((p) => Math.min(totalMovPages, p + 1))}
                     style={{ padding: '5px 10px', fontSize: 12 }}
                   >
-                    Seguinte <ChevronRight size={14} />
+                    {t("Seguinte")} <ChevronRight size={14} />
                   </button>
                 </div>
               </div>
@@ -2580,7 +2579,7 @@ export function FinancialPage({
               className={accountsSubView === 'agenda' ? 'btn-flat-primary' : 'btn-flat-secondary'}
               style={{ padding: '9px 16px', fontSize: 13, fontWeight: 700 }}
             >
-              Agenda Financeira de Vencimentos
+              {t("Agenda Financeira de Vencimentos")}
             </button>
           </div>
 
@@ -2595,7 +2594,7 @@ export function FinancialPage({
                 }}
               >
                 <div className="kpi-box" style={{ borderTop: '3px solid #F59E0B' }}>
-                  <div className="kpi-label">Total Pendente a Pagar</div>
+                  <div className="kpi-label">{t("Total Pendente a Pagar")}</div>
                   <div className="kpi-value" style={{ fontSize: 20 }}>
                     {formatEuro(accountsSummary.payablesTotal, true)}
                   </div>
@@ -2603,7 +2602,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="kpi-box" style={{ borderTop: '3px solid #EF4444' }}>
-                  <div className="kpi-label">Total Vencido (Em Atraso)</div>
+                  <div className="kpi-label">{t("Total Vencido (Em Atraso)")}</div>
                   <div className="kpi-value" style={{ fontSize: 20, color: '#EF4444' }}>
                     {formatEuro(accountsSummary.payablesOverdueTotal, true)}
                   </div>
@@ -2611,7 +2610,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="kpi-box" style={{ borderTop: '3px solid #2563EB' }}>
-                  <div className="kpi-label">Vencimentos de Hoje</div>
+                  <div className="kpi-label">{t("Vencimentos de Hoje")}</div>
                   <div className="kpi-value" style={{ fontSize: 20 }}>
                     {formatEuro(accountsSummary.payablesTodayTotal, true)}
                   </div>
@@ -2619,7 +2618,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="kpi-box" style={{ borderTop: '3px solid #8B5CF6' }}>
-                  <div className="kpi-label">Próximos 7 Dias</div>
+                  <div className="kpi-label">{t("Próximos 7 Dias")}</div>
                   <div className="kpi-value" style={{ fontSize: 20 }}>
                     {formatEuro(accountsSummary.payablesNext7Total, true)}
                   </div>
@@ -2627,7 +2626,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="kpi-box" style={{ borderTop: '3px solid #64748B' }}>
-                  <div className="kpi-label">Próximos 30 Dias</div>
+                  <div className="kpi-label">{t("Próximos 30 Dias")}</div>
                   <div className="kpi-value" style={{ fontSize: 20 }}>
                     {formatEuro(accountsSummary.payablesNext30Total, true)}
                   </div>
@@ -2640,13 +2639,13 @@ export function FinancialPage({
                   <table className="flat-table">
                     <thead>
                       <tr>
-                        <th>Vencimento</th>
-                        <th>Fornecedor / Beneficiário</th>
-                        <th>Descrição & Obra</th>
-                        <th style={{ textAlign: 'right' }}>Valor Original</th>
-                        <th style={{ textAlign: 'right' }}>Já Pago</th>
-                        <th style={{ textAlign: 'right' }}>Saldo Restante</th>
-                        <th style={{ textAlign: 'right' }}>Ações</th>
+                        <th>{t("Vencimento")}</th>
+                        <th>{t("Fornecedor / Beneficiário")}</th>
+                        <th>{t("Descrição & Obra")}</th>
+                        <th style={{ textAlign: 'right' }}>{t("Valor Original")}</th>
+                        <th style={{ textAlign: 'right' }}>{t("Já Pago")}</th>
+                        <th style={{ textAlign: 'right' }}>{t("Saldo Restante")}</th>
+                        <th style={{ textAlign: 'right' }}>{t("Ações")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2696,7 +2695,7 @@ export function FinancialPage({
                                     style={{ padding: '5px 10px', fontSize: 11.5, fontWeight: 700 }}
                                     onClick={() => handleOpenPartialModal(rec)}
                                   >
-                                    Pagamento Parcial
+                                    {t("Pagamento Parcial")}
                                   </button>
                                   <button
                                     type="button"
@@ -2704,7 +2703,7 @@ export function FinancialPage({
                                     style={{ padding: '5px 10px', fontSize: 11.5, fontWeight: 700 }}
                                     onClick={() => handleToggleStatus(rec)}
                                   >
-                                    Liquidar Total
+                                    {t("Liquidar Total")}
                                   </button>
                                 </div>
                               </td>
@@ -2730,7 +2729,7 @@ export function FinancialPage({
                 }}
               >
                 <div className="kpi-box" style={{ borderTop: '3px solid #10B981' }}>
-                  <div className="kpi-label">Total a Receber</div>
+                  <div className="kpi-label">{t("Total a Receber")}</div>
                   <div className="kpi-value" style={{ fontSize: 20, color: '#10B981' }}>
                     {formatEuro(accountsSummary.receivablesTotal, true)}
                   </div>
@@ -2738,7 +2737,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="kpi-box" style={{ borderTop: '3px solid #EF4444' }}>
-                  <div className="kpi-label">Valores Vencidos</div>
+                  <div className="kpi-label">{t("Valores Vencidos")}</div>
                   <div className="kpi-value" style={{ fontSize: 20, color: '#EF4444' }}>
                     {formatEuro(accountsSummary.receivablesOverdueTotal, true)}
                   </div>
@@ -2746,7 +2745,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="kpi-box" style={{ borderTop: '3px solid #2563EB' }}>
-                  <div className="kpi-label">Recebimentos Previstos (No Prazo)</div>
+                  <div className="kpi-label">{t("Recebimentos Previstos (No Prazo)")}</div>
                   <div className="kpi-value" style={{ fontSize: 20 }}>
                     {formatEuro(accountsSummary.receivablesUpcomingTotal, true)}
                   </div>
@@ -2754,14 +2753,14 @@ export function FinancialPage({
                 </div>
 
                 <div className="kpi-box" style={{ borderTop: '3px solid #F59E0B' }}>
-                  <div className="kpi-label">Clientes com Pagamento em Atraso</div>
+                  <div className="kpi-label">{t("Clientes com Pagamento em Atraso")}</div>
                   <div className="kpi-value" style={{ fontSize: 20 }}>
                     {accountsSummary.lateClients.length}
                   </div>
                   <div className="kpi-detail">
                     {accountsSummary.lateClients.length > 0
                       ? accountsSummary.lateClients.slice(0, 2).join(', ')
-                      : 'Nenhum cliente em mora'}
+                      : t("Nenhum cliente em mora")}
                   </div>
                 </div>
               </div>
@@ -2771,13 +2770,13 @@ export function FinancialPage({
                   <table className="flat-table">
                     <thead>
                       <tr>
-                        <th>Previsão / Vencimento</th>
-                        <th>Cliente</th>
-                        <th>Descrição & Obra</th>
-                        <th style={{ textAlign: 'right' }}>Valor Original</th>
-                        <th style={{ textAlign: 'right' }}>Já Recebido</th>
-                        <th style={{ textAlign: 'right' }}>Falta Receber</th>
-                        <th style={{ textAlign: 'right' }}>Ações</th>
+                        <th>{t("Previsão / Vencimento")}</th>
+                        <th>{t("Cliente")}</th>
+                        <th>{t("Descrição & Obra")}</th>
+                        <th style={{ textAlign: 'right' }}>{t("Valor Original")}</th>
+                        <th style={{ textAlign: 'right' }}>{t("Já Recebido")}</th>
+                        <th style={{ textAlign: 'right' }}>{t("Falta Receber")}</th>
+                        <th style={{ textAlign: 'right' }}>{t("Ações")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2827,7 +2826,7 @@ export function FinancialPage({
                                     style={{ padding: '5px 10px', fontSize: 11.5, fontWeight: 700 }}
                                     onClick={() => handleOpenPartialModal(rec)}
                                   >
-                                    Recebimento Parcial
+                                    {t("Recebimento Parcial")}
                                   </button>
                                   <button
                                     type="button"
@@ -2835,7 +2834,7 @@ export function FinancialPage({
                                     style={{ padding: '5px 10px', fontSize: 11.5, fontWeight: 700 }}
                                     onClick={() => handleToggleStatus(rec)}
                                   >
-                                    Confirmar Total
+                                    {t("Confirmar Total")}
                                   </button>
                                 </div>
                               </td>
@@ -2870,7 +2869,7 @@ export function FinancialPage({
                   }}
                 >
                   <h3 style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>
-                    {MONTHS_PT[agendaMonthDate.getMonth()]} de {agendaMonthDate.getFullYear()}
+                    {agendaMonthDate.toLocaleDateString(language, { month: 'long', year: 'numeric' })}
                   </h3>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <button
@@ -2895,7 +2894,7 @@ export function FinancialPage({
                         setSelectedAgendaDay(now.toISOString().slice(0, 10));
                       }}
                     >
-                      Hoje
+                      {t("Hoje")}
                     </button>
                     <button
                       type="button"
@@ -2920,7 +2919,7 @@ export function FinancialPage({
                     marginBottom: 6,
                   }}
                 >
-                  {WEEKDAYS_PT.map((w) => (
+                  {weekdayLabels(language).map((w) => (
                     <div
                       key={w}
                       style={{
@@ -3063,7 +3062,7 @@ export function FinancialPage({
                       setFormDueDate(selectedAgendaDay);
                     }}
                   >
-                    + Agendar
+                    {t("+ Agendar")}
                   </button>
                 </div>
 
@@ -3104,7 +3103,7 @@ export function FinancialPage({
                           </div>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
                             <span style={{ fontSize: 11, fontWeight: 700, color: rem > 0 ? '#F59E0B' : '#10B981' }}>
-                              {rem > 0 ? `Em aberto: ${formatEuro(rem, true)}` : 'Liquidado'}
+                              {rem > 0 ? `Em aberto: ${formatEuro(rem, true)}` : t("Liquidado")}
                             </span>
                             <div style={{ display: 'flex', gap: 6 }}>
                               {rem > 0 && (
@@ -3114,7 +3113,7 @@ export function FinancialPage({
                                   style={{ padding: '3px 8px', fontSize: 11 }}
                                   onClick={() => handleOpenPartialModal(r)}
                                 >
-                                  Parcelar
+                                  {t("Parcelar")}
                                 </button>
                               )}
                               <button
@@ -3123,7 +3122,7 @@ export function FinancialPage({
                                 style={{ padding: '3px 8px', fontSize: 11 }}
                                 onClick={() => handleOpenEdit(r)}
                               >
-                                Abrir
+                                {t("Abrir")}
                               </button>
                             </div>
                           </div>
@@ -3158,7 +3157,7 @@ export function FinancialPage({
           >
             <div>
               <h3 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>
-                Rentabilidade, Margem Prevista & Controlo Orçamental por Obra
+                {t("Rentabilidade, Margem Prevista & Controlo Orçamental por Obra")}
               </h3>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0' }}>
                 Distinção rigorosa entre Valor Contratado com o Cliente (Receita) e Orçamento Interno de Custos
@@ -3181,9 +3180,9 @@ export function FinancialPage({
                   color: 'var(--text-main)',
                 }}
               >
-                <option value="mais_rentaveis">Obras Mais Rentáveis (Maior Resultado Previsto)</option>
-                <option value="menos_rentaveis">Obras Menos Rentáveis (Menor Resultado Previsto)</option>
-                <option value="maiores_desvios">Maiores Desvios de Orçamento (% Consumido)</option>
+                <option value="mais_rentaveis">{t("Obras Mais Rentáveis (Maior Resultado Previsto)")}</option>
+                <option value="menos_rentaveis">{t("Obras Menos Rentáveis (Menor Resultado Previsto)")}</option>
+                <option value="maiores_desvios">{t("Maiores Desvios de Orçamento (% Consumido)")}</option>
               </select>
             </div>
           </div>
@@ -3241,7 +3240,7 @@ export function FinancialPage({
                             color: healthBadge.color,
                           }}
                         >
-                          {healthBadge.label}
+                          {t(healthBadge.label)}
                         </span>
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
@@ -3258,7 +3257,7 @@ export function FinancialPage({
                         onClick={() => handleOpenSiteConfig(sp.site)}
                       >
                         <Settings2 size={14} />
-                        Configurar Contrato & Orçamento
+                        {t("Configurar Contrato & Orçamento")}
                       </button>
                       {onOpenSite && (
                         <button
@@ -3267,7 +3266,7 @@ export function FinancialPage({
                           style={{ padding: '6px 12px', fontSize: 12 }}
                           onClick={() => onOpenSite(sp.site)}
                         >
-                          Abrir Ficha da Obra →
+                          {t("Abrir Ficha da Obra →")}
                         </button>
                       )}
                     </div>
@@ -3444,7 +3443,7 @@ export function FinancialPage({
           >
             <div className="flat-modal-header">
               <h3 className="flat-modal-title">
-                {editingRecord ? 'Editar Movimentação Financeira' : 'Nova Movimentação Financeira'}
+                {editingRecord ? t("Editar Movimentação Financeira") : t("Nova Movimentação Financeira")}
               </h3>
               <button
                 type="button"
@@ -3477,7 +3476,7 @@ export function FinancialPage({
                     cursor: 'pointer',
                   }}
                 >
-                  SAÍDA / DESPESA (€)
+                  {t("SAÍDA / DESPESA (€)")}
                 </button>
                 <button
                   type="button"
@@ -3498,13 +3497,13 @@ export function FinancialPage({
                     cursor: 'pointer',
                   }}
                 >
-                  ENTRADA / RECEITA (€)
+                  {t("ENTRADA / RECEITA (€)")}
                 </button>
               </div>
 
               <div className="flat-form-grid">
                 <div className="flat-form-group full">
-                  <label>Descrição Principal *</label>
+                  <label>{t("Descrição Principal *")}</label>
                   <input
                     required
                     placeholder={
@@ -3518,7 +3517,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Categoria *</label>
+                  <label>{t("Categoria *")}</label>
                   <select
                     value={formCategory}
                     onChange={(e) => {
@@ -3530,14 +3529,14 @@ export function FinancialPage({
                   >
                     {activeCategoryChoices.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.label}
+                        {t(c.label)}
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Subcategoria</label>
+                  <label>{t("Subcategoria")}</label>
                   <input
                     list="fin-subcat-list"
                     placeholder="Selecione ou digite..."
@@ -3552,12 +3551,12 @@ export function FinancialPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Obra Associada (ou Geral da Empresa)</label>
+                  <label>{t("Obra Associada (ou Geral da Empresa)")}</label>
                   <select value={formSiteId} onChange={(e) => setFormSiteId(e.target.value)}>
-                    <option value="">Geral da Empresa (Escritório / Frota / Impostos)</option>
+                    <option value="">{t("Geral da Empresa (Escritório / Frota / Impostos)")}</option>
                     {sites.map((s) => (
                       <option key={s.id} value={s.id}>
-                        Obra: {s.name}
+                        {t("Obra:")}{' '}{s.name}
                       </option>
                     ))}
                   </select>
@@ -3566,12 +3565,12 @@ export function FinancialPage({
                 <div className="flat-form-group">
                   <label>
                     {formType === 'receita'
-                      ? 'Cliente / Entidade Pagadora'
-                      : 'Fornecedor / Subempreiteiro / Funcionário'}
+                      ? t("Cliente / Entidade Pagadora")
+                      : t("Fornecedor / Subempreiteiro / Funcionário")}
                   </label>
                   <input
                     placeholder={
-                      formType === 'receita' ? 'Nome do cliente...' : 'Ex: Leroy Merlin, Cimpor, João Silva...'
+                      formType === 'receita' ? t("Nome do cliente...") : 'Ex: Leroy Merlin, Cimpor, João Silva...'
                     }
                     value={formEntity}
                     onChange={(e) => setFormEntity(e.target.value)}
@@ -3579,7 +3578,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Valor Total (€) *</label>
+                  <label>{t("Valor Total (€) *")}</label>
                   <input
                     required
                     type="number"
@@ -3592,25 +3591,25 @@ export function FinancialPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Estado do Lançamento *</label>
+                  <label>{t("Estado do Lançamento *")}</label>
                   <select
                     value={formStatus}
                     onChange={(e) => setFormStatus(e.target.value as FinancialStatus)}
                   >
                     <option value="pendente">
-                      Pendente ({formType === 'receita' ? 'A Receber' : 'A Pagar'})
+                      Pendente ({formType === 'receita' ? t("A Receber") : t("A Pagar")})
                     </option>
-                    <option value="parcial">Parcialmente Liquidado</option>
+                    <option value="parcial">{t("Parcialmente Liquidado")}</option>
                     <option value="pago">
-                      {formType === 'receita' ? 'Recebido Integralmente' : 'Pago Integralmente'}
+                      {formType === 'receita' ? t("Recebido Integralmente") : t("Pago Integralmente")}
                     </option>
-                    <option value="cancelado">Cancelado</option>
+                    <option value="cancelado">{t("Cancelado")}</option>
                   </select>
                 </div>
 
                 {formStatus === 'parcial' && (
                   <div className="flat-form-group">
-                    <label>Valor Já Liquidado (€) *</label>
+                    <label>{t("Valor Já Liquidado (€) *")}</label>
                     <input
                       required
                       type="number"
@@ -3623,7 +3622,7 @@ export function FinancialPage({
                 )}
 
                 <div className="flat-form-group">
-                  <label>Data de Vencimento *</label>
+                  <label>{t("Data de Vencimento *")}</label>
                   <input
                     required
                     type="date"
@@ -3634,7 +3633,7 @@ export function FinancialPage({
 
                 {(formStatus === 'pago' || formStatus === 'parcial') && (
                   <div className="flat-form-group">
-                    <label>Data Efetiva de Pagamento/Recebimento *</label>
+                    <label>{t("Data Efetiva de Pagamento/Recebimento *")}</label>
                     <input
                       required
                       type="date"
@@ -3645,7 +3644,7 @@ export function FinancialPage({
                 )}
 
                 <div className="flat-form-group">
-                  <label>Método de Pagamento</label>
+                  <label>{t("Método de Pagamento")}</label>
                   <select
                     value={formPaymentMethod}
                     onChange={(e) => setFormPaymentMethod(e.target.value as PaymentMethod)}
@@ -3659,7 +3658,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Nº Fatura / Recibo / Referência</label>
+                  <label>{t("Nº Fatura / Recibo / Referência")}</label>
                   <input
                     placeholder="Ex: FT 2026/00142"
                     value={formInvoiceNumber}
@@ -3669,7 +3668,7 @@ export function FinancialPage({
 
                 {/* Upload de Comprovativo / Fatura */}
                 <div className="flat-form-group full">
-                  <label>Comprovativo / Fatura Digitalizada (Upload)</label>
+                  <label>{t("Comprovativo / Fatura Digitalizada (Upload)")}</label>
                   <div
                     style={{
                       display: 'flex',
@@ -3686,6 +3685,7 @@ export function FinancialPage({
                       {toSafeExternalUrl(formReceiptUrl) ? (
                         <a
                           href={toSafeExternalUrl(formReceiptUrl)!}
+                          onClick={openReceipt}
                           target="_blank"
                           rel="noopener noreferrer"
                           style={{ color: 'var(--primary)', fontWeight: 700 }}
@@ -3709,7 +3709,7 @@ export function FinancialPage({
                         }}
                       >
                         <Upload size={13} />
-                        {uploadingReceipt ? 'A carregar...' : 'Fazer Upload'}
+                        {uploadingReceipt ? t("A carregar...") : t("Fazer Upload")}
                         <input
                           type="file"
                           accept="image/*,.pdf"
@@ -3726,8 +3726,7 @@ export function FinancialPage({
                           className="btn-flat-danger"
                           style={{ padding: '5px 8px', fontSize: 11 }}
                           onClick={() => setFormReceiptUrl('')}
-                        >
-                          Remover
+                        >{t("Remover")}
                         </button>
                       )}
                     </div>
@@ -3736,7 +3735,7 @@ export function FinancialPage({
 
                 {/* Campo de Observações (formNotes conectado ao formulário!) */}
                 <div className="flat-form-group full">
-                  <label>Observações Detalhadas</label>
+                  <label>{t("Observações Detalhadas")}</label>
                   <textarea
                     rows={2}
                     placeholder="Condições de pagamento, detalhes da entrega, notas fiscais ou observações internas..."
@@ -3761,13 +3760,13 @@ export function FinancialPage({
                   className="btn-flat-secondary"
                   onClick={() => setModalOpen(false)}
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary" disabled={savingRecord}>
                   {savingRecord
-                    ? 'A guardar...'
+                    ? t("A guardar...")
                     : editingRecord
-                    ? 'Guardar Alterações'
+                    ? t("Guardar Alterações")
                     : 'Registar Movimentação'}
                 </button>
               </div>
@@ -3788,7 +3787,7 @@ export function FinancialPage({
           >
             <div className="flat-modal-header">
               <h3 className="flat-modal-title">
-                Liquidação Parcial & Histórico de Parcelas
+                {t("Liquidação Parcial & Histórico de Parcelas")}
               </h3>
               <button
                 type="button"
@@ -3879,7 +3878,7 @@ export function FinancialPage({
               <form onSubmit={handleSavePartialPayment}>
                 <div className="flat-form-grid">
                   <div className="flat-form-group">
-                    <label>Valor desta Parcela (€) *</label>
+                    <label>{t("Valor desta Parcela (€) *")}</label>
                     <input
                       required
                       type="number"
@@ -3891,7 +3890,7 @@ export function FinancialPage({
                     />
                   </div>
                   <div className="flat-form-group">
-                    <label>Data do Pagamento *</label>
+                    <label>{t("Data do Pagamento *")}</label>
                     <input
                       required
                       type="date"
@@ -3900,7 +3899,7 @@ export function FinancialPage({
                     />
                   </div>
                   <div className="flat-form-group">
-                    <label>Método</label>
+                    <label>{t("Método")}</label>
                     <select
                       value={instMethod}
                       onChange={(e) => setInstMethod(e.target.value as PaymentMethod)}
@@ -3913,7 +3912,7 @@ export function FinancialPage({
                     </select>
                   </div>
                   <div className="flat-form-group">
-                    <label>Referência / Comprovativo</label>
+                    <label>{t("Referência / Comprovativo")}</label>
                     <input
                       placeholder="Ex: TRF-9981"
                       value={instRef}
@@ -3928,10 +3927,10 @@ export function FinancialPage({
                     className="btn-flat-secondary"
                     onClick={() => setPartialModalRecord(null)}
                   >
-                    Fechar
+                    {t("Fechar")}
                   </button>
                   <button type="submit" className="btn-flat-primary" disabled={savingPartial}>
-                    {savingPartial ? 'A registar...' : 'Confirmar Parcela'}
+                    {savingPartial ? t("A registar...") : t("Confirmar Parcela")}
                   </button>
                 </div>
               </form>
@@ -3952,7 +3951,7 @@ export function FinancialPage({
           >
             <div className="flat-modal-header">
               <h3 className="flat-modal-title">
-                Parâmetros Financeiros — {configSiteModal.name}
+                {t("Parâmetros Financeiros —")}{' '}{configSiteModal.name}
               </h3>
               <button
                 type="button"
@@ -3966,7 +3965,7 @@ export function FinancialPage({
             <form onSubmit={handleSaveSiteConfig}>
               <div className="flat-form-grid">
                 <div className="flat-form-group full">
-                  <label>Valor Contratado com o Cliente (Receita Contratual €) *</label>
+                  <label>{t("Valor Contratado com o Cliente (Receita Contratual €) *")}</label>
                   <input
                     required
                     type="number"
@@ -3980,7 +3979,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="flat-form-group full">
-                  <label>Orçamento Interno de Custos da Obra (€) *</label>
+                  <label>{t("Orçamento Interno de Custos da Obra (€) *")}</label>
                   <input
                     required
                     type="number"
@@ -3994,7 +3993,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="flat-form-group full">
-                  <label>Custos Adicionais Ainda Previstos até à Conclusão (€)</label>
+                  <label>{t("Custos Adicionais Ainda Previstos até à Conclusão (€)")}</label>
                   <input
                     type="number"
                     step="0.01"
@@ -4013,10 +4012,10 @@ export function FinancialPage({
                   className="btn-flat-secondary"
                   onClick={() => setConfigSiteModal(null)}
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary" disabled={savingConfigSite}>
-                  {savingConfigSite ? 'A guardar...' : 'Guardar Configuração'}
+                  {savingConfigSite ? t("A guardar...") : t("Guardar Configuração")}
                 </button>
               </div>
             </form>
@@ -4036,7 +4035,7 @@ export function FinancialPage({
           >
             <div className="flat-modal-header">
               <h3 className="flat-modal-title">
-                {editingMeas ? 'Editar Auto de Medição' : 'Novo Auto de Medição de Obra'}
+                {editingMeas ? t("Editar Auto de Medição") : t("Novo Auto de Medição de Obra")}
               </h3>
               <button
                 type="button"
@@ -4050,7 +4049,7 @@ export function FinancialPage({
             <form onSubmit={handleSaveMeasurement}>
               <div className="flat-form-grid">
                 <div className="flat-form-group">
-                  <label>Obra *</label>
+                  <label>{t("Obra *")}</label>
                   <select required value={mSiteId} onChange={(e) => setMSiteId(e.target.value)}>
                     {sites.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -4061,7 +4060,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Nº da Medição & Tipo *</label>
+                  <label>{t("Nº da Medição & Tipo *")}</label>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <input
                       type="number"
@@ -4075,15 +4074,15 @@ export function FinancialPage({
                       value={mKind}
                       onChange={(e) => setMKind(e.target.value as MeasurementKind)}
                     >
-                      <option value="normal">Medição Normal</option>
-                      <option value="adiantamento">Adiantamento Contratual</option>
-                      <option value="trabalho_adicional">Trabalho Adicional / Extra</option>
+                      <option value="normal">{t("Medição Normal")}</option>
+                      <option value="adiantamento">{t("Adiantamento Contratual")}</option>
+                      <option value="trabalho_adicional">{t("Trabalho Adicional / Extra")}</option>
                     </select>
                   </div>
                 </div>
 
                 <div className="flat-form-group full">
-                  <label>Descrição dos Trabalhos Medidos *</label>
+                  <label>{t("Descrição dos Trabalhos Medidos *")}</label>
                   <input
                     required
                     value={mDescription}
@@ -4092,7 +4091,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Início do Período Executado</label>
+                  <label>{t("Início do Período Executado")}</label>
                   <input
                     type="date"
                     value={mPeriodStart}
@@ -4101,7 +4100,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Fim do Período Executado</label>
+                  <label>{t("Fim do Período Executado")}</label>
                   <input
                     type="date"
                     value={mPeriodEnd}
@@ -4110,7 +4109,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Valor Medido (€) *</label>
+                  <label>{t("Valor Medido (€) *")}</label>
                   <input
                     required
                     type="number"
@@ -4124,7 +4123,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Valor Aprovado pelo Cliente (€)</label>
+                  <label>{t("Valor Aprovado pelo Cliente (€)")}</label>
                   <input
                     type="number"
                     step="0.01"
@@ -4134,7 +4133,7 @@ export function FinancialPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Retenção de Garantia (%)</label>
+                  <label>{t("Retenção de Garantia (%)")}</label>
                   <input
                     type="number"
                     step="0.5"
@@ -4146,29 +4145,29 @@ export function FinancialPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Estado da Medição *</label>
+                  <label>{t("Estado da Medição *")}</label>
                   <select
                     value={mStatus}
                     onChange={(e) => setMStatus(e.target.value as MeasurementStatus)}
                   >
                     {Object.entries(MEASUREMENT_STATUS_MAP).map(([k, v]) => (
                       <option key={k} value={k}>
-                        {v.label}
+                        {t(v.label)}
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div className="flat-form-group full">
-                  <label>Anexo do Auto de Medição Assinado (Upload)</label>
+                  <label>{t("Anexo do Auto de Medição Assinado (Upload)")}</label>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                     <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                       {mAttachments.length > 0
                         ? `${mAttachments.length} ficheiro(s) anexado(s)`
-                        : 'Nenhum auto anexado'}
+                        : t("Nenhum auto anexado")}
                     </span>
                     <label className="btn-flat-secondary" style={{ padding: '5px 10px', fontSize: 11.5, cursor: 'pointer' }}>
-                      <Upload size={13} /> Carregar Auto
+                      <Upload size={13} />{' '}{t("Carregar Auto")}
                       <input
                         type="file"
                         accept="image/*,.pdf"
@@ -4190,10 +4189,10 @@ export function FinancialPage({
                   className="btn-flat-secondary"
                   onClick={() => setMeasModalOpen(false)}
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary" disabled={savingMeas}>
-                  {savingMeas ? 'A guardar...' : 'Guardar Auto de Medição'}
+                  {savingMeas ? t("A guardar...") : t("Guardar Auto de Medição")}
                 </button>
               </div>
             </form>
@@ -4213,7 +4212,7 @@ export function FinancialPage({
           >
             <div className="flat-modal-header">
               <h3 className="flat-modal-title">
-                Integração de Custos Operacionais (Mão de Obra, Materiais & Frota)
+                {t("Integração de Custos Operacionais (Mão de Obra, Materiais & Frota)")}
               </h3>
               <button
                 type="button"
@@ -4265,7 +4264,7 @@ export function FinancialPage({
                         disabled={syncingOperational}
                         onClick={() => handleSyncSingleLaborItem(l)}
                       >
-                        Imputar Custo
+                        {t("Imputar Custo")}
                       </button>
                     </div>
                   </div>
@@ -4288,7 +4287,7 @@ export function FinancialPage({
                     <div>
                       <div style={{ fontWeight: 700, fontSize: 13 }}>{m.title}</div>
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                        {m.siteName ? `Obra: ${m.siteName}` : 'Frota / Geral'} • Data: {formatDatePt(m.date)}
+                        {m.siteName ? `Obra: ${m.siteName}` : t("Frota / Geral")} • Data: {formatDatePt(m.date)}
                       </div>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -4300,7 +4299,7 @@ export function FinancialPage({
                         disabled={syncingOperational}
                         onClick={() => handleSyncSingleMatEquipItem(m)}
                       >
-                        Imputar Custo
+                        {t("Imputar Custo")}
                       </button>
                     </div>
                   </div>
@@ -4314,7 +4313,7 @@ export function FinancialPage({
                 className="btn-flat-secondary"
                 onClick={() => setSyncModalOpen(false)}
               >
-                Fechar
+                {t("Fechar")}
               </button>
               {totalPendingOperationalSync > 0 && (
                 <button
@@ -4342,7 +4341,7 @@ export function FinancialPage({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flat-modal-header">
-              <h3 className="flat-modal-title">Exportar Relatórios Financeiros</h3>
+              <h3 className="flat-modal-title">{t("Exportar Relatórios Financeiros")}</h3>
               <button
                 type="button"
                 className="btn-flat-secondary"
@@ -4354,22 +4353,22 @@ export function FinancialPage({
 
             <div className="flat-form-grid">
               <div className="flat-form-group full">
-                <label>Tipo de Relatório *</label>
+                <label>{t("Tipo de Relatório *")}</label>
                 <select
                   value={selectedReportType}
                   onChange={(e) => setSelectedReportType(e.target.value as FinancialReportType)}
                 >
-                  <option value="extrato">1. Extrato Financeiro Detalhado</option>
-                  <option value="receitas_despesas">2. Relatório Mensal de Receitas vs Despesas</option>
-                  <option value="contas_pendentes">3. Relatório de Contas Pendentes (A Pagar e A Receber)</option>
-                  <option value="rentabilidade_obras">4. Relatório de Rentabilidade e Orçamento por Obra</option>
-                  <option value="custos_categoria">5. Relatório de Custos por Categoria</option>
-                  <option value="medicoes">6. Relatório de Medições e Faturação de Obras</option>
+                  <option value="extrato">{t("1. Extrato Financeiro Detalhado")}</option>
+                  <option value="receitas_despesas">{t("2. Relatório Mensal de Receitas vs Despesas")}</option>
+                  <option value="contas_pendentes">{t("3. Relatório de Contas Pendentes (A Pagar e A Receber)")}</option>
+                  <option value="rentabilidade_obras">{t("4. Relatório de Rentabilidade e Orçamento por Obra")}</option>
+                  <option value="custos_categoria">{t("5. Relatório de Custos por Categoria")}</option>
+                  <option value="medicoes">{t("6. Relatório de Medições e Faturação de Obras")}</option>
                 </select>
               </div>
 
               <div className="flat-form-group full">
-                <label>Formato de Exportação *</label>
+                <label>{t("Formato de Exportação *")}</label>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
                   {(
                     [
@@ -4400,7 +4399,7 @@ export function FinancialPage({
                         cursor: 'pointer',
                       }}
                     >
-                      {fmt.label}
+                      {t(fmt.label)}
                     </button>
                   ))}
                 </div>
@@ -4413,14 +4412,14 @@ export function FinancialPage({
                 className="btn-flat-secondary"
                 onClick={() => setReportModalOpen(false)}
               >
-                Cancelar
+                {t("Cancelar")}
               </button>
               <button
                 type="button"
                 className="btn-flat-primary"
                 onClick={handleTriggerReportExport}
               >
-                <Download size={15} /> Gerar & Transferir Relatório
+                <Download size={15} />{' '}{t("Gerar & Transferir Relatório")}
               </button>
             </div>
           </div>

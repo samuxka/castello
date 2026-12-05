@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
@@ -28,6 +29,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
   initialEmail = '',
   onBackToLogin,
 }) => {
+  const { t } = useLanguage();
   const [mode, setMode] = useState<'request' | 'update'>(initialMode);
   const [email, setEmail] = useState(() => {
     if (initialEmail) return initialEmail;
@@ -563,7 +565,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
                   <input
                     type={showConfirmPassword ? 'text' : 'password'}
                     required
-                    placeholder="Repita a nova senha"
+                    placeholder={t("Repita a nova senha")}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     style={{

@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
@@ -414,6 +415,7 @@ const CountryFlagSvg: React.FC<{ iso: string }> = ({ iso }) => {
 };
 
 export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
+  const { t } = useLanguage();
   const initialOnboardingDraft = getLocalPendingOnboardingState();
   const initialEmailVerifyDraft = !initialOnboardingDraft ? getPendingEmailVerificationDraft() : null;
 
@@ -650,6 +652,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
       try {
         await verifyTurnstileToken(turnstileToken, 'login');
         const logged = await loginCompany(val.data.email, val.data.password);
+        if (!logged) return; // AccessGate resolves the authenticated member.
         if (isCompanyOnboardingPending(logged)) {
           const restored = await restorePendingOnboardingSession();
           setPendingCompany(restored?.company || logged);
@@ -1545,7 +1548,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
                   opacity: loading ? 0.75 : 1,
                 }}
               >
-                {loading ? 'A processar...' : isSignup ? 'Registrar' : 'Entrar'}
+                {loading ? 'A processar...' : isSignup ? 'Registrar' : t("Entrar")}
               </button>
 
               {/* Google OAuth Button */}
@@ -2087,7 +2090,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
                 padding: 0,
               }}
             >
-              Trocar de conta
+              {t("Trocar de conta")}
             </button>
           </div>
 

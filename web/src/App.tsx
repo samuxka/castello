@@ -1,3 +1,4 @@
+import { useLanguage } from './context/LanguageContext';
 import React, { useEffect, useState, useMemo } from 'react';
 import {
   ArrowUpDown,
@@ -20,17 +21,11 @@ import {
   LayoutDashboard,
   LayoutGrid,
   List,
-  LogOut,
   Mail,
-  Menu,
-  Moon,
-  PanelLeftClose,
-  PanelLeftOpen,
   Phone,
   Plus,
   Search,
   Settings,
-  Sun,
   Trash2,
   Truck,
   Upload,
@@ -44,18 +39,22 @@ import {
   applyTheme,
   deleteEmployee,
   deleteSite,
-  getActiveCompanySession,
+
   getAbsenceJustifications,
   getAllCompanyTasks,
   getAllTimeEntries,
   getCompanyById,
   getCompanyWorkSessions,
+  getCalendarEvents,
   getEmployees,
   getFinancialRecords,
+  getInventoryItems,
   getSavedTheme,
   getSites,
   getSiteTasks,
+  getSiteMeasurements,
   getTeams,
+  getVehicles,
   handleGoogleAuthRedirect,
   isSupabaseConfigured,
   restoreVerifiedCompanySession,
@@ -71,12 +70,15 @@ import {
 import {
   AbsenceJustification,
   Company,
+  CalendarEvent,
   ConstructionSite,
   EmployeeProfile,
   EntryStatus,
   FinancialRecord,
+  InventoryItem,
   SiteStatus,
   SiteTask,
+  SiteMeasurement,
   SiteWorkSession,
   Team,
   ThemeColor,
@@ -112,6 +114,10 @@ import { EmployeeAutocompleteSelect } from './components/EmployeeAutocompleteSel
 import { JobTitleAutocompleteSelect } from './components/JobTitleAutocompleteSelect';
 import { customConfirm, customAlert } from './context/DialogContext';
 import { getEffectivePaidAmount, roundCents } from './lib/financialCalculations';
+import { AdminTopbar, usePanelIdentity } from './components/AdminTopbar';
+import { AdminNavigation, type AdminNavItem } from './components/AdminNavigation';
+import { UserProfilePage } from './pages/UserProfilePage';
+import type { SearchResult } from './lib/globalSearch';
 
 type Page =
   | 'dashboard'
@@ -122,7 +128,43 @@ type Page =
   | 'inventario'
   | 'carrinhas'
   | 'calendario'
-  | 'configuracoes';
+  | 'configuracoes'
+  | 'perfil';
+
+const pageNames: Record<Page, string> = {
+  dashboard: 'Dashboard', funcionarios: 'Funcionários', equipas: 'Equipas',
+  obras: 'Obras', financeiro: 'Financeiro', inventario: 'Armazém',
+  carrinhas: 'Carrinhas', calendario: 'Calendário', configuracoes: 'Configurações', perfil: 'Meu perfil',
+};
+
+const ownerNavigation: AdminNavItem<Page>[] = [
+  { id: 'dashboard', label: pageNames.dashboard, icon: LayoutDashboard },
+  { id: 'funcionarios', label: pageNames.funcionarios, icon: User },
+  { id: 'equipas', label: pageNames.equipas, icon: Users },
+  { id: 'obras', label: pageNames.obras, icon: Building2 },
+  { id: 'financeiro', label: pageNames.financeiro, icon: DollarSign },
+  { id: 'inventario', label: pageNames.inventario, icon: Boxes },
+  { id: 'carrinhas', label: pageNames.carrinhas, icon: Truck },
+  { id: 'calendario', label: pageNames.calendario, icon: Calendar },
+  { id: 'configuracoes', label: pageNames.configuracoes, icon: Settings },
+];
+
+interface SearchTarget {
+  page: Page;
+  taskId?: string;
+  measurementId?: string;
+  team?: Team;
+  recordId?: string;
+  stockId?: string;
+  eventId?: string;
+}
+
+interface AdditionalSearchData {
+  vehicles: Vehicle[];
+  items: InventoryItem[];
+  events: CalendarEvent[];
+  measurements: SiteMeasurement[];
+}
 
 type PublicRoute = 'privacidade' | 'termos' | 'recuperar-senha' | 'redefinir-senha' | null;
 
@@ -180,7 +222,11 @@ function resolvePublicLegalRoute(): PublicRoute {
   return null;
 }
 
+import { resolvePrivateFile } from './lib/privateFiles';
+import { useMember } from './lib/access';
+
 export default function App() {
+  const { t, language } = useLanguage();
   const [publicLegalPage, setPublicLegalPage] = useState<PublicRoute>(() =>
     resolvePublicLegalRoute()
   );
@@ -217,15 +263,22 @@ export default function App() {
     );
   }
 
-  const initialSession = getActiveCompanySession();
-  const [activeCompany, setActiveCompany] = useState<Company | null>(() => initialSession);
+  const [activeCompany, setActiveCompany] = useState<Company | null>(null);
+  const member=useMember();
+  const identity = usePanelIdentity(member?.name === activeCompany?.name ? undefined : member?.name,
+    member?.email || activeCompany?.owner_email, member?.phone);
 
   const [currentPage, setCurrentPage] = useState<Page>('dashboard');
+  const [returnFromProfile, setReturnFromProfile] = useState<Page>('dashboard');
+  const [teamDetailTitle, setTeamDetailTitle] = useState<string | null>(null);
+  const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
+  const [searchSources, setSearchSources] = useState<{ companyId: string; loading: boolean; fetchedAt?: number; data?: AdditionalSearchData } | null>(null);
+  const [loadedCompanyId, setLoadedCompanyId] = useState<string>();
   const [selectedSiteForDetail, setSelectedSiteForDetail] = useState<ConstructionSite | null>(null);
   const [selectedEmployeeForDetail, setSelectedEmployeeForDetail] = useState<EmployeeProfile | null>(null);
   const [selectedVehicleForDetail, setSelectedVehicleForDetail] = useState<Vehicle | null>(null);
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => initialSession?.theme_mode || getSavedTheme().mode);
-  const [themeColor, setThemeColor] = useState<ThemeColor>(() => (initialSession?.theme_color as ThemeColor) || getSavedTheme().color);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => getSavedTheme().mode);
+  const [themeColor, setThemeColor] = useState<ThemeColor>(() => getSavedTheme().color);
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth <= 900 : false
   );
@@ -281,29 +334,21 @@ export default function App() {
     }
   }, [activeCompany?.id, activeCompany?.theme_color, activeCompany?.theme_mode, activeCompany?.logo_url]);
 
+  useEffect(()=>{
+    if(!member || !activeCompany || !supabase)return;
+    let active=true;
+    void supabase.from('user_preferences').select('theme').eq('profile_id',member.id).maybeSingle().then(({data})=>{
+      if(active && data?.theme)setTheme(data.theme);
+    });
+    const onTheme=(e:Event)=>setTheme((e as CustomEvent<ThemeMode>).detail);
+    window.addEventListener('castello-personal-theme',onTheme);
+    return ()=>{active=false;window.removeEventListener('castello-personal-theme',onTheme)};
+  },[member?.id,activeCompany?.id,activeCompany?.theme_mode]);
+
   const toggleThemeMode = () => {
     const nextMode = theme === 'dark' ? 'light' : 'dark';
     setTheme(nextMode);
-    saveTheme(themeColor, nextMode);
-  };
-
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('castello_sidebar_collapsed') === 'true';
-    } catch {
-      return false;
-    }
-  });
-
-  const toggleSidebarCollapse = () => {
-    setSidebarCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('castello_sidebar_collapsed', String(next));
-      } catch {}
-      return next;
-    });
+    if(member && supabase)void supabase.from('user_preferences').upsert({profile_id:member.id,theme:nextMode}).then(({error})=>{if(error)showNotice(error.message)});
   };
 
   const [sites, setSites] = useState<ConstructionSite[]>([]);
@@ -316,6 +361,104 @@ export default function App() {
   const [financialRecords, setFinancialRecords] = useState<FinancialRecord[]>([]);
   const [dashboardTasks, setDashboardTasks] = useState<SiteTask[]>([]);
   const [dashboardTeams, setDashboardTeams] = useState<Team[]>([]);
+
+  function loadSearchSources() {
+    const companyId = activeCompany?.id;
+    if (!companyId) return;
+    const previousData = searchSources?.companyId === companyId ? searchSources : null;
+    if (previousData?.loading || (previousData?.fetchedAt && Date.now() - previousData.fetchedAt < 30_000)) return;
+    setSearchSources({ companyId, loading: true, data: previousData?.data });
+    void Promise.allSettled([getVehicles(companyId), getInventoryItems(companyId), getCalendarEvents(companyId), getSiteMeasurements(companyId)])
+      .then(([vehicles, items, events, measurements]) => {
+        setSearchSources(previous => previous?.companyId === companyId ? {
+          companyId, loading: false, fetchedAt: Date.now(), data: {
+            vehicles: vehicles.status === 'fulfilled' ? vehicles.value : [],
+            items: items.status === 'fulfilled' ? items.value : [],
+            events: events.status === 'fulfilled' ? events.value : [],
+            measurements: measurements.status === 'fulfilled' ? measurements.value : [],
+          },
+        } : previous);
+      });
+  }
+
+  const extraSearch = searchSources?.companyId === activeCompany?.id ? searchSources?.data : undefined;
+  const searchResults = useMemo((): SearchResult[] => {
+    function navigate(target: SearchTarget, detail: { site?: ConstructionSite; employee?: EmployeeProfile; vehicle?: Vehicle } = {}) {
+      setSearchTarget(target);
+      setCurrentPage(target.page);
+      setSelectedSiteForDetail(detail.site ?? null);
+      setSelectedEmployeeForDetail(detail.employee ?? null);
+      setSelectedVehicleForDetail(detail.vehicle ?? null);
+    }
+
+    const companyLoaded = !!activeCompany && loadedCompanyId === activeCompany.id;
+    const companySites = companyLoaded ? sites : [];
+    const siteById = new Map(companySites.map(site => [site.id, site]));
+    return [
+      ...Object.entries(pageNames).filter(([page]) => page !== 'perfil').map(([page, title]) => ({
+        key: 'page-' + page, title: t(title), category: t('Página'),
+        keywords: page === 'inventario' ? ['estoque', 'inventário'] : page === 'carrinhas' ? ['viaturas', 'frota'] : [],
+        open: () => navigate({ page: page as Page }),
+      })),
+      ...companySites.map(site => ({
+        key: 'site-' + site.id, title: site.name, category: t('Obra'), detail: site.address,
+        keywords: [site.client_name, site.manager_name, site.status, site.description],
+        open: () => navigate({ page: 'obras' }, { site }),
+      })),
+      ...(extraSearch?.measurements ?? []).flatMap(measurement => {
+        const site = siteById.get(measurement.site_id);
+        return site ? [{
+          key: 'measurement-' + measurement.id, title: 'Auto de medição ' + measurement.measurement_number,
+          category: t('Medição'), detail: site.name, keywords: [measurement.description, measurement.status],
+          open: () => navigate({ page: 'obras', measurementId: measurement.id }, { site }),
+        }] : [];
+      }),
+      ...(companyLoaded ? employees : []).map(employee => ({
+        key: 'employee-' + employee.id, title: employee.full_name, category: t('Funcionário'), detail: employee.job_title,
+        keywords: [employee.email],
+        open: () => navigate({ page: 'funcionarios' }, { employee }),
+      })),
+      ...(companyLoaded ? dashboardTeams : []).map(team => ({
+        key: 'team-' + team.id, title: team.name, category: t('Equipa'), detail: team.current_site_name ?? undefined,
+        keywords: [team.leader_name, ...(team.specialties ?? [])],
+        open: () => navigate({ page: 'equipas', team }),
+      })),
+      ...(companyLoaded ? dashboardTasks : []).flatMap(task => {
+        const site = siteById.get(task.site_id);
+        return site ? [{
+          key: 'task-' + task.id, title: task.title, category: t('Tarefa'), detail: site.name,
+          keywords: [task.description, task.assigned_to_name, task.assigned_team_name, task.status],
+          open: () => navigate({ page: 'obras', taskId: task.id }, { site }),
+        }] : [];
+      }),
+      ...(companyLoaded ? financialRecords : []).map(record => ({
+        key: 'finance-' + record.id, title: record.title, category: t('Financeiro'),
+        detail: record.entity_name || record.site_name || undefined,
+        keywords: [record.description, record.invoice_number, record.category, record.type, record.status, record.due_date],
+        open: () => navigate({ page: 'financeiro', recordId: record.id }),
+      })),
+      ...(extraSearch?.vehicles ?? []).map(vehicle => ({
+        key: 'vehicle-' + vehicle.id, title: vehicle.license_plate, category: t('Carrinha'),
+        detail: [vehicle.brand, vehicle.model].filter(Boolean).join(' '),
+        keywords: [vehicle.assigned_driver_name, vehicle.assigned_site_name, 'viatura', 'frota'],
+        open: () => navigate({ page: 'carrinhas' }, { vehicle }),
+      })),
+      ...(extraSearch?.items ?? []).map(item => ({
+        key: 'stock-' + item.id, title: item.name, category: t('Armazém'), detail: item.location ?? undefined,
+        keywords: [item.category, item.serial_number, item.supplier, item.allocated_site_name, 'inventário'],
+        open: () => navigate({ page: 'inventario', stockId: item.id }),
+      })),
+      ...(extraSearch?.events ?? []).map(event => ({
+        key: 'event-' + event.id, title: event.title, category: t('Calendário'), detail: event.event_date,
+        keywords: [event.description, event.location, event.site_name, event.assigned_employee_name, 'evento', 'agenda'],
+        open: () => navigate({ page: 'calendario', eventId: event.id }),
+      })),
+    ];
+  }, [activeCompany?.id, loadedCompanyId, sites, employees, dashboardTeams, dashboardTasks, financialRecords, extraSearch, t]);
+
+  useEffect(() => {
+    if (currentPage !== 'perfil' && searchTarget?.page !== currentPage) setSearchTarget(null);
+  }, [currentPage, searchTarget]);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [hideCashBalance, setHideCashBalance] = useState<boolean>(() => {
     try {
@@ -512,6 +655,7 @@ export default function App() {
     setDashboardTeams(tm || []);
     setCompanyWorkSessions(ws || []);
     setDashboardTasks(allTasks);
+    setLoadedCompanyId(targetCompId);
     setIsInitialLoading(false);
 
     if (selectedSiteForDetail) {
@@ -557,7 +701,6 @@ export default function App() {
     setActiveCompanySession(null);
     setActiveCompany(null);
     setSelectedSiteForDetail(null);
-    setMobileMenuOpen(false);
   };
 
   const handleValidateEntry = async (entryId: number, newStatus: EntryStatus) => {
@@ -909,350 +1052,31 @@ export default function App() {
 
   return (
     <div className="app-container">
-      {/* Top Bar para Mobile / Tablet */}
-      <header className="mobile-topbar">
-        <div className="mobile-brand">
-          <div
-            className="brand-logo-flat"
-            style={{
-              width: 34,
-              height: 34,
-              fontSize: 16,
-              overflow: 'hidden',
-              padding: 0,
-            }}
-          >
-            {activeCompany.logo_url ? (
-              <img
-                src={activeCompany.logo_url}
-                alt="Logo"
-                width={32}
-                height={32}
-                fetchPriority="high"
-                decoding="async"
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              />
-            ) : (
-              <img
-                src="/logo.webp"
-                alt="Logo Castello"
-                width={32}
-                height={32}
-                fetchPriority="high"
-                decoding="async"
-                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-              />
-            )}
-          </div>
-          <div style={{ minWidth: 0, overflow: 'hidden' }}>
-            <div
-              className="brand-text-name"
-              style={{
-                fontSize: 15,
-                lineHeight: 1.2,
-                fontWeight: 800,
-                color: 'var(--text-main)',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}
-            >
-              {activeCompany.name}
-            </div>
-            <div
-              className="brand-text-sub"
-              style={{
-                fontSize: 11,
-                color: 'var(--primary)',
-                fontWeight: 700,
-                letterSpacing: 0.5,
-              }}
-            >
-              castello
-            </div>
-          </div>
-        </div>
-
-        <div className="mobile-actions">
-          <button
-            className="theme-toggle-btn"
-            style={{ padding: '6px 10px' }}
-            onClick={toggleThemeMode}
-            title="Alternar Tema"
-          >
-            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
-
-          <button
-            className="btn-flat-secondary"
-            style={{ padding: '6px 10px' }}
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            aria-label="Menu"
-          >
-            {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
-          </button>
-        </div>
-      </header>
-
-      {/* Backdrop overlay para fechar a sidebar em telas pequenas */}
-      <div
-        className={`sidebar-backdrop ${mobileMenuOpen ? 'active' : ''}`}
-        onClick={() => setMobileMenuOpen(false)}
+      <AdminNavigation companyName={activeCompany.name} logoUrl={activeCompany.logo_url}
+        items={ownerNavigation} active={currentPage === 'perfil' ? undefined : selectedSiteForDetail ? 'obras' : currentPage}
+        theme={theme} onTheme={toggleThemeMode} onLogout={handleLogout}
+        onNavigate={page => {
+          setCurrentPage(page);
+          setSearchTarget(null);
+          setSelectedSiteForDetail(null);
+          setSelectedEmployeeForDetail(null);
+          setSelectedVehicleForDetail(null);
+        }}
       />
 
-      {/* Barra Lateral Flat Retrátil */}
-      <aside className={`sidebar ${mobileMenuOpen ? 'mobile-open' : ''} ${sidebarCollapsed && !mobileMenuOpen ? 'collapsed' : ''}`}>
-  <div className="sidebar-content">
-          <div className="brand-section">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: sidebarCollapsed && !mobileMenuOpen ? 'none' : 1, minWidth: 0, justifyContent: sidebarCollapsed && !mobileMenuOpen ? 'center' : 'flex-start' }}>
-              <div
-                className="brand-logo-flat"
-                style={{
-                  width: 38,
-                  height: 38,
-                  overflow: 'hidden',
-                  padding: 0,
-                  flexShrink: 0,
-                }}
-                title={activeCompany.name}
-              >
-                {activeCompany.logo_url ? (
-                  <img
-                    src={activeCompany.logo_url}
-                    alt="Logo"
-                    width={36}
-                    height={36}
-                    fetchPriority="high"
-                    decoding="async"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                ) : (
-                  <img
-                    src="/logo.webp"
-                    alt="Logo Castello"
-                    width={36}
-                    height={36}
-                    fetchPriority="high"
-                    decoding="async"
-                    style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                  />
-                )}
-              </div>
-              {(!sidebarCollapsed || mobileMenuOpen) && (
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    className="brand-text-name"
-                    style={{
-                      fontSize: 16,
-                      fontWeight: 800,
-                      letterSpacing: -0.3,
-                      color: 'var(--text-main)',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }}
-                  >
-                    {activeCompany.name}
-                  </div>
-                  <div
-                    className="brand-text-sub"
-                    style={{
-                      fontSize: 11,
-                      color: 'var(--primary)',
-                      fontWeight: 700,
-                      letterSpacing: 0.5,
-                      marginTop: 1,
-                    }}
-                  >
-                    castello
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              className="sidebar-collapse-btn"
-              onClick={toggleSidebarCollapse}
-              title={sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
-              aria-label={sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
-            >
-              {sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
-            </button>
-
-            <button
-              className="sidebar-close-btn"
-              onClick={() => setMobileMenuOpen(false)}
-              aria-label="Fechar menu lateral"
-            >
-              <X size={16} />
-            </button>
-          </div>
-
-          <nav className="nav-list">
-            <button
-              className={`nav-item ${currentPage === 'dashboard' && !selectedSiteForDetail && !selectedEmployeeForDetail && !selectedVehicleForDetail ? 'active' : ''}`}
-              title="Dashboard"
-              onClick={() => {
-                setCurrentPage('dashboard');
-                setSelectedSiteForDetail(null);
-                setSelectedEmployeeForDetail(null);
-                setSelectedVehicleForDetail(null);
-                setMobileMenuOpen(false);
-              }}
-            >
-              <LayoutDashboard size={18} style={{ flexShrink: 0 }} />
-              <span className="nav-label">Dashboard</span>
-            </button>
-
-            <button
-              className={`nav-item ${currentPage === 'funcionarios' && !selectedSiteForDetail && !selectedVehicleForDetail && !selectedEmployeeForDetail ? 'active' : ''}`}
-              title="Funcionários"
-              onClick={() => {
-                setCurrentPage('funcionarios');
-                setSelectedSiteForDetail(null);
-                setSelectedEmployeeForDetail(null);
-                setSelectedVehicleForDetail(null);
-                setMobileMenuOpen(false);
-              }}
-            >
-              <User size={18} style={{ flexShrink: 0 }} />
-              <span className="nav-label">Funcionários</span>
-            </button>
-
-            <button
-              className={`nav-item ${currentPage === 'equipas' && !selectedSiteForDetail && !selectedVehicleForDetail && !selectedEmployeeForDetail ? 'active' : ''}`}
-              title="Equipas"
-              onClick={() => {
-                setCurrentPage('equipas');
-                setSelectedSiteForDetail(null);
-                setSelectedEmployeeForDetail(null);
-                setSelectedVehicleForDetail(null);
-                setMobileMenuOpen(false);
-              }}
-            >
-              <Users size={18} style={{ flexShrink: 0 }} />
-              <span className="nav-label">Equipas</span>
-            </button>
-
-            <button
-              className={`nav-item ${currentPage === 'obras' || selectedSiteForDetail ? 'active' : ''}`}
-              title="Obras"
-              onClick={() => {
-                setCurrentPage('obras');
-                setSelectedSiteForDetail(null);
-                setSelectedEmployeeForDetail(null);
-                setSelectedVehicleForDetail(null);
-                setMobileMenuOpen(false);
-              }}
-            >
-              <Building2 size={18} style={{ flexShrink: 0 }} />
-              <span className="nav-label">Obras</span>
-            </button>
-
-            <button
-              className={`nav-item ${currentPage === 'financeiro' && !selectedSiteForDetail && !selectedEmployeeForDetail && !selectedVehicleForDetail ? 'active' : ''}`}
-              title="Gestão Financeira"
-              onClick={() => {
-                setCurrentPage('financeiro');
-                setSelectedSiteForDetail(null);
-                setSelectedEmployeeForDetail(null);
-                setSelectedVehicleForDetail(null);
-                setMobileMenuOpen(false);
-              }}
-            >
-              <DollarSign size={18} style={{ flexShrink: 0 }} />
-              <span className="nav-label">Financeiro</span>
-            </button>
-
-            <button
-              className={`nav-item ${currentPage === 'inventario' && !selectedSiteForDetail && !selectedEmployeeForDetail && !selectedVehicleForDetail ? 'active' : ''}`}
-              title="Inventário"
-              onClick={() => {
-                setCurrentPage('inventario');
-                setSelectedSiteForDetail(null);
-                setSelectedEmployeeForDetail(null);
-                setSelectedVehicleForDetail(null);
-                setMobileMenuOpen(false);
-              }}
-            >
-              <Boxes size={18} style={{ flexShrink: 0 }} />
-              <span className="nav-label">Armazém</span>
-            </button>
-
-            <button
-              className={`nav-item ${currentPage === 'carrinhas' && !selectedSiteForDetail && !selectedEmployeeForDetail ? 'active' : ''}`}
-              title="Carrinhas"
-              onClick={() => {
-                setCurrentPage('carrinhas');
-                setSelectedSiteForDetail(null);
-                setSelectedEmployeeForDetail(null);
-                setSelectedVehicleForDetail(null);
-                setMobileMenuOpen(false);
-              }}
-            >
-              <Truck size={18} style={{ flexShrink: 0 }} />
-              <span className="nav-label">Carrinhas</span>
-            </button>
-
-            <button
-              className={`nav-item ${currentPage === 'calendario' && !selectedSiteForDetail && !selectedEmployeeForDetail && !selectedVehicleForDetail ? 'active' : ''}`}
-              title="Calendário"
-              onClick={() => {
-                setCurrentPage('calendario');
-                setSelectedSiteForDetail(null);
-                setSelectedEmployeeForDetail(null);
-                setSelectedVehicleForDetail(null);
-                setMobileMenuOpen(false);
-              }}
-            >
-              <Calendar size={18} style={{ flexShrink: 0 }} />
-              <span className="nav-label">Calendário</span>
-            </button>
-
-            <button
-              className={`nav-item ${currentPage === 'configuracoes' && !selectedSiteForDetail && !selectedEmployeeForDetail && !selectedVehicleForDetail ? 'active' : ''}`}
-              title="Configurações"
-              onClick={() => {
-                setCurrentPage('configuracoes');
-                setSelectedSiteForDetail(null);
-                setSelectedEmployeeForDetail(null);
-                setSelectedVehicleForDetail(null);
-                setMobileMenuOpen(false);
-              }}
-            >
-              <Settings size={18} style={{ flexShrink: 0 }} />
-              <span className="nav-label">Configurações</span>
-            </button>
-          </nav>
-        </div>
-
-        <div className="sidebar-bottom">
-          <button
-            className="theme-toggle-btn"
-            onClick={toggleThemeMode}
-            title={`Alternar Tema (${theme === 'dark' ? 'Escuro' : 'Claro'})`}
-          >
-            {(!sidebarCollapsed || mobileMenuOpen) && (
-              <span>Tema {theme === 'dark' ? 'Escuro' : 'Claro'}</span>
-            )}
-            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
-
-          <button
-            className="btn-flat-secondary"
-            style={{ width: '100%', justifyContent: 'center', gap: 6, fontSize: 12, padding: sidebarCollapsed && !mobileMenuOpen ? '8px' : undefined }}
-            onClick={handleLogout}
-            title="Sair da Firma"
-          >
-            <LogOut size={14} />
-            {(!sidebarCollapsed || mobileMenuOpen) && <span>Sair da Firma</span>}
-          </button>
-        </div>
-      </aside>
-
-      {/* Conteúdo Principal com Altura Padronizada e Scroll Interno */}
-      <main className="main-view">
+      <main className={currentPage === 'configuracoes' ? 'main-view' : 'main-view main-view--with-topbar'}>
+        {currentPage !== 'configuracoes' && <AdminTopbar
+          title={currentPage === 'perfil' ? t(pageNames.perfil) : selectedSiteForDetail?.name || selectedEmployeeForDetail?.full_name
+            || (selectedVehicleForDetail && [selectedVehicleForDetail.brand, selectedVehicleForDetail.model, selectedVehicleForDetail.year].filter(Boolean).join(' '))
+            || (currentPage === 'equipas' && teamDetailTitle) || t(pageNames[currentPage])}
+          identity={identity} results={searchResults} onSearchOpen={loadSearchSources}
+          onOpenProfile={() => {
+            if (currentPage === 'perfil') return;
+            setReturnFromProfile(currentPage);
+            setCurrentPage('perfil');
+          }}
+          loading={isInitialLoading || (searchSources?.companyId === activeCompany.id && searchSources.loading)}
+        />}
         <div className="main-content-area">
           {notification && (
             <div
@@ -1278,12 +1102,17 @@ export default function App() {
           {/* CONTEÚDO PRINCIPAL COM CODE-SPLITTING E SUSPENSE */}
           <React.Suspense fallback={<PageLoadingFallback />}>
           {/* DETALHE DA OBRA (Quando o usuário clica numa obra) */}
-          {selectedSiteForDetail ? (
+          {currentPage === 'perfil' ? (
+            <UserProfilePage identity={identity} member={member} onBack={() => setCurrentPage(returnFromProfile)} />
+          ) : selectedSiteForDetail ? (
             <SiteDetailPage
+              key={selectedSiteForDetail.id}
+              taskSearchId={searchTarget?.taskId}
+              measurementSearchId={searchTarget?.measurementId}
               site={selectedSiteForDetail}
               employees={employees}
               financialRecords={financialRecords}
-              onBack={() => setSelectedSiteForDetail(null)}
+              onBack={() => { setSelectedSiteForDetail(null); setSearchTarget(null); }}
               onOpenFinancialModule={() => {
                 setSelectedSiteForDetail(null);
                 setCurrentPage('financeiro');
@@ -1320,15 +1149,6 @@ export default function App() {
               {/* 1. DASHBOARD */}
               {currentPage === 'dashboard' && (
               <>
-                <div className="view-header">
-                  <div>
-                    <h1 className="view-title">Dashboard Operacional</h1>
-                    <p className="view-description">
-                      Visão consolidada de picagens e obras da firma <strong>{activeCompany.name}</strong>
-                    </p>
-                  </div>
-                </div>
-
                 {isInitialLoading ? (
                   <DashboardSkeleton />
                 ) : (
@@ -1337,7 +1157,7 @@ export default function App() {
                   {/* CARD DE VALOR EM CAIXA DA EMPRESA COM BOTÃO DE OCULTAR */}
                   <div className="kpi-box" style={{ position: 'relative' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div className="kpi-label">Valor em Caixa (Tesouraria)</div>
+                      <div className="kpi-label">{t("Valor em Caixa (Tesouraria)")}</div>
                       <button
                         type="button"
                         onClick={() => setHideCashBalance((prev) => !prev)}
@@ -1349,7 +1169,7 @@ export default function App() {
                           background: 'none',
                           cursor: 'pointer',
                         }}
-                        title={hideCashBalance ? 'Mostrar valor em caixa' : 'Ocultar valor em caixa'}
+                        title={hideCashBalance ? t("Mostrar valor em caixa") : t("Ocultar valor em caixa")}
                       >
                         {hideCashBalance ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
@@ -1363,15 +1183,15 @@ export default function App() {
                     >
                       {hideCashBalance
                         ? '•••••••• €'
-                        : cashBalance.toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' })}
+                        : cashBalance.toLocaleString(language, { style: 'currency', currency: 'EUR' })}
                     </div>
                     <div className="kpi-detail">
-                      {hideCashBalance ? 'Saldo protegido' : 'Receitas pagas menos despesas quitadas'}
+                      {hideCashBalance ? t("Saldo protegido") : t("Receitas pagas menos despesas quitadas")}
                     </div>
                   </div>
 
                   <div className="kpi-box">
-                    <div className="kpi-label">Pendências por Validar</div>
+                    <div className="kpi-label">{t("Pendências por Validar")}</div>
                     <div
                       className="kpi-value"
                       style={{
@@ -1382,22 +1202,22 @@ export default function App() {
                       {pendingEntries.length + pendingJustifs.length + pendingWorkSessions.length}
                     </div>
                     <div className="kpi-detail">
-                      {pendingEntries.length} ponto{pendingEntries.length === 1 ? '' : 's'} • {pendingJustifs.length} falta{pendingJustifs.length === 1 ? '' : 's'} • {pendingWorkSessions.length} equipa{pendingWorkSessions.length === 1 ? '' : 's'}
+                      {t('Pontos: {points} · Faltas: {absences} · Equipas: {teams}', { points: pendingEntries.length, absences: pendingJustifs.length, teams: pendingWorkSessions.length })}
                     </div>
                   </div>
 
                   <div className="kpi-box">
-                    <div className="kpi-label">Obras Ativas</div>
+                    <div className="kpi-label">{t("Obras Ativas")}</div>
                     <div className="kpi-value" style={{ color: 'var(--primary)' }}>
                       {activeSites.length}
                     </div>
-                    <div className="kpi-detail">De {sites.length} obras cadastradas</div>
+                    <div className="kpi-detail">{t('De {count} obras cadastradas', { count: sites.length })}</div>
                   </div>
 
                   <div className="kpi-box">
-                    <div className="kpi-label">Equipa Ativa</div>
+                    <div className="kpi-label">{t("Equipa Ativa")}</div>
                     <div className="kpi-value">{employees.length}</div>
-                    <div className="kpi-detail">Colaboradores registados</div>
+                    <div className="kpi-detail">{t("Colaboradores registados")}</div>
                   </div>
                 </div>
 
@@ -1476,7 +1296,7 @@ export default function App() {
                               transition: 'all 0.15s ease',
                             }}
                           >
-                            Pontos ({pendingEntries.length})
+                            {t('Pontos ({count})', { count: pendingEntries.length })}
                           </button>
                           <button
                             type="button"
@@ -1493,7 +1313,7 @@ export default function App() {
                               transition: 'all 0.15s ease',
                             }}
                           >
-                            Faltas ({pendingJustifs.length})
+                            {t('Faltas ({count})', { count: pendingJustifs.length })}
                           </button>
                           <button
                             type="button"
@@ -1510,7 +1330,7 @@ export default function App() {
                               transition: 'all 0.15s ease',
                             }}
                           >
-                            Equipas ({pendingWorkSessions.length})
+                            {t('Equipas ({count})', { count: pendingWorkSessions.length })}
                           </button>
                         </div>
 
@@ -1530,10 +1350,9 @@ export default function App() {
                                 borderRadius: 5,
                                 cursor: 'pointer',
                               }}
-                              title="Aprovar todas as picagens de ponto pendentes"
+                              title={t("Aprovar todas as picagens de ponto pendentes")}
                             >
-                              <CheckCheck size={12} />
-                              Validar Tudo
+                              <CheckCheck size={12} />{t("Validar Tudo")}
                             </button>
                           )}
                           <div
@@ -1552,8 +1371,7 @@ export default function App() {
                               ? pendingEntries.length
                               : validationTab === 'faltas'
                               ? pendingJustifs.length
-                              : pendingWorkSessions.length}{' '}
-                            pendente(s)
+                              : pendingWorkSessions.length}{' '}{t("pendente(s)")}
                           </div>
                         </div>
                       </div>
@@ -1574,8 +1392,7 @@ export default function App() {
                           }}
                         >
                           {entries.length === 0 ? (
-                            <div style={{ textAlign: 'center', padding: '36px 12px', color: 'var(--text-muted)', fontSize: 12 }}>
-                              Nenhuma picagem de ponto registada.
+                            <div style={{ textAlign: 'center', padding: '36px 12px', color: 'var(--text-muted)', fontSize: 12 }}>{t("Nenhuma picagem de ponto registada.")}
                             </div>
                           ) : (
                             [...entries]
@@ -1650,7 +1467,7 @@ export default function App() {
                                             {emp?.full_name || 'Colaborador'}
                                           </div>
                                           <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 1 }}>
-                                            {entry.work_date} às {timeStr} • {site ? site.name : 'Geral'}
+                                            {entry.work_date} às {timeStr} • {site ? site.name : t("Geral")}
                                           </div>
                                         </div>
                                       </div>
@@ -1679,24 +1496,21 @@ export default function App() {
                                             className="btn-flat-success"
                                             style={{ padding: '3px 6px', fontSize: 10 }}
                                             onClick={() => handleValidateEntry(entry.id, 'aprovado')}
-                                            title="Validar Ponto"
+                                            title={t("Validar Ponto")}
                                           >
-                                            <Check size={11} />
-                                            Validar
+                                            <Check size={11} />{t("Validar")}
                                           </button>
                                           <button
                                             className="btn-flat-danger"
                                             style={{ padding: '3px 6px', fontSize: 10 }}
                                             onClick={() => handleValidateEntry(entry.id, 'rejeitado')}
-                                            title="Rejeitar Ponto"
+                                            title={t("Rejeitar Ponto")}
                                           >
-                                            <X size={11} />
-                                            Rejeitar
+                                            <X size={11} />{t("Rejeitar")}
                                           </button>
                                         </div>
                                       ) : (
-                                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                                          Processado
+                                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{t("Processado")}
                                         </span>
                                       )}
                                     </div>
@@ -1721,8 +1535,7 @@ export default function App() {
                           }}
                         >
                           {justifications.length === 0 ? (
-                            <div style={{ textAlign: 'center', padding: '36px 12px', color: 'var(--text-muted)', fontSize: 12 }}>
-                              Nenhuma justificativa de falta submetida.
+                            <div style={{ textAlign: 'center', padding: '36px 12px', color: 'var(--text-muted)', fontSize: 12 }}>{t("Nenhuma justificativa de falta submetida.")}
                             </div>
                           ) : (
                             [...justifications]
@@ -1791,8 +1604,7 @@ export default function App() {
                                           <div style={{ fontWeight: 700, fontSize: 12, color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                             {j.employee_name || emp?.full_name || 'Colaborador'}
                                           </div>
-                                          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 1 }}>
-                                            Falta no dia {j.date.split('-').reverse().join('/')}
+                                          <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 1 }}>{t("Falta no dia")}{' '}{j.date.split('-').reverse().join('/')}
                                           </div>
                                         </div>
                                       </div>
@@ -1819,7 +1631,7 @@ export default function App() {
                                       {j.photos && j.photos.length > 0 ? (
                                         <button
                                           type="button"
-                                          onClick={() => setJustifPreviewPhoto(j.photos[0])}
+                                          onClick={() => resolvePrivateFile(j.photos[0]).then(setJustifPreviewPhoto).catch(()=>showNotice('Arquivo indisponível.'))}
                                           style={{
                                             border: 'none',
                                             background: 'none',
@@ -1832,11 +1644,10 @@ export default function App() {
                                             alignItems: 'center',
                                             gap: 4,
                                           }}
-                                        >
-                                          Ver {j.photos.length} comprovativo(s)
+                                        >{t("Ver")}{' '}{j.photos.length}{t("comprovativo(s)")}
                                         </button>
                                       ) : (
-                                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Sem fotos</span>
+                                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{t("Sem fotos")}</span>
                                       )}
 
                                       {isPending ? (
@@ -1845,24 +1656,21 @@ export default function App() {
                                             className="btn-flat-success"
                                             style={{ padding: '3px 6px', fontSize: 10 }}
                                             onClick={() => handleValidateJustification(j.id, 'aprovada')}
-                                            title="Aprovar Justificativa"
+                                            title={t("Aprovar Justificativa")}
                                           >
-                                            <Check size={11} />
-                                            Aprovar
+                                            <Check size={11} />{t("Aprovar")}
                                           </button>
                                           <button
                                             className="btn-flat-danger"
                                             style={{ padding: '3px 6px', fontSize: 10 }}
                                             onClick={() => handleValidateJustification(j.id, 'rejeitada')}
-                                            title="Rejeitar Justificativa"
+                                            title={t("Rejeitar Justificativa")}
                                           >
-                                            <X size={11} />
-                                            Rejeitar
+                                            <X size={11} />{t("Rejeitar")}
                                           </button>
                                         </div>
                                       ) : (
-                                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                                          Processada
+                                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{t("Processada")}
                                         </span>
                                       )}
                                     </div>
@@ -1887,8 +1695,7 @@ export default function App() {
                           }}
                         >
                           {companyWorkSessions.length === 0 ? (
-                            <div style={{ textAlign: 'center', padding: '36px 12px', color: 'var(--text-muted)', fontSize: 12 }}>
-                              Nenhum registo de horas de equipa submetido.
+                            <div style={{ textAlign: 'center', padding: '36px 12px', color: 'var(--text-muted)', fontSize: 12 }}>{t("Nenhum registo de horas de equipa submetido.")}
                             </div>
                           ) : (
                             [...companyWorkSessions]
@@ -1940,7 +1747,7 @@ export default function App() {
                                             {sess.team_name} ({sess.workers_count} trab.)
                                           </div>
                                           <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 1 }}>
-                                            {sess.work_date.split('-').reverse().join('/')} • Por {sess.leader_name} • {site ? site.name : 'Obra'}
+                                            {sess.work_date.split('-').reverse().join('/')}{t("• Por")}{' '}{sess.leader_name} • {site ? site.name : t("Obra")}
                                           </div>
                                         </div>
                                       </div>
@@ -1960,8 +1767,7 @@ export default function App() {
                                     </div>
 
                                     <div style={{ fontSize: 11, color: 'var(--text-main)', lineHeight: 1.3, backgroundColor: 'var(--bg-main)', padding: '4px 6px', borderRadius: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                      <span>
-                                        Horas: <strong>{sess.hours_worked}h</strong> {sess.man_hours ? `(${sess.man_hours}h-homem)` : ''}
+                                      <span>{t("Horas:")}{' '}<strong>{sess.hours_worked}h</strong> {sess.man_hours ? `(${sess.man_hours}h-homem)` : ''}
                                       </span>
                                       {sess.description && (
                                         <span style={{ fontSize: 10, color: 'var(--text-muted)', maxWidth: '60%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -1977,24 +1783,21 @@ export default function App() {
                                             className="btn-flat-success"
                                             style={{ padding: '3px 6px', fontSize: 10 }}
                                             onClick={() => handleValidateWorkSession(sess.id, 'aprovado')}
-                                            title="Aprovar Horas da Equipa"
+                                            title={t("Aprovar Horas da Equipa")}
                                           >
-                                            <Check size={11} />
-                                            Aprovar
+                                            <Check size={11} />{t("Aprovar")}
                                           </button>
                                           <button
                                             className="btn-flat-danger"
                                             style={{ padding: '3px 6px', fontSize: 10 }}
                                             onClick={() => handleValidateWorkSession(sess.id, 'rejeitado')}
-                                            title="Rejeitar Horas da Equipa"
+                                            title={t("Rejeitar Horas da Equipa")}
                                           >
-                                            <X size={11} />
-                                            Rejeitar
+                                            <X size={11} />{t("Rejeitar")}
                                           </button>
                                         </div>
                                       ) : (
-                                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                                          Processada
+                                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{t("Processada")}
                                         </span>
                                       )}
                                     </div>
@@ -2024,16 +1827,10 @@ export default function App() {
             {/* 2. PÁGINA DOS FUNCIONÁRIOS (SEM OBRA FIXA) */}
             {currentPage === 'funcionarios' && (
               <>
-                <div className="view-header">
-                  <div>
-                    <h1 className="view-title">Gestão de Funcionários</h1>
-                    <p className="view-description">
-                      Registe os colaboradores da firma <strong>{activeCompany.name}</strong> (disponíveis para todas as obras)
-                    </p>
-                  </div>
+                <div className="view-header view-header--actions">
                   <button className="btn-flat-primary" onClick={handleOpenNewEmployee}>
                     <Plus size={16} />
-                    Novo Funcionário
+                    {t("Novo Funcionário")}
                   </button>
                 </div>
 
@@ -2055,7 +1852,7 @@ export default function App() {
                       <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 12 }} />
                       <input
                         type="text"
-                        placeholder="Pesquisar por nome, cargo, e-mail..."
+                        placeholder={t("Pesquisar por nome, cargo, e-mail...")}
                         value={empSearch}
                         onChange={(e) => setEmpSearch(e.target.value)}
                         style={{
@@ -2087,9 +1884,9 @@ export default function App() {
                           fontSize: 13,
                         }}
                       >
-                        <option value="all">Todos os Estados</option>
-                        <option value="active">Apenas Ativos</option>
-                        <option value="inactive">Apenas Inativos</option>
+                        <option value="all">{t("Todos os Estados")}</option>
+                        <option value="active">{t("Apenas Ativos")}</option>
+                        <option value="inactive">{t("Apenas Inativos")}</option>
                       </select>
                     </div>
 
@@ -2108,12 +1905,12 @@ export default function App() {
                           fontSize: 13,
                         }}
                       >
-                        <option value="name-asc">Nome (A - Z)</option>
-                        <option value="name-desc">Nome (Z - A)</option>
-                        <option value="rate-desc">Taxa Horária (€ Maior)</option>
-                        <option value="rate-asc">Taxa Horária (€ Menor)</option>
-                        <option value="admission-desc">Admissão (Mais Recente)</option>
-                        <option value="admission-asc">Admissão (Mais Antiga)</option>
+                        <option value="name-asc">{t("Nome (A - Z)")}</option>
+                        <option value="name-desc">{t("Nome (Z - A)")}</option>
+                        <option value="rate-desc">{t("Taxa Horária (€ Maior)")}</option>
+                        <option value="rate-asc">{t("Taxa Horária (€ Menor)")}</option>
+                        <option value="admission-desc">{t("Admissão (Mais Recente)")}</option>
+                        <option value="admission-asc">{t("Admissão (Mais Antiga)")}</option>
                       </select>
                     </div>
 
@@ -2143,7 +1940,7 @@ export default function App() {
                           cursor: 'pointer',
                         }}
                       >
-                        <List size={14} /> Lista
+                        <List size={14} />{t("Lista")}
                       </button>
                       <button
                         type="button"
@@ -2161,7 +1958,7 @@ export default function App() {
                           cursor: 'pointer',
                         }}
                       >
-                        <LayoutGrid size={14} /> Cards
+                        <LayoutGrid size={14} />{t("Cards")}
                       </button>
                     </div>
                   </div>
@@ -2174,19 +1971,18 @@ export default function App() {
                       <table className="flat-table">
                         <thead>
                           <tr>
-                            <th>Nome</th>
-                            <th>Cargo</th>
-                            <th>Acesso App (Email / PIN)</th>
-                            <th>Contacto</th>
-                            <th>Taxa Horária (€)</th>
-                            <th style={{ textAlign: 'right' }}>Ações</th>
+                            <th>{t("Nome")}</th>
+                            <th>{t("Cargo")}</th>
+                            <th>{t("Acesso App (Email / PIN)")}</th>
+                            <th>{t("Contacto")}</th>
+                            <th>{t("Taxa Horária (€)")}</th>
+                            <th style={{ textAlign: 'right' }}>{t("Ações")}</th>
                           </tr>
                         </thead>
                         <tbody>
                           {filteredAndSortedEmployees.length === 0 ? (
                             <tr>
-                              <td colSpan={6} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
-                                Nenhum colaborador encontrado com os filtros selecionados.
+                              <td colSpan={6} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>{t("Nenhum colaborador encontrado com os filtros selecionados.")}
                               </td>
                             </tr>
                           ) : (
@@ -2195,7 +1991,7 @@ export default function App() {
                                 key={emp.id}
                                 onClick={() => setSelectedEmployeeForDetail(emp)}
                                 style={{ cursor: 'pointer' }}
-                                title="Clique para ver ficha completa e histórico"
+                                title={t("Clique para ver ficha completa e histórico")}
                               >
                                 <td>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -2237,8 +2033,7 @@ export default function App() {
                                     )}
                                     <div>
                                       <div style={{ fontWeight: 600 }}>{emp.full_name}</div>
-                                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                                        Admissão: {emp.admission_date ? emp.admission_date.split('-').reverse().join('/') : (emp.created_at ? emp.created_at.slice(0, 10).split('-').reverse().join('/') : '-')} • Meta: {emp.monthly_target_hours}h/mês
+                                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t("Admissão:")}{' '}{emp.admission_date ? emp.admission_date.split('-').reverse().join('/') : (emp.created_at ? emp.created_at.slice(0, 10).split('-').reverse().join('/') : '-')}{t("• Meta:")}{' '}{emp.monthly_target_hours}{t("h/mês")}
                                       </div>
                                     </div>
                                   </div>
@@ -2270,7 +2065,7 @@ export default function App() {
                                     <button
                                       type="button"
                                       onClick={(e) => toggleEmployeePinVisibility(emp.id, e)}
-                                      title={visibleEmployeePins[emp.id] ? 'Ocultar PIN' : 'Mostrar PIN'}
+                                      title={visibleEmployeePins[emp.id] ? t("Ocultar PIN") : t("Mostrar PIN")}
                                       style={{
                                         background: 'transparent',
                                         border: 'none',
@@ -2296,20 +2091,19 @@ export default function App() {
                                       className="btn-flat-primary"
                                       style={{ padding: '4px 8px', fontSize: 11 }}
                                       onClick={() => setSelectedEmployeeForDetail(emp)}
-                                    >
-                                      Ver Ficha
+                                    >{t("Ver Ficha")}
                                     </button>
                                     <button
                                       className="btn-flat-secondary"
                                       onClick={() => handleOpenEditEmployee(emp)}
-                                      title="Editar rápido"
+                                      title={t("Editar rápido")}
                                     >
                                       <Edit2 size={13} />
                                     </button>
                                     <button
                                       className="btn-flat-danger"
                                       onClick={() => handleDeleteEmployee(emp.id)}
-                                      title="Excluir"
+                                      title={t("Excluir")}
                                     >
                                       <Trash2 size={13} />
                                     </button>
@@ -2326,8 +2120,7 @@ export default function App() {
                   /* Modo Cards para Funcionários */
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
                     {filteredAndSortedEmployees.length === 0 ? (
-                      <div className="content-panel" style={{ padding: 32, textAlign: 'center', color: 'var(--text-muted)', gridColumn: '1 / -1' }}>
-                        Nenhum colaborador encontrado com os filtros selecionados.
+                      <div className="content-panel" style={{ padding: 32, textAlign: 'center', color: 'var(--text-muted)', gridColumn: '1 / -1' }}>{t("Nenhum colaborador encontrado com os filtros selecionados.")}
                       </div>
                     ) : (
                       filteredAndSortedEmployees.map((emp) => (
@@ -2388,7 +2181,7 @@ export default function App() {
                                 className={`badge-flat ${emp.is_active ? 'success' : 'danger'}`}
                                 style={{ fontSize: 10, fontWeight: 700 }}
                               >
-                                {emp.is_active ? 'ATIVO' : 'INATIVO'}
+                                {emp.is_active ? t("ATIVO") : t("INATIVO")}
                               </span>
                             </div>
 
@@ -2412,15 +2205,14 @@ export default function App() {
                                 style={{ display: 'flex', alignItems: 'center', gap: 6 }}
                                 onClick={(e) => e.stopPropagation()}
                               >
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                                  PIN App:{' '}
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>{t("PIN App:")}{' '}
                                   <strong style={{ color: 'var(--primary)', fontFamily: 'monospace', letterSpacing: 0.5 }}>
                                     {visibleEmployeePins[emp.id] ? emp.access_code : '••••••'}
                                   </strong>
                                   <button
                                     type="button"
                                     onClick={(e) => toggleEmployeePinVisibility(emp.id, e)}
-                                    title={visibleEmployeePins[emp.id] ? 'Ocultar PIN' : 'Mostrar PIN'}
+                                    title={visibleEmployeePins[emp.id] ? t("Ocultar PIN") : t("Mostrar PIN")}
                                     style={{
                                       background: 'transparent',
                                       border: 'none',
@@ -2436,7 +2228,7 @@ export default function App() {
                                   </button>
                                 </span>
                                 <span>•</span>
-                                <span>Taxa: <strong style={{ color: 'var(--text-main)' }}>{Number(emp.hourly_rate).toFixed(2)} €/h</strong></span>
+                                <span>{t("Taxa:")}{' '}<strong style={{ color: 'var(--text-main)' }}>{Number(emp.hourly_rate).toFixed(2)} €/h</strong></span>
                               </div>
                             </div>
                           </div>
@@ -2457,8 +2249,7 @@ export default function App() {
                               className="btn-flat-primary"
                               style={{ padding: '6px 12px', fontSize: 12, fontWeight: 600 }}
                               onClick={() => setSelectedEmployeeForDetail(emp)}
-                            >
-                              Ver Ficha
+                            >{t("Ver Ficha")}
                             </button>
                             <div style={{ display: 'flex', gap: 6 }}>
                               <button
@@ -2466,7 +2257,7 @@ export default function App() {
                                 className="btn-flat-secondary"
                                 style={{ padding: '6px 8px' }}
                                 onClick={() => handleOpenEditEmployee(emp)}
-                                title="Editar"
+                                title={t("Editar")}
                               >
                                 <Edit2 size={13} />
                               </button>
@@ -2475,7 +2266,7 @@ export default function App() {
                                 className="btn-flat-danger"
                                 style={{ padding: '6px 8px' }}
                                 onClick={() => handleDeleteEmployee(emp.id)}
-                                title="Excluir"
+                                title={t("Excluir")}
                               >
                                 <Trash2 size={13} />
                               </button>
@@ -2492,6 +2283,9 @@ export default function App() {
             {/* PÁGINA DE EQUIPAS */}
             {currentPage === 'equipas' && (
               <TeamsPage
+                onDetailTitleChange={setTeamDetailTitle}
+                searchTeam={searchTarget?.team}
+                onSearchTeamClose={() => setSearchTarget(null)}
                 companyId={activeCompany.id}
                 employees={employees}
                 sites={sites}
@@ -2511,16 +2305,10 @@ export default function App() {
             {/* 3. PÁGINA DE OBRAS (CLIQUE PARA ABRIR PÁGINA DA OBRA) */}
             {currentPage === 'obras' && (
               <>
-                <div className="view-header">
-                  <div>
-                    <h1 className="view-title">Gestão de Obras</h1>
-                    <p className="view-description">
-                      Clique numa obra para abrir a sua página com <strong>Tarefas</strong>, <strong>Diário de Bordo</strong> e <strong>Link do Cliente</strong>
-                    </p>
-                  </div>
+                <div className="view-header view-header--actions">
                   <button className="btn-flat-primary" onClick={handleOpenNewSite}>
                     <Plus size={16} />
-                    Nova Obra
+                    {t("Nova Obra")}
                   </button>
                 </div>
 
@@ -2542,7 +2330,7 @@ export default function App() {
                       <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 12 }} />
                       <input
                         type="text"
-                        placeholder="Pesquisar por nome, código, morada..."
+                        placeholder={t("Pesquisar por nome, código, morada...")}
                         value={siteSearch}
                         onChange={(e) => setSiteSearch(e.target.value)}
                         style={{
@@ -2574,10 +2362,10 @@ export default function App() {
                           fontSize: 13,
                         }}
                       >
-                        <option value="all">Todos os Estados</option>
-                        <option value="ativa">Apenas Ativas</option>
-                        <option value="pausada">Apenas Pausadas</option>
-                        <option value="concluida">Apenas Concluídas</option>
+                        <option value="all">{t("Todos os Estados")}</option>
+                        <option value="ativa">{t("Apenas Ativas")}</option>
+                        <option value="pausada">{t("Apenas Pausadas")}</option>
+                        <option value="concluida">{t("Apenas Concluídas")}</option>
                       </select>
                     </div>
 
@@ -2596,10 +2384,10 @@ export default function App() {
                           fontSize: 13,
                         }}
                       >
-                        <option value="name-asc">Nome (A - Z)</option>
-                        <option value="name-desc">Nome (Z - A)</option>
-                        <option value="code-asc">Código da Obra</option>
-                        <option value="status">Estado da Obra</option>
+                        <option value="name-asc">{t("Nome (A - Z)")}</option>
+                        <option value="name-desc">{t("Nome (Z - A)")}</option>
+                        <option value="code-asc">{t("Código da Obra")}</option>
+                        <option value="status">{t("Estado da Obra")}</option>
                       </select>
                     </div>
 
@@ -2629,7 +2417,7 @@ export default function App() {
                           cursor: 'pointer',
                         }}
                       >
-                        <List size={14} /> Lista
+                        <List size={14} />{t("Lista")}
                       </button>
                       <button
                         type="button"
@@ -2647,7 +2435,7 @@ export default function App() {
                           cursor: 'pointer',
                         }}
                       >
-                        <LayoutGrid size={14} /> Cards
+                        <LayoutGrid size={14} />{t("Cards")}
                       </button>
                     </div>
                   </div>
@@ -2659,19 +2447,18 @@ export default function App() {
                       <table className="flat-table">
                         <thead>
                           <tr>
-                            <th>Código</th>
-                            <th>Nome da Obra</th>
-                            <th>Localização</th>
-                            <th>Encarregado</th>
-                            <th style={{ textAlign: 'center', width: 70 }}>Estado</th>
-                            <th style={{ textAlign: 'right' }}>Ações</th>
+                            <th>{t("Código")}</th>
+                            <th>{t("Nome da Obra")}</th>
+                            <th>{t("Localização")}</th>
+                            <th>{t("Encarregado")}</th>
+                            <th style={{ textAlign: 'center', width: 70 }}>{t("Estado")}</th>
+                            <th style={{ textAlign: 'right' }}>{t("Ações")}</th>
                           </tr>
                         </thead>
                         <tbody>
                           {filteredAndSortedSites.length === 0 ? (
                             <tr>
-                              <td colSpan={6} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
-                                Nenhuma obra encontrada com os filtros selecionados.
+                              <td colSpan={6} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>{t("Nenhuma obra encontrada com os filtros selecionados.")}
                               </td>
                             </tr>
                           ) : (
@@ -2690,15 +2477,14 @@ export default function App() {
                                   <div style={{ fontWeight: 700, color: 'var(--primary)' }}>
                                     {site.name} →
                                   </div>
-                                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                                    Clique para abrir tarefas e diário
+                                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t("Clique para abrir tarefas e diário")}
                                   </div>
                                 </td>
                                 <td>{site.address}</td>
                                 <td>{site.manager_name || 'Sem encarregado'}</td>
                                 <td style={{ textAlign: 'center' }}>
                                   <span
-                                    title={site.status === 'ativa' ? 'Ativa' : site.status === 'pausada' ? 'Pausada' : 'Concluída'}
+                                    title={site.status === 'ativa' ? t("Ativa") : site.status === 'pausada' ? t("Pausada") : t("Concluída")}
                                     style={{
                                       width: 14,
                                       height: 14,
@@ -2727,7 +2513,7 @@ export default function App() {
                                       onClick={() => handleOpenEditSite(site)}
                                     >
                                       <Edit2 size={13} />
-                                      Editar
+                                      {t("Editar")}
                                     </button>
                                     <button
                                       className="btn-flat-danger"
@@ -2761,8 +2547,7 @@ export default function App() {
                           padding: 32,
                           color: 'var(--text-muted)',
                         }}
-                      >
-                        Nenhuma obra encontrada com os filtros selecionados.
+                      >{t("Nenhuma obra encontrada com os filtros selecionados.")}
                       </div>
                     ) : (
                       filteredAndSortedSites.map((site) => (
@@ -2827,8 +2612,7 @@ export default function App() {
                             }}
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--primary)' }}>
-                              Abrir Obra →
+                            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--primary)' }}>{t("Abrir Obra →")}
                             </span>
                             <div style={{ display: 'flex', gap: 6 }}>
                               <button
@@ -2837,7 +2621,7 @@ export default function App() {
                                 onClick={() => handleOpenEditSite(site)}
                               >
                                 <Edit2 size={12} />
-                                Editar
+                                {t("Editar")}
                               </button>
                               <button
                                 className="btn-flat-danger"
@@ -2859,6 +2643,8 @@ export default function App() {
             {/* 4. PÁGINA DE GESTÃO FINANCEIRA DE OBRAS */}
             {currentPage === 'financeiro' && (
               <FinancialPage
+                searchRecordId={searchTarget?.recordId}
+                onSearchRecordCleared={() => setSearchTarget(null)}
                 company={activeCompany}
                 sites={sites}
                 records={financialRecords}
@@ -2876,6 +2662,8 @@ export default function App() {
             {/* 5. PÁGINA DE INVENTÁRIO */}
             {currentPage === 'inventario' && (
               <InventoryPage
+                searchItemId={searchTarget?.stockId}
+                onSearchItemCleared={() => setSearchTarget(null)}
                 companyId={activeCompany.id}
                 sites={sites}
                 showNotice={showNotice}
@@ -2896,6 +2684,8 @@ export default function App() {
             {/* 7. PÁGINA DE CALENDÁRIO / AGENDA */}
             {currentPage === 'calendario' && (
               <CalendarPage
+                searchEventId={searchTarget?.eventId}
+                onSearchEventHandled={() => setSearchTarget(null)}
                 companyId={activeCompany.id}
                 sites={sites}
                 employees={employees}
@@ -2939,7 +2729,7 @@ export default function App() {
           <div className="flat-modal-box">
             <div className="flat-modal-header">
               <h3 className="flat-modal-title">
-                {editingEmpId ? 'Editar Colaborador' : 'Novo Colaborador'}
+                {editingEmpId ? t("Editar Colaborador") : t("Novo Colaborador")}
               </h3>
               <button className="btn-flat-secondary" onClick={() => setEmpModalOpen(false)}>
                 <X size={15} />
@@ -2949,7 +2739,7 @@ export default function App() {
             <form onSubmit={handleSaveEmployee}>
               <div className="flat-form-grid">
                 <div className="flat-form-group full">
-                  <label>Nome Completo *</label>
+                  <label>{t("Nome Completo *")}</label>
                   <input
                     required
                     value={empForm.full_name}
@@ -2958,7 +2748,7 @@ export default function App() {
                 </div>
 
                 <div className="flat-form-group">
-                  <label>E-mail (Login App) *</label>
+                  <label>{t("E-mail (Login App) *")}</label>
                   <input
                     required
                     type="email"
@@ -2969,7 +2759,7 @@ export default function App() {
 
                 <div className="flat-form-group">
                   <label>
-                    {editingEmpId ? 'PIN / Código de Acesso (Bloqueado)' : 'PIN / Código de Acesso *'}
+                    {editingEmpId ? t("PIN / Código de Acesso (Bloqueado)") : t("PIN / Código de Acesso *")}
                   </label>
                   <input
                     required
@@ -2996,17 +2786,17 @@ export default function App() {
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Função / Cargo *</label>
+                  <label>{t("Função / Cargo *")}</label>
                   <JobTitleAutocompleteSelect
                     value={empForm.job_title}
                     onChange={(job) => setEmpForm({ ...empForm, job_title: job })}
                     existingJobs={employees.map((e) => e.job_title)}
-                    placeholder="Digite o cargo..."
+                    placeholder={t("Digite o cargo...")}
                   />
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Telefone</label>
+                  <label>{t("Telefone")}</label>
                   <input
                     value={empForm.phone}
                     onChange={(e) => setEmpForm({ ...empForm, phone: e.target.value })}
@@ -3014,7 +2804,7 @@ export default function App() {
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Taxa Horária (€ / hora)</label>
+                  <label>{t("Taxa Horária (€ / hora)")}</label>
                   <input
                     type="number"
                     step="0.50"
@@ -3025,7 +2815,7 @@ export default function App() {
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Meta Mensal (horas)</label>
+                  <label>{t("Meta Mensal (horas)")}</label>
                   <input
                     type="number"
                     required
@@ -3035,7 +2825,7 @@ export default function App() {
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Data de Admissão</label>
+                  <label>{t("Data de Admissão")}</label>
                   <input
                     type="date"
                     required
@@ -3045,16 +2835,16 @@ export default function App() {
                 </div>
 
                 <div className="flat-form-group full">
-                  <label style={{ display: 'block', marginBottom: 6 }}>Foto de Perfil (Upload)</label>
+                  <label style={{ display: 'block', marginBottom: 6 }}>{t("Foto de Perfil (Upload)")}</label>
                   {empForm.avatar_url ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 12px', borderRadius: 8, backgroundColor: 'var(--bg-card-subtle)', border: '1px solid var(--border-color)' }}>
                       <img
                         src={empForm.avatar_url}
-                        alt="Prévia Colaborador"
+                        alt={t("Prévia Colaborador")}
                         style={{ width: 44, height: 44, borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--primary)', flexShrink: 0 }}
                       />
                       <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-main)' }}>Foto Carregada</div>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-main)' }}>{t("Foto Carregada")}</div>
                         <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
                           <label
                             style={{
@@ -3072,7 +2862,7 @@ export default function App() {
                             }}
                           >
                             <Upload size={12} />
-                            {uploadingEmpAvatar ? 'A enviar...' : 'Substituir Foto'}
+                            {uploadingEmpAvatar ? t("A enviar...") : t("Substituir Foto")}
                             <input
                               type="file"
                               accept="image/*"
@@ -3087,7 +2877,7 @@ export default function App() {
                             className="btn-flat-secondary"
                             style={{ padding: '2px 8px', fontSize: 11, color: 'var(--danger)' }}
                           >
-                            <Trash2 size={12} /> Remover
+                            <Trash2 size={12} />{t("Remover")}
                           </button>
                         </div>
                       </div>
@@ -3116,7 +2906,7 @@ export default function App() {
                       />
                       <Upload size={16} color="var(--primary)" />
                       <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--primary)' }}>
-                        {uploadingEmpAvatar ? 'A enviar foto para a nuvem...' : 'Carregar Foto do Colaborador (Upload)'}
+                        {uploadingEmpAvatar ? t("A enviar foto para a nuvem...") : t("Carregar Foto do Colaborador (Upload)")}
                       </span>
                     </label>
                   )}
@@ -3125,10 +2915,9 @@ export default function App() {
 
               <div className="flat-modal-actions">
                 <button type="button" className="btn-flat-secondary" onClick={() => setEmpModalOpen(false)}>
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
-                <button type="submit" className="btn-flat-primary">
-                  Gravar Colaborador
+                <button type="submit" className="btn-flat-primary">{t("Gravar Colaborador")}
                 </button>
               </div>
             </form>
@@ -3142,7 +2931,7 @@ export default function App() {
           <div className="flat-modal-box">
             <div className="flat-modal-header">
               <h3 className="flat-modal-title">
-                {editingSiteId ? 'Editar Obra' : 'Nova Obra'}
+                {editingSiteId ? t("Editar Obra") : t("Nova Obra")}
               </h3>
               <button className="btn-flat-secondary" onClick={() => setSiteModalOpen(false)}>
                 <X size={15} />
@@ -3152,7 +2941,7 @@ export default function App() {
             <form onSubmit={handleSaveSite}>
               <div className="flat-form-grid">
                 <div className="flat-form-group full">
-                  <label>Nome da Obra *</label>
+                  <label>{t("Nome da Obra *")}</label>
                   <input
                     required
                     value={siteForm.name}
@@ -3161,7 +2950,7 @@ export default function App() {
                 </div>
 
                 <div className="flat-form-group full">
-                  <label>Localização / Endereço *</label>
+                  <label>{t("Localização / Endereço *")}</label>
                   <input
                     required
                     value={siteForm.address}
@@ -3171,7 +2960,7 @@ export default function App() {
 
                 {/* SELECT AUTOCOMPLETE DO ENCARREGADO CONFORME DIGITA */}
                 <div className="flat-form-group full">
-                  <label>Encarregado / Responsável da Obra</label>
+                  <label>{t("Encarregado / Responsável da Obra")}</label>
                   <EmployeeAutocompleteSelect
                     employees={employees}
                     value={siteForm.manager_name}
@@ -3182,12 +2971,12 @@ export default function App() {
                         manager_id: id,
                       });
                     }}
-                    placeholder="Digite o nome do funcionário para filtrar..."
+                    placeholder={t("Digite o nome do funcionário para filtrar...")}
                   />
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Estado da Obra</label>
+                  <label>{t("Estado da Obra")}</label>
                   <select
                     value={siteForm.status}
                     onChange={(e) =>
@@ -3197,14 +2986,14 @@ export default function App() {
                       })
                     }
                   >
-                    <option value="ativa">Ativa</option>
-                    <option value="pausada">Pausada</option>
-                    <option value="concluida">Concluída</option>
+                    <option value="ativa">{t("Ativa")}</option>
+                    <option value="pausada">{t("Pausada")}</option>
+                    <option value="concluida">{t("Concluída")}</option>
                   </select>
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Orçamento (€)</label>
+                  <label>{t("Orçamento (€)")}</label>
                   <input
                     type="number"
                     value={siteForm.budget}
@@ -3213,7 +3002,7 @@ export default function App() {
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Data de Início da Obra</label>
+                  <label>{t("Data de Início da Obra")}</label>
                   <input
                     type="date"
                     value={siteForm.start_date}
@@ -3222,7 +3011,7 @@ export default function App() {
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Conclusão Prevista (Marco)</label>
+                  <label>{t("Conclusão Prevista (Marco)")}</label>
                   <input
                     type="date"
                     value={siteForm.expected_end_date}
@@ -3231,16 +3020,16 @@ export default function App() {
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Nome do Cliente (Opcional)</label>
+                  <label>{t("Nome do Cliente (Opcional)")}</label>
                   <input
                     value={siteForm.client_name}
                     onChange={(e) => setSiteForm({ ...siteForm, client_name: e.target.value })}
-                    placeholder="Ex: Família Moreira"
+                    placeholder={t("Ex: Família Moreira")}
                   />
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Telefone do Cliente</label>
+                  <label>{t("Telefone do Cliente")}</label>
                   <input
                     value={siteForm.client_phone}
                     onChange={(e) => setSiteForm({ ...siteForm, client_phone: e.target.value })}
@@ -3249,7 +3038,7 @@ export default function App() {
                 </div>
 
                 <div className="flat-form-group full">
-                  <label>Descrição da Obra</label>
+                  <label>{t("Descrição da Obra")}</label>
                   <textarea
                     rows={2}
                     value={siteForm.description}
@@ -3260,10 +3049,9 @@ export default function App() {
 
               <div className="flat-modal-actions">
                 <button type="button" className="btn-flat-secondary" onClick={() => setSiteModalOpen(false)}>
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
-                <button type="submit" className="btn-flat-primary">
-                  Gravar Obra
+                <button type="submit" className="btn-flat-primary">{t("Gravar Obra")}
                 </button>
               </div>
             </form>
@@ -3284,7 +3072,7 @@ export default function App() {
           >
             <img
               src={justifPreviewPhoto}
-              alt="Comprovativo Ampliado"
+              alt={t("Comprovativo Ampliado")}
               style={{
                 maxWidth: '100%',
                 maxHeight: '85vh',

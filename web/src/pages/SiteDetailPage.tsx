@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext';
 import React, { useEffect, useState } from 'react';
 import {
   Calendar,
@@ -54,7 +55,7 @@ import {
 import {
   computeSiteProfitability,
   formatDatePt,
-  formatEuro,
+  formatEuro as formatEuroForLocale,
   getCategoryDefinition,
   getEffectivePaidAmount,
   getEffectiveRemainingAmount,
@@ -64,6 +65,8 @@ import { DOCUMENT_MIME_TYPES, toSafeExternalUrl, validateUploadFile } from '../l
 import { customConfirm, customAlert } from '../context/DialogContext';
 
 interface SiteDetailPageProps {
+  taskSearchId?: string;
+  measurementSearchId?: string;
   site: ConstructionSite;
   employees: EmployeeProfile[];
   financialRecords?: FinancialRecord[];
@@ -73,6 +76,8 @@ interface SiteDetailPageProps {
 }
 
 export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
+  taskSearchId,
+  measurementSearchId,
   site,
   employees,
   financialRecords,
@@ -80,6 +85,8 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
   onOpenFinancialModule,
   showNotice,
 }) => {
+  const { t, language } = useLanguage();
+  const formatEuro = (value: number, detailed?: boolean) => formatEuroForLocale(value, detailed, language);
   const [tasks, setTasks] = useState<SiteTask[]>([]);
   const [dailyLogs, setDailyLogs] = useState<SiteDailyLog[]>([]);
   const [documents, setDocuments] = useState<SiteDocument[]>([]);
@@ -87,7 +94,17 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
   const [warehouseStock, setWarehouseStock] = useState<InventoryItem[]>([]);
   const [siteFinRecords, setSiteFinRecords] = useState<FinancialRecord[]>([]);
   const [siteMeasurements, setSiteMeasurements] = useState<SiteMeasurement[]>([]);
+  const foundMeasurement = siteMeasurements.find(measurement => measurement.id === measurementSearchId);
   const [activeTab, setActiveTab] = useState<'tarefas' | 'diario' | 'documentos' | 'materiais' | 'financeiro'>('tarefas');
+  useEffect(() => {
+    if (taskSearchId) setActiveTab('tarefas');
+    if (measurementSearchId) setActiveTab('financeiro');
+  }, [taskSearchId, measurementSearchId]);
+  useEffect(() => {
+    if (taskSearchId && activeTab === 'tarefas') {
+      document.getElementById('task-result-' + taskSearchId)?.scrollIntoView?.({ block: 'center' });
+    }
+  }, [taskSearchId, activeTab, tasks]);
 
   // Modal Documento
   const [docModalOpen, setDocModalOpen] = useState(false);
@@ -431,7 +448,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
         }}
       >
         <button className="btn-flat-secondary" onClick={onBack}>
-          ← Voltar à Lista de Obras
+          {t("← Voltar à Lista de Obras")}
         </button>
 
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -441,7 +458,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             style={{ display: 'flex', alignItems: 'center', gap: 6 }}
           >
             <ExternalLink size={15} />
-            Página do Cliente
+            {t("Página do Cliente")}
           </button>
         </div>
       </div>
@@ -451,9 +468,6 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-main)' }}>
-                {site.name}
-              </h1>
               <span className="badge-flat primary" style={{ fontFamily: 'monospace' }}>
                 CÓDIGO: {site.share_code}
               </span>
@@ -487,7 +501,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
       {/* KPIs de Tarefas da Obra */}
       <div className="kpi-row" style={{ marginBottom: 20 }}>
         <div className="kpi-box">
-          <div className="kpi-label">Tarefas por Fazer</div>
+          <div className="kpi-label">{t("Tarefas por Fazer")}</div>
           <div className="kpi-value" style={{ color: 'var(--warning)' }}>
             {pendingTasks}
           </div>
@@ -495,7 +509,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
         </div>
 
         <div className="kpi-box">
-          <div className="kpi-label">Aguardando Validação</div>
+          <div className="kpi-label">{t("Aguardando Validação")}</div>
           <div className="kpi-value" style={{ color: 'var(--primary)' }}>
             {waitingConfirmTasks}
           </div>
@@ -503,7 +517,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
         </div>
 
         <div className="kpi-box">
-          <div className="kpi-label">Tarefas Confirmadas</div>
+          <div className="kpi-label">{t("Tarefas Confirmadas")}</div>
           <div className="kpi-value" style={{ color: 'var(--success)' }}>
             {completedTasks}
           </div>
@@ -586,13 +600,13 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
         <div className="content-panel">
           <div className="panel-header-inline">
             <div>
-              <h2 className="panel-title">Lista de Tarefas da Obra</h2>
+              <h2 className="panel-title">{t("Lista de Tarefas da Obra")}</h2>
               <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                 O funcionário clica em "Concluir Tarefa" e o encarregado/chefe confirma
               </p>
             </div>
             <button className="btn-flat-primary" onClick={() => setTaskModalOpen(true)}>
-              <Plus size={16} /> Adicionar Tarefa
+              <Plus size={16} />{' '}{t("Adicionar Tarefa")}
             </button>
           </div>
 
@@ -600,12 +614,12 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             <table className="flat-table">
               <thead>
                 <tr>
-                  <th>Tarefa</th>
-                  <th>Designado a</th>
-                  <th>Prazo</th>
-                  <th>Estado</th>
-                  <th>Conclusão & Confirmação</th>
-                  <th style={{ textAlign: 'right' }}>Ação</th>
+                  <th>{t("Tarefa")}</th>
+                  <th>{t("Designado a")}</th>
+                  <th>{t("Prazo")}</th>
+                  <th>{t("Estado")}</th>
+                  <th>{t("Conclusão & Confirmação")}</th>
+                  <th style={{ textAlign: 'right' }}>{t("Ação")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -617,7 +631,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                   </tr>
                 ) : (
                   tasks.map((task) => (
-                    <tr key={task.id}>
+                    <tr key={task.id} id={'task-result-' + task.id} data-global-search-match={task.id === taskSearchId ? '' : undefined}>
                       <td>
                         <div style={{ fontWeight: 600 }}>{task.title}</div>
                         {task.description && (
@@ -695,7 +709,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                             }`}
                           >
                             {task.status === 'confirmada_chefe'
-                              ? 'CONFIRMADA'
+                              ? t("CONFIRMADA")
                               : task.status === 'concluida_funcionario'
                               ? 'AGUARDANDO CHEFE'
                               : 'PENDENTE'}
@@ -736,7 +750,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                               onClick={() => handleWorkerCompleteTask(task.id)}
                             >
                               <CheckCircle2 size={13} color="var(--primary)" />
-                              Concluir Tarefa
+                              {t("Concluir Tarefa")}
                             </button>
                           )}
 
@@ -747,7 +761,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                               onClick={() => handleOpenConfirmModal(task)}
                             >
                               <ShieldCheck size={13} />
-                              Aprovar & Confirmar
+                              {t("Aprovar & Confirmar")}
                             </button>
                           )}
 
@@ -785,13 +799,13 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
         <div className="content-panel">
           <div className="panel-header-inline">
             <div>
-              <h2 className="panel-title">Diário de Bordo da Obra</h2>
+              <h2 className="panel-title">{t("Diário de Bordo da Obra")}</h2>
               <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                 Registos do que foi feito no dia. Ficam visíveis para o cliente no link compartilhado
               </p>
             </div>
             <button className="btn-flat-primary" onClick={() => setLogModalOpen(true)}>
-              <Plus size={16} /> Novo Registo Diário
+              <Plus size={16} />{' '}{t("Novo Registo Diário")}
             </button>
           </div>
 
@@ -838,7 +852,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             <div>
               <h2 className="panel-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <FileText size={18} color="var(--primary)" />
-                Documentos & Contratos da Obra
+                {t("Documentos & Contratos da Obra")}
               </h2>
               <p className="panel-subtitle">
                 Faça o upload dos documentos e ficheiros que ficam acessíveis tanto para a gestão quanto para o cliente na sua página de acompanhamento
@@ -855,7 +869,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
               }}
             >
               <Plus size={16} />
-              Anexar Documento
+              {t("Anexar Documento")}
             </button>
           </div>
 
@@ -871,7 +885,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             >
               <FileText size={36} color="var(--text-muted)" style={{ margin: '0 auto 10px' }} />
               <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-main)', margin: '0 0 4px' }}>
-                Nenhum documento anexado ainda
+                {t("Nenhum documento anexado ainda")}
               </h3>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 16px', maxWidth: 440, marginLeft: 'auto', marginRight: 'auto' }}>
                 Anexe contratos, orçamentos, alvarás ou plantas da obra. Os ficheiros carregados aqui aparecem instantaneamente na aba de documentos do cliente.
@@ -881,7 +895,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                 onClick={() => setDocModalOpen(true)}
                 style={{ padding: '7px 16px', fontSize: 12 }}
               >
-                <Upload size={14} /> Carregar Primeiro Documento
+                <Upload size={14} />{' '}{t("Carregar Primeiro Documento")}
               </button>
             </div>
           ) : (
@@ -889,11 +903,11 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
               <table className="flat-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--border-color)', textAlign: 'left', color: 'var(--text-muted)', fontSize: 11 }}>
-                    <th style={{ padding: '10px 14px' }}>Nome do Documento</th>
-                    <th style={{ padding: '10px 14px' }}>Tipo</th>
-                    <th style={{ padding: '10px 14px' }}>Data de Envio</th>
-                    <th style={{ padding: '10px 14px' }}>Tamanho</th>
-                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>Ações</th>
+                    <th style={{ padding: '10px 14px' }}>{t("Nome do Documento")}</th>
+                    <th style={{ padding: '10px 14px' }}>{t("Tipo")}</th>
+                    <th style={{ padding: '10px 14px' }}>{t("Data de Envio")}</th>
+                    <th style={{ padding: '10px 14px' }}>{t("Tamanho")}</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>{t("Ações")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -959,7 +973,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                               }}
                               title="Abrir ou descarregar ficheiro"
                             >
-                              <Download size={13} /> Abrir
+                              <Download size={13} />{' '}{t("Abrir")}
                             </a>
                           ) : (
                             <span style={{ fontSize: 11, color: 'var(--text-muted)', padding: '5px 8px' }}>
@@ -996,7 +1010,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             <div>
               <h2 className="panel-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Boxes size={18} color="var(--primary)" />
-                Materiais e Equipamentos na Obra
+                {t("Materiais e Equipamentos na Obra")}
               </h2>
               <p className="panel-subtitle">
                 Controle de ferramentas, máquinas e consumíveis enviados do armazém central para o estaleiro desta obra (visível na app e web)
@@ -1011,7 +1025,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
               }}
             >
               <Plus size={16} />
-              Alocar Material do Armazém
+              {t("Alocar Material do Armazém")}
             </button>
           </div>
 
@@ -1027,7 +1041,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             >
               <Boxes size={36} color="var(--text-muted)" style={{ margin: '0 auto 10px' }} />
               <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-main)', margin: '0 0 4px' }}>
-                Nenhum material alocado a esta obra
+                {t("Nenhum material alocado a esta obra")}
               </h3>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 16px', maxWidth: 440, marginLeft: 'auto', marginRight: 'auto' }}>
                 Aloque materiais, ferramentas ou equipamentos do seu inventário central para esta obra para que a equipa no local possa consultá-los no telemóvel.
@@ -1037,7 +1051,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                 onClick={() => setAllocateModalOpen(true)}
                 style={{ padding: '7px 16px', fontSize: 12 }}
               >
-                <Plus size={14} /> Alocar Primeiro Material
+                <Plus size={14} />{' '}{t("Alocar Primeiro Material")}
               </button>
             </div>
           ) : (
@@ -1045,11 +1059,11 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
               <table className="flat-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--border-color)', textAlign: 'left', color: 'var(--text-muted)', fontSize: 11 }}>
-                    <th style={{ padding: '10px 14px' }}>Material / Ferramenta</th>
-                    <th style={{ padding: '10px 14px' }}>Categoria</th>
-                    <th style={{ padding: '10px 14px', textAlign: 'center' }}>Qtd. na Obra</th>
-                    <th style={{ padding: '10px 14px' }}>Estado / Condição</th>
-                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>Ações</th>
+                    <th style={{ padding: '10px 14px' }}>{t("Material / Ferramenta")}</th>
+                    <th style={{ padding: '10px 14px' }}>{t("Categoria")}</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'center' }}>{t("Qtd. na Obra")}</th>
+                    <th style={{ padding: '10px 14px' }}>{t("Estado / Condição")}</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right' }}>{t("Ações")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1102,7 +1116,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                             backgroundColor: 'var(--primary-subtle)',
                           }}
                         >
-                          {item.allocated_quantity} un.
+                          {item.allocated_quantity}{' '}{t("un.")}
                         </span>
                       </td>
 
@@ -1137,7 +1151,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                           }}
                           title="Devolver ao Armazém Central"
                         >
-                          <ArrowRightLeft size={13} /> Devolver
+                          <ArrowRightLeft size={13} />{t("Devolver")}
                         </button>
                       </td>
                     </tr>
@@ -1152,11 +1166,17 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
       {/* ABA 5: RESUMO FINANCEIRO DA OBRA (INTEGRADO COM MÓDULO FINANCEIRO) */}
       {activeTab === 'financeiro' && (
         <div className="content-panel">
+          {foundMeasurement && (
+            <section className="content-panel" data-global-search-match>
+              <h3>{t("Auto de medição")}{' '}{foundMeasurement.measurement_number}</h3>
+              <p>{foundMeasurement.description}</p>
+            </section>
+          )}
           <div className="panel-header-inline">
             <div>
               <h2 className="panel-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <TrendingUp size={18} color="var(--primary)" />
-                Resumo Financeiro, Orçamento e Rentabilidade da Obra
+                {t("Resumo Financeiro, Orçamento e Rentabilidade da Obra")}
               </h2>
               <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                 Dados sincronizados diretamente com o Centro de Gestão Financeira e Autos de Medição
@@ -1164,7 +1184,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             </div>
             {onOpenFinancialModule && (
               <button className="btn-flat-primary" onClick={onOpenFinancialModule}>
-                <DollarSign size={15} /> Abrir Módulo Financeiro Completo
+                <DollarSign size={15} />{' '}{t("Abrir Módulo Financeiro Completo")}
               </button>
             )}
           </div>
@@ -1178,7 +1198,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             }}
           >
             <div className="kpi-box" style={{ borderTop: '3px solid #2563EB' }}>
-              <div className="kpi-label">Valor Contratado (Cliente)</div>
+              <div className="kpi-label">{t("Valor Contratado (Cliente)")}</div>
               <div className="kpi-value" style={{ fontSize: 19 }}>
                 {formatEuro(siteProfitability.contractedValue, true)}
               </div>
@@ -1186,7 +1206,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             </div>
 
             <div className="kpi-box" style={{ borderTop: '3px solid #64748B' }}>
-              <div className="kpi-label">Orçamento Interno de Custos</div>
+              <div className="kpi-label">{t("Orçamento Interno de Custos")}</div>
               <div className="kpi-value" style={{ fontSize: 19 }}>
                 {formatEuro(siteProfitability.costBudget, true)}
               </div>
@@ -1196,7 +1216,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             </div>
 
             <div className="kpi-box" style={{ borderTop: '3px solid #10B981' }}>
-              <div className="kpi-label">Receitas Recebidas</div>
+              <div className="kpi-label">{t("Receitas Recebidas")}</div>
               <div className="kpi-value" style={{ fontSize: 19, color: '#10B981' }}>
                 {formatEuro(siteProfitability.receivedRevenue, true)}
               </div>
@@ -1206,7 +1226,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             </div>
 
             <div className="kpi-box" style={{ borderTop: '3px solid #EF4444' }}>
-              <div className="kpi-label">Custos Realizados (Pagos)</div>
+              <div className="kpi-label">{t("Custos Realizados (Pagos)")}</div>
               <div className="kpi-value" style={{ fontSize: 19, color: '#EF4444' }}>
                 {formatEuro(siteProfitability.realizedCosts, true)}
               </div>
@@ -1216,7 +1236,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             </div>
 
             <div className="kpi-box" style={{ borderTop: '3px solid #7C3AED' }}>
-              <div className="kpi-label">Saldo de Caixa da Obra</div>
+              <div className="kpi-label">{t("Saldo de Caixa da Obra")}</div>
               <div
                 className="kpi-value"
                 style={{
@@ -1240,12 +1260,12 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             <table className="flat-table">
               <thead>
                 <tr>
-                  <th>Vencimento</th>
-                  <th>Descrição</th>
-                  <th>Categoria</th>
-                  <th>Entidade</th>
-                  <th style={{ textAlign: 'right' }}>Valor (€)</th>
-                  <th style={{ textAlign: 'center' }}>Estado</th>
+                  <th>{t("Vencimento")}</th>
+                  <th>{t("Descrição")}</th>
+                  <th>{t("Categoria")}</th>
+                  <th>{t("Entidade")}</th>
+                  <th style={{ textAlign: 'right' }}>{t("Valor (€)")}</th>
+                  <th style={{ textAlign: 'center' }}>{t("Estado")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1308,7 +1328,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
         <div className="flat-modal-backdrop">
           <div className="flat-modal-box">
             <div className="flat-modal-header">
-              <h3 className="flat-modal-title">Nova Tarefa para a Obra</h3>
+              <h3 className="flat-modal-title">{t("Nova Tarefa para a Obra")}</h3>
               <button className="btn-flat-secondary" onClick={() => setTaskModalOpen(false)}>
                 <X size={15} />
               </button>
@@ -1316,7 +1336,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
 
             <form onSubmit={handleCreateTask}>
               <div className="flat-form-group">
-                <label>Título da Tarefa *</label>
+                <label>{t("Título da Tarefa *")}</label>
                 <input
                   required
                   placeholder="Ex: Assentamento de azulejos no piso 2"
@@ -1326,7 +1346,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
               </div>
 
               <div className="flat-form-group">
-                <label>Descrição / Instruções</label>
+                <label>{t("Descrição / Instruções")}</label>
                 <textarea
                   rows={2}
                   placeholder="Detalhes para os colaboradores..."
@@ -1337,12 +1357,12 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
 
               <div className="flat-form-grid">
                 <div className="flat-form-group">
-                  <label>Designar a Colaborador Específico</label>
+                  <label>{t("Designar a Colaborador Específico")}</label>
                   <select
                     value={assignedEmpId}
                     onChange={(e) => setAssignedEmpId(e.target.value)}
                   >
-                    <option value="">Aberto a todos (Qualquer colaborador vê)</option>
+                    <option value="">{t("Aberto a todos (Qualquer colaborador vê)")}</option>
                     {employees.map((emp) => (
                       <option key={emp.id} value={emp.id}>
                         {emp.full_name} ({emp.job_title}) - Apenas ele verá
@@ -1355,7 +1375,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Prazo de Execução</label>
+                  <label>{t("Prazo de Execução")}</label>
                   <input
                     type="date"
                     value={dueDate}
@@ -1366,10 +1386,10 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
 
               <div className="flat-modal-actions">
                 <button type="button" className="btn-flat-secondary" onClick={() => setTaskModalOpen(false)}>
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary">
-                  Gravar Tarefa
+                  {t("Gravar Tarefa")}
                 </button>
               </div>
             </form>
@@ -1382,7 +1402,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
         <div className="flat-modal-backdrop">
           <div className="flat-modal-box">
             <div className="flat-modal-header">
-              <h3 className="flat-modal-title">Novo Registo no Diário de Bordo</h3>
+              <h3 className="flat-modal-title">{t("Novo Registo no Diário de Bordo")}</h3>
               <button className="btn-flat-secondary" onClick={() => setLogModalOpen(false)}>
                 <X size={15} />
               </button>
@@ -1390,7 +1410,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
 
             <form onSubmit={handleCreateDailyLog}>
               <div className="flat-form-group">
-                <label>O que foi realizado hoje na obra? *</label>
+                <label>{t("O que foi realizado hoje na obra? *")}</label>
                 <textarea
                   required
                   rows={4}
@@ -1402,7 +1422,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
 
               <div className="flat-form-grid">
                 <div className="flat-form-group">
-                  <label>Número de Trabalhadores no Local</label>
+                  <label>{t("Número de Trabalhadores no Local")}</label>
                   <input
                     type="number"
                     value={workersCount}
@@ -1411,7 +1431,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                 </div>
 
                 <div className="flat-form-group">
-                  <label>Condição Meteorológica</label>
+                  <label>{t("Condição Meteorológica")}</label>
                   <input
                     value={weather}
                     onChange={(e) => setWeather(e.target.value)}
@@ -1422,10 +1442,10 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
 
               <div className="flat-modal-actions">
                 <button type="button" className="btn-flat-secondary" onClick={() => setLogModalOpen(false)}>
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-primary">
-                  Salvar no Diário
+                  {t("Salvar no Diário")}
                 </button>
               </div>
             </form>
@@ -1438,7 +1458,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
         <div className="flat-modal-backdrop">
           <div className="flat-modal-box" style={{ maxWidth: 520 }}>
             <div className="flat-modal-header">
-              <h3 className="flat-modal-title">Aprovar e Confirmar Tarefa</h3>
+              <h3 className="flat-modal-title">{t("Aprovar e Confirmar Tarefa")}</h3>
               <button className="btn-flat-secondary" onClick={() => setConfirmModalTask(null)}>
                 <X size={15} />
               </button>
@@ -1455,7 +1475,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
               {/* Fotos do Serviço anexadas pelo funcionário */}
               <div style={{ marginBottom: 16 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 6 }}>
-                  Fotos do Serviço Enviadas pelo Colaborador:
+                  {t("Fotos do Serviço Enviadas pelo Colaborador:")}
                 </label>
                 {confirmModalTask.completion_photos && confirmModalTask.completion_photos.length > 0 ? (
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -1471,7 +1491,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                           cursor: 'pointer',
                         }}
                         onClick={() => setViewingPhotoUrl(pUrl)}
-                        title="Clique para ampliar"
+                        title={t("Clique para ampliar")}
                       >
                         <img src={pUrl} alt="Foto do serviço" width={160} height={120} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                       </div>
@@ -1483,7 +1503,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
               </div>
 
               <div className="flat-form-group">
-                <label>Nome do Encarregado / Chefe Validador *</label>
+                <label>{t("Nome do Encarregado / Chefe Validador *")}</label>
                 <input
                   required
                   value={bossNameInput}
@@ -1512,17 +1532,17 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                   style={{ width: 16, height: 16, cursor: 'pointer' }}
                 />
                 <label htmlFor="clientPortalCheck" style={{ fontSize: 12, fontWeight: 600, cursor: 'pointer', margin: 0 }}>
-                  Aprovar foto para o site do cliente (Portal de Acompanhamento da Obra)
+                  {t("Aprovar foto para o site do cliente (Portal de Acompanhamento da Obra)")}
                 </label>
               </div>
 
               <div className="flat-modal-actions">
                 <button type="button" className="btn-flat-secondary" onClick={() => setConfirmModalTask(null)}>
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button type="submit" className="btn-flat-success">
                   <ShieldCheck size={14} />
-                  Confirmar e Aprovar
+                  {t("Confirmar e Aprovar")}
                 </button>
               </div>
             </form>
@@ -1586,7 +1606,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             <div className="flat-modal-header">
               <h3 className="flat-modal-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <FileText size={18} color="var(--primary)" />
-                Anexar Documento à Obra
+                {t("Anexar Documento à Obra")}
               </h3>
               <button
                 type="button"
@@ -1600,7 +1620,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
 
             <form onSubmit={handleSaveDocument}>
               <div className="flat-form-group">
-                <label>Nome do Documento *</label>
+                <label>{t("Nome do Documento *")}</label>
                 <input
                   type="text"
                   required
@@ -1611,20 +1631,20 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
               </div>
 
               <div className="flat-form-group">
-                <label>Tipo de Documento *</label>
+                <label>{t("Tipo de Documento *")}</label>
                 <select value={docType} onChange={(e) => setDocType(e.target.value)}>
-                  <option value="Contrato de Empreitada">Contrato de Empreitada</option>
-                  <option value="Orçamento Detalhado">Orçamento Detalhado</option>
-                  <option value="Alvará / Licença">Alvará / Licença Camarária</option>
-                  <option value="Projeto de Arquitetura">Projeto de Arquitetura / Plantas</option>
-                  <option value="Certificado Energético">Certificado Energético / Segurança</option>
-                  <option value="Aditamento / Auto">Aditamento / Auto de Medição</option>
-                  <option value="Outro Documento">Outro Documento</option>
+                  <option value="Contrato de Empreitada">{t("Contrato de Empreitada")}</option>
+                  <option value="Orçamento Detalhado">{t("Orçamento Detalhado")}</option>
+                  <option value="Alvará / Licença">{t("Alvará / Licença Camarária")}</option>
+                  <option value="Projeto de Arquitetura">{t("Projeto de Arquitetura / Plantas")}</option>
+                  <option value="Certificado Energético">{t("Certificado Energético / Segurança")}</option>
+                  <option value="Aditamento / Auto">{t("Aditamento / Auto de Medição")}</option>
+                  <option value="Outro Documento">{t("Outro Documento")}</option>
                 </select>
               </div>
 
               <div className="flat-form-group">
-                <label style={{ display: 'block', marginBottom: 6 }}>Ficheiro do Documento (Upload)</label>
+                <label style={{ display: 'block', marginBottom: 6 }}>{t("Ficheiro do Documento (Upload)")}</label>
                 {docFileUrl ? (
                   <div
                     style={{
@@ -1704,7 +1724,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                     </div>
                     <div>
                       <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--primary)' }}>
-                        {uploadingDoc ? 'A enviar ficheiro para a nuvem...' : 'Clique para carregar o ficheiro (PDF ou Imagem)'}
+                        {uploadingDoc ? t("A enviar ficheiro para a nuvem...") : t("Clique para carregar o ficheiro (PDF ou Imagem)")}
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
                         Upload direto do seu dispositivo
@@ -1721,7 +1741,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                   onClick={() => setDocModalOpen(false)}
                   disabled={savingDoc}
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button
                   type="submit"
@@ -1729,7 +1749,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                   disabled={savingDoc || uploadingDoc}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 >
-                  {savingDoc ? 'A guardar...' : 'Anexar à Obra'}
+                  {savingDoc ? t("A guardar...") : t("Anexar à Obra")}
                 </button>
               </div>
             </form>
@@ -1746,7 +1766,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             <div className="flat-modal-header">
               <h3 className="flat-modal-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Boxes size={18} color="var(--primary)" />
-                Alocar Material do Armazém Central
+                {t("Alocar Material do Armazém Central")}
               </h3>
               <button
                 type="button"
@@ -1760,7 +1780,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
 
             <form onSubmit={handleAllocateMaterial}>
               <div className="flat-form-group">
-                <label>Selecionar Material / Ferramenta do Armazém *</label>
+                <label>{t("Selecionar Material / Ferramenta do Armazém *")}</label>
                 <select
                   required
                   value={selectedStockItemId}
@@ -1769,12 +1789,12 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                     setAllocateQty(1);
                   }}
                 >
-                  <option value="">Selecione o material...</option>
+                  <option value="">{t("Selecione o material...")}</option>
                   {warehouseStock
                     .filter((i) => i.available_quantity > 0)
                     .map((item) => (
                       <option key={item.id} value={item.id}>
-                        {item.name} ({item.category}) — Disponível: {item.available_quantity} un.
+                        {item.name} ({item.category}) — Disponível: {item.available_quantity}{' '}{t("un.")}
                       </option>
                     ))}
                 </select>
@@ -1807,14 +1827,14 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                   onClick={() => setAllocateModalOpen(false)}
                   disabled={allocatingMat}
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button
                   type="submit"
                   className="btn-flat-primary"
                   disabled={allocatingMat || !selectedStockItemId}
                 >
-                  {allocatingMat ? 'A alocar...' : 'Confirmar Alocação'}
+                  {allocatingMat ? t("A alocar...") : t("Confirmar Alocação")}
                 </button>
               </div>
             </form>
@@ -1831,7 +1851,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
             <div className="flat-modal-header">
               <h3 className="flat-modal-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <ArrowRightLeft size={18} color="var(--primary)" />
-                Devolver Material ao Armazém
+                {t("Devolver Material ao Armazém")}
               </h3>
               <button
                 type="button"
@@ -1849,12 +1869,12 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                   {selectedReturnItem.name}
                 </strong>
                 <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  Alocado atualmente nesta obra: <strong>{selectedReturnItem.allocated_quantity} un.</strong>
+                  Alocado atualmente nesta obra: <strong>{selectedReturnItem.allocated_quantity}{' '}{t("un.")}</strong>
                 </span>
               </div>
 
               <div className="flat-form-group">
-                <label>Quantidade a Devolver *</label>
+                <label>{t("Quantidade a Devolver *")}</label>
                 <input
                   type="number"
                   min={1}
@@ -1872,14 +1892,14 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                   onClick={() => setReturnModalOpen(false)}
                   disabled={returningMat}
                 >
-                  Cancelar
+                  {t("Cancelar")}
                 </button>
                 <button
                   type="submit"
                   className="btn-flat-primary"
                   disabled={returningMat}
                 >
-                  {returningMat ? 'A devolver...' : 'Confirmar Devolução'}
+                  {returningMat ? t("A devolver...") : t("Confirmar Devolução")}
                 </button>
               </div>
             </form>

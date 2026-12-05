@@ -1,3 +1,4 @@
+import { useLanguage } from '../../context/LanguageContext';
 import React, { useState, useEffect } from 'react';
 import { Building2, Calendar, Clock, ArrowRightLeft, Square, X, CheckCircle2 } from 'lucide-react';
 import { Team, ConstructionSite, EmployeeProfile } from '../../types';
@@ -29,6 +30,7 @@ export const TeamAllocationModal: React.FC<TeamAllocationModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const { t } = useLanguage();
   const todayStr = new Date().toISOString().slice(0, 10);
   const activeSites = sites.filter((s) => s.status !== 'concluida');
 
@@ -332,7 +334,7 @@ export const TeamAllocationModal: React.FC<TeamAllocationModalProps> = ({
                 <div className="flat-form-group">
                   <label style={{ fontSize: 12, fontWeight: 700 }}>
                     <Calendar size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-                    Data de Início *
+                    {t("Data de Início *")}
                   </label>
                   <input
                     type="date"
@@ -451,7 +453,7 @@ export const TeamAllocationModal: React.FC<TeamAllocationModalProps> = ({
                 ? 'Confirmar Fim de Alocação'
                 : mode === 'transfer'
                 ? 'Confirmar Transferência'
-                : 'Confirmar Alocação'}
+                : t("Confirmar Alocação")}
             </button>
           </div>
         </form>

@@ -2,14 +2,15 @@ const crypto = require('crypto');
 
 const ALLOWED_FOLDERS = new Set([
   'castello_profiles',
+  'castello_personal_avatar',
   'castello_company',
   'castello_docs',
   'castello_sites',
   'castello_vehicles',
   'castello_vehicle_reports',
-  'castello_receipts',
+
   'castello_tarefas',
-  'castello_justifications',
+
 ]);
 
 const ALLOWED_FORMATS = 'jpg,jpeg,png,webp,pdf';
@@ -42,37 +43,39 @@ function isOriginAllowed(origin) {
   return false;
 }
 
-async function verifySupabaseJwt(authHeader) {
+async function verifySupabaseJwt(authHeader, env) {
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return null;
   }
   const token = authHeader.slice(7).trim();
   if (!token || token.length < 20) return null;
 
-  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const supabaseUrl = env.SUPABASE_URL || env.VITE_SUPABASE_URL;
   const supabaseKey =
-    process.env.SUPABASE_ANON_KEY ||
-    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.VITE_SUPABASE_ANON_KEY;
+    env.SUPABASE_ANON_KEY ||
+    env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    env.VITE_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseKey) {
     throw new Error('SUPABASE_AUTH_CONFIG_MISSING');
   }
 
-  const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    method: 'GET',
+  const res = await fetch(`${supabaseUrl}/rest/v1/rpc/member_context`, {
+    method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
       apikey: supabaseKey,
+      'Content-Type': 'application/json',
     },
+    body: '{}',
   });
 
   if (!res.ok) return null;
   const user = await res.json();
-  return user && user.id ? user : null;
+  return user?.active && user.id ? user : null;
 }
 
-module.exports = async function handler(req, res) {
+async function signCloudinary(req, res, env) {
   const origin = req.headers.origin;
   if (origin && isOriginAllowed(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -95,9 +98,9 @@ module.exports = async function handler(req, res) {
 
   try {
     // 1. Valida credenciais obrigatórias no ambiente (fail-fast, sem fallback hardcoded)
-    const secret = process.env.CLOUDINARY_API_SECRET;
-    const apiKey = process.env.CLOUDINARY_API_KEY;
-    const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+    const secret = env.CLOUDINARY_API_SECRET;
+    const apiKey = env.CLOUDINARY_API_KEY;
+    const cloudName = env.CLOUDINARY_CLOUD_NAME;
 
     if (!secret || !apiKey || !cloudName) {
       console.error('Cloudinary environment variables are not configured.');
@@ -105,7 +108,7 @@ module.exports = async function handler(req, res) {
     }
 
     // 2. Exige autenticação JWT válida via Supabase Auth
-    const authUser = await verifySupabaseJwt(req.headers.authorization);
+    const authUser = await verifySupabaseJwt(req.headers.authorization, env);
     if (!authUser) {
       return res.status(401).json({ error: 'Autenticação obrigatória para assinar uploads.' });
     }
@@ -121,9 +124,19 @@ module.exports = async function handler(req, res) {
       return res.status(400).json({ error: 'Pasta de destino inválida ou não permitida.' });
     }
 
+    const personalAvatar = cleanFolder === 'castello_personal_avatar';
+    const fieldFolders = ['castello_profiles','castello_sites','castello_vehicles','castello_vehicle_reports','castello_tarefas'];
+    const mayUploadAvatar = ['patrao', 'administrativo'].includes(authUser.role)
+      && /^[a-f0-9-]{36}$/i.test(authUser.id);
+    if (personalAvatar ? !mayUploadAvatar
+      : authUser.role === 'administrativo' || (authUser.role === 'funcionario' && !fieldFolders.includes(cleanFolder))) {
+      return res.status(403).json({error:'Envio não autorizado para este perfil.'});
+    }
+    const folder = personalAvatar ? 'castello_personal_avatars/' + authUser.id : cleanFolder;
+    const allowedFormats = personalAvatar ? 'jpg,jpeg,png,webp' : ALLOWED_FORMATS;
     // 4. Gera assinatura SHA-1 com parâmetros ordenados alfabeticamente + formatos permitidos
     const timestamp = Math.floor(Date.now() / 1000);
-    const paramsToSign = `allowed_formats=${ALLOWED_FORMATS}&folder=${cleanFolder}&timestamp=${timestamp}`;
+    const paramsToSign = `allowed_formats=${allowedFormats}&folder=${folder}&timestamp=${timestamp}`;
     const signature = crypto
       .createHash('sha1')
       .update(paramsToSign + secret)
@@ -134,11 +147,14 @@ module.exports = async function handler(req, res) {
       timestamp,
       api_key: apiKey,
       cloud_name: cloudName,
-      folder: cleanFolder,
-      allowed_formats: ALLOWED_FORMATS,
+      folder,
+      allowed_formats: allowedFormats,
     });
   } catch (error) {
     console.error('Error signing Cloudinary request:', error.message || error);
     return res.status(500).json({ error: 'Failed to generate upload signature' });
   }
-};
+}
+
+module.exports = (req, res) => signCloudinary(req, res, process.env);
+module.exports.signCloudinary = signCloudinary;

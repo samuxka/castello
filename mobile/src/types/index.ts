@@ -8,7 +8,7 @@ export interface Company {
   name: string;
   tax_id?: string | null;
   owner_email: string;
-  password_hash: string;
+  password_hash?: string;
   phone?: string | null;
   logo_url?: string | null;
   theme_color?: string | null;

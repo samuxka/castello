@@ -43,6 +43,9 @@ Sistema completo de picagem de ponto para construção civil e equipes externas,
 ## 🚀 Como Executar
 
 ### 1. Painel Web do Patrão
+
+Para entrar com e-mail e senha no ambiente local, use um widget Cloudflare Turnstile de desenvolvimento que permita o hostname aberto no navegador. Configure a chave pública em `VITE_TURNSTILE_SITE_KEY` e a chave secreta em `TURNSTILE_SECRET`, ambas do mesmo widget. Guarde os valores em `web/.env.local` e reinicie o Vite depois de salvar. O arquivo `web/.env.example` lista as variáveis.
+
 ```bash
 cd web
 npm install

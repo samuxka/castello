@@ -1,3 +1,4 @@
+import { useLanguage } from './LanguageContext';
 import React, { createContext, useContext, useState, useCallback, ReactNode, useEffect } from 'react';
 import { AlertTriangle, CheckCircle2, Info, Trash2, X, XCircle, ShieldCheck } from 'lucide-react';
 
@@ -57,6 +58,7 @@ interface DialogState {
 }
 
 export function DialogProvider({ children }: { children: ReactNode }) {
+  const { t } = useLanguage();
   const [dialogState, setDialogState] = useState<DialogState>({
     isOpen: false,
     isConfirm: false,
@@ -211,7 +213,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                       margin: '0 0 6px 0',
                     }}
                   >
-                    {dialogState.title}
+                    {t(dialogState.title)}
                   </h3>
                   <p
                     style={{
@@ -222,7 +224,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                       whiteSpace: 'pre-wrap',
                     }}
                   >
-                    {dialogState.message}
+                    {t(dialogState.message)}
                   </p>
                 </div>
               </div>
@@ -253,7 +255,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                     cursor: 'pointer',
                   }}
                 >
-                  {dialogState.cancelText}
+                  {t(dialogState.cancelText)}
                 </button>
               )}
 
@@ -272,7 +274,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                   color: '#ffffff',
                 }}
               >
-                {dialogState.confirmText}
+                {t(dialogState.confirmText)}
               </button>
             </div>
           </div>

@@ -4,6 +4,8 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  ClipboardCheck,
+  Languages,
   KeyRound,
   Loader2,
   Lock,
@@ -12,6 +14,7 @@ import {
   Palette,
   Phone,
   Save,
+  ShieldCheck,
   Sun,
   Trash2,
   Upload,
@@ -26,6 +29,19 @@ import {
 } from '../lib/supabase';
 import { uploadImageToCloudinary } from '../lib/cloudinary';
 import { IMAGE_MIME_TYPES, validateUploadFile } from '../lib/urlSafety';
+
+import { AccessSettings } from './AccessSettings';
+import { useMember } from '../lib/access';
+import { SettingsTabs } from '../components/SettingsTabs';
+import { LanguageSelect, useLanguage } from '../context/LanguageContext';
+
+const settingsTabs = [
+  { id: 'empresa', label: 'Empresa', icon: Building2 },
+  { id: 'acessos', label: 'Usuários e acessos', icon: ShieldCheck },
+  { id: 'aparencia', label: 'Aparência', icon: Palette },
+  { id: 'seguranca', label: 'Segurança', icon: Lock },
+] as const;
+type SettingsTab = typeof settingsTabs[number]['id'];
 
 interface SettingsPageProps {
   company: Company;
@@ -75,6 +91,12 @@ export function SettingsPage({
   onAccountDeleted,
   showNotice,
 }: SettingsPageProps) {
+  const member = useMember();
+  const { t } = useLanguage();
+  const [selectedTab, setSelectedTab] = useState<SettingsTab>('empresa');
+  const canManageAccess = member?.role === 'patrao' && member.active;
+  const availableTabs = settingsTabs.filter(tab => tab.id !== 'acessos' || canManageAccess);
+  const activeTab = availableTabs.some(tab => tab.id === selectedTab) ? selectedTab : 'empresa';
   // Dados básicos
   const [name, setName] = useState(company.name || '');
   const [phone, setPhone] = useState(company.phone || '');
@@ -253,7 +275,7 @@ export function SettingsPage({
 
   const handleDeleteAccount = async () => {
     if (deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR') {
-      alert('Para confirmar, digite EXCLUIR no campo indicado.');
+      alert(t('Para confirmar, digite EXCLUIR no campo indicado.'));
       return;
     }
 
@@ -267,18 +289,16 @@ export function SettingsPage({
   };
 
   return (
-    <div style={{ maxWidth: 760, margin: '0 auto', width: '100%' }}>
-      {/* Cabeçalho */}
-      <div style={{ marginBottom: 24 }}>
-        <h1 style={{ fontSize: 24, fontWeight: 800, color: 'var(--text-main)', letterSpacing: -0.5 }}>
-          Configurações da Empresa
-        </h1>
-        <p style={{ fontSize: 14, color: 'var(--text-muted)', marginTop: 2 }}>
-          Altere a logo da sua firma, o nome cadastrado ou sua senha de acesso.
-        </p>
-      </div>
+    <div className="settings-page">
+      <header className="settings-heading"><h1>{t("Configurações")}</h1></header>
+      <SettingsTabs scope="settings" label={t("Configurações")} tabs={availableTabs} active={activeTab} onChange={setSelectedTab} />
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      {canManageAccess && <section id="settings-panel-acessos" role="tabpanel" aria-labelledby="settings-tab-acessos"
+        className="settings-content settings-content--wide" hidden={activeTab !== 'acessos'}>
+        {activeTab === 'acessos' && <AccessSettings />}
+      </section>}
+      <section id="settings-panel-empresa" role="tabpanel" aria-labelledby="settings-tab-empresa"
+        className="settings-content" hidden={activeTab !== 'empresa'}>
         {/* BLOCO 1: LOGO E DADOS DA FIRMA */}
         <div
           style={{
@@ -292,7 +312,7 @@ export function SettingsPage({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 18 }}>
             <Building2 size={20} color="var(--primary)" />
             <h2 style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-main)' }}>
-              1. Logo e Nome da Firma
+              {t("Dados da empresa")}
             </h2>
           </div>
 
@@ -331,7 +351,7 @@ export function SettingsPage({
                 {logoUrl ? (
                   <img
                     src={logoUrl}
-                    alt="Logo"
+                    alt={t("Logo")}
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                 ) : (
@@ -342,10 +362,10 @@ export function SettingsPage({
               {/* Botões de Ação para a Logo */}
               <div style={{ flex: 1, minWidth: 200 }}>
                 <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>
-                  Logotipo da Empresa
+                  {t("Logotipo da Empresa")}
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 12 }}>
-                  Esta imagem vai aparecer no topo da página e nos relatórios.
+                  {t("Esta imagem vai aparecer no topo da página e nos relatórios.")}
                 </div>
 
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -367,12 +387,12 @@ export function SettingsPage({
                     {uploadingLogo ? (
                       <>
                         <Loader2 size={15} className="spinner" style={{ animation: 'spin 1s linear infinite' }} />
-                        A carregar para a nuvem...
+                        {t("A carregar para a nuvem...")}
                       </>
                     ) : (
                       <>
                         <Upload size={15} />
-                        Escolher Foto do Computador
+                        {t("Escolher Foto do Computador")}
                       </>
                     )}
                     <input
@@ -391,8 +411,7 @@ export function SettingsPage({
                       style={{ fontSize: 12, padding: '8px 12px', color: '#dc2626' }}
                       onClick={handleRemoveLogo}
                       disabled={uploadingLogo}
-                    >
-                      Remover Foto
+                    >{t("Remover Foto")}
                     </button>
                   )}
                 </div>
@@ -402,7 +421,7 @@ export function SettingsPage({
             {/* Campos de Nome e Telefone */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 20 }}>
               <div className="flat-form-group">
-                <label style={{ fontSize: 13, fontWeight: 700 }}>Nome da Empresa / Construtora *</label>
+                <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Nome da Empresa / Construtora *")}</label>
                 <input
                   type="text"
                   required
@@ -415,7 +434,7 @@ export function SettingsPage({
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 13, fontWeight: 700 }}>Telefone / WhatsApp</label>
+                  <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Telefone / WhatsApp")}</label>
                   <input
                     type="text"
                     placeholder="Ex: +351 900 000 000"
@@ -426,10 +445,10 @@ export function SettingsPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 13, fontWeight: 700 }}>NIF / CNPJ Fiscal</label>
+                  <label style={{ fontSize: 13, fontWeight: 700 }}>{t("NIF / CNPJ Fiscal")}</label>
                   <input
                     type="text"
-                    placeholder="Número fiscal (opcional)"
+                    placeholder={t("Número fiscal (opcional)")}
                     value={taxId}
                     onChange={(e) => setTaxId(e.target.value)}
                     style={{ padding: '10px 14px' }}
@@ -454,11 +473,65 @@ export function SettingsPage({
               }}
             >
               <Save size={18} />
-              {saving ? 'Salvando...' : 'Salvar Informações da Empresa'}
+              {saving ? t("Salvando...") : t("Salvar Informações da Empresa")}
             </button>
           </form>
         </div>
+        <div className="content-panel" style={{ marginTop: 20}}>
+          <h2>{t('Idioma')}</h2>
+          <p className="view-description">{t('Escolha o idioma do painel.')}</p>
+          <LanguageSelect />
+        </div>
+        <div
+          className="content-panel"
+          style={{
+            padding: 20,
+            borderRadius: 8,
+            marginTop: 20,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+          }}
+        >
+          <div>
+            <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-main)' }}>{t("Documentos Legais Públicos")}
+            </div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>{t("Consulte a Política de Privacidade (RGPD / LGPD) e os Termos de Serviço oficiais da plataforma Castello.")}
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <a
+              href="/privacidade"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState({}, '', '/privacidade');
+                window.dispatchEvent(new PopStateEvent('popstate'));
+              }}
+              className="btn-flat-secondary"
+              style={{ textDecoration: 'none', fontSize: 13, fontWeight: 600 }}
+            >
+              {t("Política de Privacidade")}
+            </a>
+            <a
+              href="/termos"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState({}, '', '/termos');
+                window.dispatchEvent(new PopStateEvent('popstate'));
+              }}
+              className="btn-flat-secondary"
+              style={{ textDecoration: 'none', fontSize: 13, fontWeight: 600 }}
+            >
+              {t("Termos de Serviço")}
+            </a>
+          </div>
+        </div>
 
+      </section>
+      <section id="settings-panel-aparencia" role="tabpanel" aria-labelledby="settings-tab-aparencia"
+        className="settings-content" hidden={activeTab !== 'aparencia'}>
         {/* BLOCO 2: PERSONALIZAÇÃO DE TEMA */}
         <div
           style={{
@@ -472,17 +545,16 @@ export function SettingsPage({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
             <Palette size={20} color="var(--primary)" />
             <h2 style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-main)' }}>
-              2. Tema e Cores da Firma
+              {t("Tema e cores")}
             </h2>
           </div>
-          <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 20 }}>
-            Escolha a cor principal e o modo visual do sistema. Todas as telas e botões se adaptam imediatamente.
+          <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 20 }}>{t("Escolha a cor principal e o modo visual do sistema. Todas as telas e botões se adaptam imediatamente.")}
           </p>
 
           {/* Seletor de Modo: Claro / Escuro */}
           <div style={{ marginBottom: 22 }}>
             <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 10, color: 'var(--text-main)' }}>
-              Modo de Visualização
+              {t("Modo de Visualização")}
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <button
@@ -505,7 +577,7 @@ export function SettingsPage({
                 }}
               >
                 <Moon size={18} />
-                <span>Modo Escuro (Dark)</span>
+                <span>{t("Modo Escuro (Dark)")}</span>
                 {themeMode === 'dark' && <Check size={16} />}
               </button>
 
@@ -529,7 +601,7 @@ export function SettingsPage({
                 }}
               >
                 <Sun size={18} />
-                <span>Modo Claro (Light)</span>
+                <span>{t("Modo Claro (Light)")}</span>
                 {themeMode === 'light' && <Check size={16} />}
               </button>
             </div>
@@ -537,8 +609,7 @@ export function SettingsPage({
 
           {/* Seletor de Cores: Azul, Vermelho, Verde, Amarelo, Laranja */}
           <div>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 10, color: 'var(--text-main)' }}>
-              Cor Principal da Interface (5 Temas Pré-definidos)
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 10, color: 'var(--text-main)' }}>{t("Cor Principal da Interface (5 Temas Pré-definidos)")}
             </label>
             <div
               style={{
@@ -547,14 +618,14 @@ export function SettingsPage({
                 gap: 12,
               }}
             >
-              {THEMES_LIST.map((t) => {
-                const isSelected = themeColor === t.id;
-                const activeColor = themeMode === 'dark' ? t.darkHex : t.lightHex;
+              {THEMES_LIST.map((colorTheme) => {
+                const isSelected = themeColor === colorTheme.id;
+                const activeColor = themeMode === 'dark' ? colorTheme.darkHex : colorTheme.lightHex;
                 return (
                   <button
-                    key={t.id}
+                    key={colorTheme.id}
                     type="button"
-                    onClick={() => handleApplyColor(t.id)}
+                    onClick={() => handleApplyColor(colorTheme.id)}
                     style={{
                       padding: '14px 10px',
                       borderRadius: 10,
@@ -586,10 +657,10 @@ export function SettingsPage({
                     </div>
                     <div>
                       <div style={{ fontSize: 13, fontWeight: 700, color: isSelected ? 'var(--primary)' : 'var(--text-main)' }}>
-                        {t.name}
+                        {t(colorTheme.name)}
                       </div>
                       <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                        {t.desc}
+                        {t(colorTheme.desc)}
                       </div>
                     </div>
                   </button>
@@ -599,6 +670,9 @@ export function SettingsPage({
           </div>
         </div>
 
+      </section>
+      <section id="settings-panel-seguranca" role="tabpanel" aria-labelledby="settings-tab-seguranca"
+        className="settings-content settings-content--stacked" hidden={activeTab !== 'seguranca'}>
         {/* BLOCO 3: MUDAR SENHA */}
         <div
           style={{
@@ -612,22 +686,21 @@ export function SettingsPage({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
             <KeyRound size={20} color="var(--primary)" />
             <h2 style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-main)' }}>
-              3. Alterar sua Senha de Acesso
+              {t("Alterar senha")}
             </h2>
           </div>
 
-          <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>
-            Seu e-mail de acesso é: <strong>{company.owner_email}</strong>
+          <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>{t("Seu e-mail de acesso é:")}{' '}<strong>{company.owner_email}</strong>
           </div>
 
           <form onSubmit={handleChangePassword}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 18 }}>
               <div className="flat-form-group">
-                <label style={{ fontSize: 13, fontWeight: 700 }}>Senha Atual</label>
+                <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Senha Atual")}</label>
                 <input
                   type="password"
                   required
-                  placeholder="Digite a senha que você usa hoje"
+                  placeholder={t("Digite a senha que você usa hoje")}
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   style={{ padding: '10px 14px' }}
@@ -636,11 +709,11 @@ export function SettingsPage({
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 13, fontWeight: 700 }}>Nova Senha</label>
+                  <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Nova Senha")}</label>
                   <input
                     type="password"
                     required
-                    placeholder="Mínimo de 6 letras ou números"
+                    placeholder={t("Mínimo de 6 letras ou números")}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     style={{ padding: '10px 14px' }}
@@ -648,11 +721,11 @@ export function SettingsPage({
                 </div>
 
                 <div className="flat-form-group">
-                  <label style={{ fontSize: 13, fontWeight: 700 }}>Confirmar Nova Senha</label>
+                  <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Confirmar Nova Senha")}</label>
                   <input
                     type="password"
                     required
-                    placeholder="Repita a nova senha"
+                    placeholder={t("Repita a nova senha")}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     style={{ padding: '10px 14px' }}
@@ -675,7 +748,7 @@ export function SettingsPage({
               }}
             >
               <Lock size={16} />
-              {savingPassword ? 'Alterando senha...' : 'Atualizar Minha Senha'}
+              {savingPassword ? t("Alterando senha...") : t("Atualizar Minha Senha")}
             </button>
           </form>
         </div>
@@ -696,10 +769,9 @@ export function SettingsPage({
         >
           <div>
             <div style={{ fontSize: 14, fontWeight: 700, color: '#dc2626' }}>
-              Excluir Conta da Empresa
+              {t("Excluir Conta da Empresa")}
             </div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-              Apaga permanentemente os dados, obras e registros desta firma.
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{t("Apaga permanentemente os dados, obras e registros desta firma.")}
             </div>
           </div>
 
@@ -724,226 +796,29 @@ export function SettingsPage({
             }}
           >
             <Trash2 size={16} />
-            Excluir Conta
+            {t("Excluir Conta")}
           </button>
         </div>
-      </div>
-
-      {/* Perfil do Questionário de Onboarding & Registo de Aceite de Termos e Privacidade */}
-      <div
-        style={{
-          padding: 24,
-          borderRadius: 12,
-          backgroundColor: 'var(--bg-card)',
-          border: '1px solid var(--border-color)',
-          boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
-          marginTop: 24,
-          marginBottom: 24,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-          <CheckCircle2 size={20} color="var(--primary)" />
-          <h2 style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-main)' }}>
-            4. Perfil Operacional & Aceite de Termos e Privacidade
-          </h2>
-        </div>
-
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-            gap: 12,
-            marginBottom: 18,
-          }}
-        >
-          <div
-            style={{
-              padding: '12px 14px',
-              borderRadius: 10,
-              backgroundColor: 'var(--bg-card-subtle)',
-              border: '1px solid var(--border-color)',
-            }}
-          >
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-              Área de Atuação
-            </div>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-main)', marginTop: 4 }}>
-              {(company.industry && ONBOARDING_LABELS.industry[company.industry]) ||
-                company.industry ||
-                'Não informado'}
-            </div>
-          </div>
-
-          <div
-            style={{
-              padding: '12px 14px',
-              borderRadius: 10,
-              backgroundColor: 'var(--bg-card-subtle)',
-              border: '1px solid var(--border-color)',
-            }}
-          >
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-              Tempo de Mercado
-            </div>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-main)', marginTop: 4 }}>
-              {(company.years_active && ONBOARDING_LABELS.years_active[company.years_active]) ||
-                company.years_active ||
-                'Não informado'}
-            </div>
-          </div>
-
-          <div
-            style={{
-              padding: '12px 14px',
-              borderRadius: 10,
-              backgroundColor: 'var(--bg-card-subtle)',
-              border: '1px solid var(--border-color)',
-            }}
-          >
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-              Dimensão da Equipa
-            </div>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-main)', marginTop: 4 }}>
-              {(company.team_size && ONBOARDING_LABELS.team_size[company.team_size]) ||
-                company.team_size ||
-                'Não informado'}
-            </div>
-          </div>
-
-          <div
-            style={{
-              padding: '12px 14px',
-              borderRadius: 10,
-              backgroundColor: 'var(--bg-card-subtle)',
-              border: '1px solid var(--border-color)',
-            }}
-          >
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-              Obras em Simultâneo
-            </div>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-main)', marginTop: 4 }}>
-              {(company.active_sites_count &&
-                ONBOARDING_LABELS.active_sites_count[company.active_sites_count]) ||
-                company.active_sites_count ||
-                'Não informado'}
-            </div>
-          </div>
-
-          <div
-            style={{
-              padding: '12px 14px',
-              borderRadius: 10,
-              backgroundColor: 'var(--bg-card-subtle)',
-              border: '1px solid var(--border-color)',
-            }}
-          >
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-              Foco Principal no Castello
-            </div>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-main)', marginTop: 4 }}>
-              {(company.primary_goal && ONBOARDING_LABELS.primary_goal[company.primary_goal]) ||
-                company.primary_goal ||
-                'Não informado'}
-            </div>
-          </div>
-        </div>
-
-        <div
-          style={{
-            padding: '14px 16px',
-            borderRadius: 10,
-            backgroundColor: 'var(--bg-card-subtle)',
-            border: '1px solid var(--border-color)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: '#16a34a' }}>
-            <CheckCircle2 size={16} color="#16a34a" />
-            <span>
-              Termos de Uso e Política de Privacidade Aceites
-              {company.terms_accepted_at
-                ? ` em ${new Date(company.terms_accepted_at).toLocaleString('pt-PT')}`
-                : company.created_at
-                ? ` (${new Date(company.created_at).toLocaleDateString('pt-PT')})`
-                : ''}
-            </span>
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            O registo de consentimento contratual (Termos de Serviço) e de proteção de dados (Política de Privacidade RGPD/LGPD) encontra-se ativo e vinculado a esta firma.
-          </div>
-        </div>
-      </div>
-
-      {/* Documentos Legais Públicos */}
-      <div
-        className="content-panel"
-        style={{
-          padding: 20,
-          borderRadius: 8,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
-        <div>
-          <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-main)' }}>
-            Documentos Legais Públicos
-          </div>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
-            Consulte a Política de Privacidade (RGPD / LGPD) e os Termos de Serviço oficiais da plataforma Castello.
-          </div>
-        </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <a
-            href="/privacidade"
-            onClick={(e) => {
-              e.preventDefault();
-              window.history.pushState({}, '', '/privacidade');
-              window.dispatchEvent(new PopStateEvent('popstate'));
-            }}
-            className="btn-flat-secondary"
-            style={{ textDecoration: 'none', fontSize: 13, fontWeight: 600 }}
-          >
-            Política de Privacidade
-          </a>
-          <a
-            href="/termos"
-            onClick={(e) => {
-              e.preventDefault();
-              window.history.pushState({}, '', '/termos');
-              window.dispatchEvent(new PopStateEvent('popstate'));
-            }}
-            className="btn-flat-secondary"
-            style={{ textDecoration: 'none', fontSize: 13, fontWeight: 600 }}
-          >
-            Termos de Serviço
-          </a>
-        </div>
-      </div>
+      </section>
 
       {/* Modal de Confirmação */}
       {deleteModalOpen && (
         <div className="flat-modal-backdrop">
           <div className="flat-modal-box" style={{ maxWidth: 420 }}>
             <div className="flat-modal-header">
-              <h3 className="flat-modal-title" style={{ color: '#dc2626' }}>
-                Tem certeza que deseja excluir?
+              <h3 className="flat-modal-title" style={{ color: '#dc2626' }}>{t("Tem certeza que deseja excluir?")}
               </h3>
             </div>
 
             <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 10, lineHeight: 1.5 }}>
-              Essa ação não pode ser desfeita. Para confirmar a exclusão da conta de <strong>{company.name}</strong>, digite a palavra <strong>EXCLUIR</strong>:
+              {t('Essa ação não pode ser desfeita. Para confirmar a exclusão da conta de {company}, digite EXCLUIR.', { company: company.name })}
             </p>
 
             <div style={{ marginTop: 14, marginBottom: 18 }}>
               <input
                 type="text"
                 autoFocus
-                placeholder="Digite EXCLUIR"
+                placeholder={t('Digite EXCLUIR')}
                 value={deleteConfirmText}
                 onChange={(e) => setDeleteConfirmText(e.target.value)}
                 style={{
@@ -963,7 +838,7 @@ export function SettingsPage({
                 className="btn-flat-secondary"
                 onClick={() => setDeleteModalOpen(false)}
               >
-                Cancelar
+                {t("Cancelar")}
               </button>
 
               <button
@@ -980,8 +855,7 @@ export function SettingsPage({
                   cursor: deleteConfirmText.trim().toUpperCase() === 'EXCLUIR' ? 'pointer' : 'not-allowed',
                   opacity: deleteConfirmText.trim().toUpperCase() === 'EXCLUIR' ? 1 : 0.5,
                 }}
-              >
-                Confirmar Exclusão
+              >{t("Confirmar Exclusão")}
               </button>
             </div>
           </div>
