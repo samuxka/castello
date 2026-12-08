@@ -30,8 +30,18 @@ export const fieldLabels:Record<string,string>={id:'Identificador',full_name:'No
  role_id:'Cargo',department_id:'Departamento',content:'Mensagem',created_at:'Criado em',hourly_rate:'Valor por hora',budget:'Orçamento',
  date:'Data',quantity:'Quantidade',description:'Descrição',event_date:'Data do evento',reason:'Motivo'};
 export const label=(key:string)=>fieldLabels[key]||key.replace(/_/g,' ');
-export async function sendInvitation(data:Record<string,unknown>) {
-  const {data:{session}}=await client().auth.getSession();
-  const response=await fetch('/api/invite-member',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session?.access_token},body:JSON.stringify(data)});
-  if(!response.ok) throw new Error((await response.json()).error || 'Falha ao enviar convite.');
+export async function sendInvitation(data: Record<string, unknown>) {
+  const { data: { session } } = await client().auth.getSession();
+  if (!session) throw new Error('Entre novamente para enviar o convite.');
+
+  const response = await fetch('/api/invite-member', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
+    body: JSON.stringify(data),
+  });
+  const result: { id?: unknown; error?: unknown } | null = await response.json().catch(() => null);
+  if (response.ok && typeof result?.id === 'string') return;
+
+  const message = typeof result?.error === 'string' ? result.error : 'O serviço de convites está indisponível. Tente novamente.';
+  throw new Error(message);
 }

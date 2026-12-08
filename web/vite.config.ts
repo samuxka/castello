@@ -41,8 +41,8 @@ export default defineConfig(({ mode }) => {
       {
         name: 'api-invite-member-dev',
         configureServer(server) {
-          const inviteHandlerPath = require.resolve('../api/invite-member.js');
-          const inviteTemplatePath = require.resolve('../server/invitation-email.js');
+          const inviteHandlerPath = require.resolve('./server/invite-member.cjs');
+          const inviteTemplatePath = require.resolve('./server/invitation-email.cjs');
           const inviteEnv = { ...env, ...process.env };
           // Use the same Supabase project as the browser during local testing.
           inviteEnv.SUPABASE_URL = inviteEnv.VITE_SUPABASE_URL;

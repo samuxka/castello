@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import handler from '../../api/invite-member.js';
+import rootHandler from '../../api/invite-member.js';
+import handler from '../../web/api/invite-member.js';
 
 const req={method:'POST',headers:{authorization:'Bearer test-user'},body:{name:'Maria',email:'maria@test.invalid',role_id:'role'}};
 function response(){
@@ -10,9 +11,11 @@ function response(){
 const settings={SUPABASE_URL:'https://test.invalid',SUPABASE_ANON_KEY:'test-public',RESEND_API_KEY:'test-mail',
  INVITATION_FROM:'Castello <test@test.invalid>',APP_ORIGIN:'https://castello.test.invalid'};
 test('Convites HTTP e contrato com o provedor de e-mail',async t=>{
+  assert.equal(handler,rootHandler);
   Object.assign(process.env,settings);
   await t.test('Exige autenticação antes de emitir',async()=>{
     const res=response();await handler({...req,headers:{}},res);assert.equal(res.code,401);
+    assert.equal(typeof res.body.error,'string');
   });
   await t.test('Banco recebe hash e e-mail recebe o token correspondente',async t=>{
     let digest,delivery;
