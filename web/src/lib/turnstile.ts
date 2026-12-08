@@ -4,6 +4,13 @@ export const TURNSTILE_SITE_KEY = (
 
 export type TurnstileAction = 'login' | 'signup' | 'password_reset';
 
+const verificationError = 'Falha na verificação de segurança Turnstile. Tente novamente.';
+
+function getVerificationError(error: unknown): string {
+  const message = typeof error === 'object' && error !== null && 'message' in error ? error.message : error;
+  return typeof message === 'string' && message.trim() && message !== '[object Object]' ? message.trim() : verificationError;
+}
+
 export async function verifyTurnstileToken(
   token: string,
   action: TurnstileAction
@@ -25,16 +32,17 @@ export async function verifyTurnstileToken(
     }),
   });
 
-  let payload: { ok?: boolean; error?: string } | null = null;
+  let payload: { ok?: boolean; error?: unknown } | null = null;
   try {
     payload = await response.json();
   } catch {
     payload = null;
   }
 
-  if (!response.ok || !payload?.ok) {
-    throw new Error(
-      payload?.error || 'Falha na verificação de segurança Turnstile. Tente novamente.'
-    );
+  if (response.status === 404) {
+    throw new Error('O servidor de verificação de segurança está indisponível. Tente novamente em instantes.');
+  }
+  if (!response.ok || payload?.ok !== true) {
+    throw new Error(getVerificationError(payload?.error));
   }
 }
