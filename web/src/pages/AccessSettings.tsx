@@ -2,7 +2,7 @@ import { useLanguage } from '../context/LanguageContext';
 import React, { useEffect, useState } from 'react';
 import { Building2, ClipboardList, Copy, Mail, Pencil, Plus, Shield, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { SettingsTabs } from '../components/SettingsTabs';
-import { customConfirm } from '../context/DialogContext';
+import { useDialog } from '../context/DialogContext';
 import { AccessModule, Member, client, rpc, operations, sendInvitation } from '../lib/access';
 import { PersonalPreferences } from './MemberDashboard';
 
@@ -32,6 +32,7 @@ type AccessTab = typeof accessTabs[number]['id'];
 const statusLabels: Record<string, string> = {
   ativo: 'Ativo', suspenso: 'Suspenso', revogado: 'Revogado',
   pendente: 'Pendente', aceito: 'Aceito', expirado: 'Expirado',
+  removido: 'Acesso excluído',
 };
 function inviteStatus(invite: Invite) {
   if (invite.accepted_at) return 'aceito';
@@ -57,6 +58,7 @@ function Empty({ children }: { children: React.ReactNode }) {
 
 export function AccessSettings() {
   const { t, language } = useLanguage();
+  const { confirm: confirmAccessRemoval } = useDialog();
   const [tab, setTab] = useState<AccessTab>('membros');
   const [owner, setOwner] = useState<Member | null>(null);
   const [modules, setModules] = useState<AccessModule[]>([]);
@@ -128,12 +130,15 @@ export function AccessSettings() {
   }
   const manage = (action: string, values: Record<string, unknown>) => rpc('manage_access', { p_action: action, p_data: values });
   const listedMembers = members.filter(member => !member.access_removed_at);
+  const administrativeMembersByEmail = new Map(members.filter(member => member.role === 'administrativo')
+    .map(member => [member.email.trim().toLowerCase(), member]));
+
   async function removeMember(member: Profile) {
-    const confirmed = await customConfirm({
-      title: 'Excluir usuário',
-      message: `${member.full_name} perderá o acesso à empresa e sairá da lista de membros. O histórico será preservado.`,
+    const confirmed = await confirmAccessRemoval({
+      title: 'Excluir acesso',
+      message: t('{name} perderá o acesso à empresa e sairá da lista de membros. O histórico será preservado.', { name: member.full_name }),
       type: 'danger',
-      confirmText: 'Excluir usuário',
+      confirmText: 'Excluir acesso',
       cancelText: 'Cancelar',
     });
     if (!confirmed) return;
@@ -142,7 +147,13 @@ export function AccessSettings() {
       setMembers(previous => previous.map(profile => profile.id === member.id
         ? { ...profile, access_removed_at: new Date().toISOString(), access_status: 'revogado' } : profile));
       setEditingMember('');
-    }, 'Usuário excluído da empresa.');
+    }, t('Acesso excluído. O usuário saiu da lista de membros.'));
+  }
+  function removeAccessButton(member: Profile) {
+    return <button type="button" className="btn-flat-secondary access-danger" disabled={busy}
+      aria-label={t('Excluir acesso de {name}', { name: member.full_name })} onClick={() => void removeMember(member)}>
+      <Trash2 size={14} aria-hidden="true" /> {t('Excluir acesso')}
+    </button>;
   }
   const newEditor = () => setEditor({ id: '', name: '', permissions: [] });
   function changeTab(next: AccessTab) {
@@ -192,9 +203,7 @@ export function AccessSettings() {
                 aria-expanded={editingMember === member.id} onClick={() => setEditingMember(editingMember === member.id ? '' : member.id)}>
                 <Pencil size={14} /> {editingMember === member.id ? t("Fechar") : t("Editar")}
               </button>
-                <button type="button" className="btn-flat-secondary access-danger" disabled={busy} onClick={() => void removeMember(member)}>
-                  <Trash2 size={14} /> {t("Excluir")}
-                </button>
+                {removeAccessButton(member)}
               </div>}
             </div>
             {editingMember === member.id && <form className="access-editor" onSubmit={event => {
@@ -321,11 +330,13 @@ export function AccessSettings() {
         <h4 className="access-list-heading">{t("Convites enviados")}</h4>
         {!invites.length && <Empty>{t("Nenhum convite enviado.")}</Empty>}
         <div className="access-member-list">{invites.map(invite => {
-          const status = inviteStatus(invite);
+          const member = invite.accepted_at ? administrativeMembersByEmail.get(invite.email.trim().toLowerCase()) : undefined;
+          const status = member?.access_removed_at ? 'removido' : inviteStatus(invite);
           return <article className="access-member" key={invite.id}><div className="access-member-row">
             <Identity name={invite.full_name} email={invite.email} />
             <div className="access-member-role"><strong>{roleName(invite.role_id)}</strong><small>{t("Validade até")}{' '}{new Date(invite.expires_at).toLocaleDateString(language)}</small></div>
             <Status value={status} />
+            {member && !member.access_removed_at && <div className="access-toolbar">{removeAccessButton(member)}</div>}
             {(status === 'pendente' || status === 'expirado') && <div className="access-toolbar">
               <button type="button" className="btn-flat-secondary" disabled={busy} onClick={() => void run(
                 () => sendInvitation({ ...invite, name: invite.full_name }), 'Convite reenviado.')}>{t("Reenviar")}</button>
