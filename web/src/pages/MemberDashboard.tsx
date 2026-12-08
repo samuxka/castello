@@ -139,6 +139,7 @@ export function MemberDashboard({member}:{member:Member}){
   }, [searchOpen, visible, searchRevision]);
   const currentPage = pages.find(page => page.tabs.some(module => module.module === selected)) ?? pages[0];
   const current = currentPage?.tabs.find(module => module.module === selected) ?? currentPage?.tabs[0];
+  const canOpenNotifications = visible.some(module => module.module === 'notifications');
   const searchResults: SearchResult[] = [
     ...visible.map(module => ({ key: module.module, title: t(module.label), category: t('Página'),
       open: () => openModule({ module: module.module, page: 0 }) })),
@@ -159,6 +160,7 @@ export function MemberDashboard({member}:{member:Member}){
       }} />
     <main className="main-view main-view--with-topbar">
       <AdminTopbar title={profilePage ? t("Meu perfil") : t(currentPage?.label || 'Painel')} identity={identity} results={searchResults}
+        onOpenNotifications={canOpenNotifications ? () => openModule({ module: 'notifications', page: 0 }) : undefined}
         onOpenProfile={() => setProfilePage(true)} onSearchOpen={() => setSearchOpen(true)} loading={searchLoading} />
       <div className="main-content-area member-workspace">
         {profilePage && <UserProfilePage identity={identity} member={member} onBack={() => setProfilePage(false)} />}

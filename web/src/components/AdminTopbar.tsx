@@ -1,6 +1,6 @@
 import { useLanguage } from '../context/LanguageContext';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronDown, Search, UserRound } from 'lucide-react';
+import { ArrowUpRight, Bell, ChevronDown, Search, UserRound } from 'lucide-react';
 import { searchCompany, indexSearch, SearchResult } from '../lib/globalSearch';
 import { supabase } from '../lib/supabase';
 import { toSafeExternalUrl } from '../lib/urlSafety';
@@ -67,9 +67,10 @@ interface AdminTopbarProps {
   onSearchOpen?: () => void;
   loading?: boolean;
   onOpenProfile?: () => void;
+  onOpenNotifications?: () => void;
 }
 
-export function AdminTopbar({ title, identity, results, onSearchOpen, loading, onOpenProfile }: AdminTopbarProps) {
+export function AdminTopbar({ title, identity, results, onSearchOpen, loading, onOpenProfile, onOpenNotifications }: AdminTopbarProps) {
   const { t } = useLanguage();
   const search = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -85,6 +86,13 @@ export function AdminTopbar({ title, identity, results, onSearchOpen, loading, o
   const index = useMemo(() => indexSearch(results), [results]);
   const matches = useMemo(() => searchCompany(index, query), [index, query]);
   const active = matches[highlight];
+  const hasAccountMenu = Boolean(onOpenProfile || onOpenNotifications);
+
+  function openAccountPage(openPage: () => void) {
+    setProfileOpen(false);
+    profileTrigger.current?.focus();
+    openPage();
+  }
 
   useEffect(() => {
     if (!profileOpen) return;
@@ -176,8 +184,10 @@ export function AdminTopbar({ title, identity, results, onSearchOpen, loading, o
       </div>}
     </div>
     <div className="admin-profile-menu" ref={profileMenu}
-      onPointerEnter={event => { if (onOpenProfile && event.pointerType === 'mouse') setProfileOpen(true); }}
-      onPointerLeave={event => { if (event.pointerType === 'mouse') setProfileOpen(false); }}
+      onPointerEnter={event => { if (hasAccountMenu && event.pointerType === 'mouse') setProfileOpen(true); }}
+      onPointerLeave={event => {
+        if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) setProfileOpen(false);
+      }}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setProfileOpen(false); }}
       onKeyDown={event => {
         if (event.key === 'Escape' && profileOpen) {
@@ -188,19 +198,22 @@ export function AdminTopbar({ title, identity, results, onSearchOpen, loading, o
       }}>
       <button type="button" className="admin-topbar-user" ref={profileTrigger}
         aria-label={identity.name + ' · ' + t('Menu da conta')} aria-expanded={profileOpen} aria-controls={profileOpen ? profileMenuId : undefined}
-        disabled={!onOpenProfile} onClick={event => setProfileOpen(event.detail && window.matchMedia('(hover: hover)').matches ? true : !profileOpen)}>
-        <span>{identity.name}</span>
+        disabled={!hasAccountMenu} onClick={event => setProfileOpen(event.detail && window.matchMedia('(hover: hover)').matches ? true : !profileOpen)}>
+        <span title={identity.name}>{identity.name}</span>
         <span className="admin-topbar-avatar" aria-hidden="true">
           {identity.avatar && brokenAvatar !== identity.avatar
             ? <img src={identity.avatar} alt="" referrerPolicy="no-referrer" onError={() => setBrokenAvatar(identity.avatar)} />
             : identity.name.slice(0, 1).toUpperCase()}
         </span>
-        {onOpenProfile && <ChevronDown className="admin-profile-chevron" size={14} aria-hidden="true" />}
+        {hasAccountMenu && <ChevronDown className="admin-profile-chevron" size={14} aria-hidden="true" />}
       </button>
-      {profileOpen && onOpenProfile && <div className="admin-profile-dropdown" id={profileMenuId}>
-        <button type="button" onClick={() => { setProfileOpen(false); onOpenProfile(); }}>
+      {profileOpen && hasAccountMenu && <div className="admin-profile-dropdown" id={profileMenuId}>
+        {onOpenProfile && <button type="button" onClick={() => openAccountPage(onOpenProfile)}>
           <UserRound size={16} aria-hidden="true" /> {t("Meu perfil")}
-        </button>
+        </button>}
+        {onOpenNotifications && <button type="button" onClick={() => openAccountPage(onOpenNotifications)}>
+          <Bell size={16} aria-hidden="true" /> {t("Notificações")}
+        </button>}
       </div>}
     </div>
   </header>;

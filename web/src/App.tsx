@@ -117,6 +117,7 @@ import { getEffectivePaidAmount, roundCents } from './lib/financialCalculations'
 import { AdminTopbar, usePanelIdentity } from './components/AdminTopbar';
 import { AdminNavigation, type AdminNavItem } from './components/AdminNavigation';
 import { UserProfilePage } from './pages/UserProfilePage';
+import { NotificationsPage } from './pages/NotificationsPage';
 import type { SearchResult } from './lib/globalSearch';
 
 type Page =
@@ -129,12 +130,14 @@ type Page =
   | 'carrinhas'
   | 'calendario'
   | 'configuracoes'
+  | 'notificacoes'
   | 'perfil';
 
 const pageNames: Record<Page, string> = {
   dashboard: 'Dashboard', funcionarios: 'Funcionários', equipas: 'Equipas',
   obras: 'Obras', financeiro: 'Financeiro', inventario: 'Armazém',
   carrinhas: 'Carrinhas', calendario: 'Calendário', configuracoes: 'Configurações', perfil: 'Meu perfil',
+  notificacoes: 'Notificações',
 };
 
 const ownerNavigation: AdminNavItem<Page>[] = [
@@ -1053,7 +1056,7 @@ export default function App() {
   return (
     <div className="app-container">
       <AdminNavigation companyName={activeCompany.name} logoUrl={activeCompany.logo_url}
-        items={ownerNavigation} active={currentPage === 'perfil' ? undefined : selectedSiteForDetail ? 'obras' : currentPage}
+        items={ownerNavigation} active={currentPage === 'perfil' || currentPage === 'notificacoes' ? undefined : selectedSiteForDetail ? 'obras' : currentPage}
         theme={theme} onTheme={toggleThemeMode} onLogout={handleLogout}
         onNavigate={page => {
           setCurrentPage(page);
@@ -1066,10 +1069,11 @@ export default function App() {
 
       <main className={currentPage === 'configuracoes' ? 'main-view' : 'main-view main-view--with-topbar'}>
         {currentPage !== 'configuracoes' && <AdminTopbar
-          title={currentPage === 'perfil' ? t(pageNames.perfil) : selectedSiteForDetail?.name || selectedEmployeeForDetail?.full_name
+          title={currentPage === 'perfil' || currentPage === 'notificacoes' ? t(pageNames[currentPage]) : selectedSiteForDetail?.name || selectedEmployeeForDetail?.full_name
             || (selectedVehicleForDetail && [selectedVehicleForDetail.brand, selectedVehicleForDetail.model, selectedVehicleForDetail.year].filter(Boolean).join(' '))
             || (currentPage === 'equipas' && teamDetailTitle) || t(pageNames[currentPage])}
           identity={identity} results={searchResults} onSearchOpen={loadSearchSources}
+          onOpenNotifications={() => setCurrentPage('notificacoes')}
           onOpenProfile={() => {
             if (currentPage === 'perfil') return;
             setReturnFromProfile(currentPage);
@@ -1104,6 +1108,8 @@ export default function App() {
           {/* DETALHE DA OBRA (Quando o usuário clica numa obra) */}
           {currentPage === 'perfil' ? (
             <UserProfilePage identity={identity} member={member} onBack={() => setCurrentPage(returnFromProfile)} />
+          ) : currentPage === 'notificacoes' ? (
+            <NotificationsPage key={activeCompany.id} companyId={activeCompany.id} profileId={member?.id} />
           ) : selectedSiteForDetail ? (
             <SiteDetailPage
               key={selectedSiteForDetail.id}

@@ -42,6 +42,7 @@ try {
   if (process.argv.includes('--sql-editor')) {
     await script('manual/ativar_rbac.sql');
     await script('migrations/20261204_remove_company_member.sql');
+    await script('migrations/'+migrations.find(file=>file.endsWith('_restore_removed_member_from_invitation.sql')));
   } else for(const file of migrations.filter(x=>x>='20261202')) await script('migrations/'+file);
   await login(oldOwner);assert.equal((await scalar('select member_context()')).company_id,oldCompany);
   const oldFinance=await scalar("select module_rows('finance')");
@@ -174,6 +175,31 @@ try {
   await login(member);
   assert.equal((await scalar('select member_context()')).active,false);
   await assert.rejects(scalar("select module_rows('notifications')"));
+  await assert.rejects(scalar('select accept_invitation($1)',[token]));
+  await login(stranger);
+  await scalar("select manage_access('role.save',$1)",[JSON.stringify({name:'Outro acesso',permissions:['sites.read']})]);
+  const foreignRole=await scalar("select id from company_roles where name='Outro acesso'");
+  const foreignToken=randomUUID();
+  await scalar("select issue_invitation('member@test.invalid','Convidado',$1,null,$2)",
+    [foreignRole,createHash('sha256').update(foreignToken).digest('hex')]);
+  await login(member);
+  await assert.rejects(scalar('select accept_invitation($1)',[foreignToken]), /Conta já vinculada/);
+  await login(owner);
+  await scalar("select manage_access('role.save',$1)",[JSON.stringify({name:'Retorno',permissions:['sites.read']})]);
+  const newRole=await scalar("select id from company_roles where name='Retorno'");
+  const returnToken=randomUUID();
+  await scalar("select issue_invitation('member@test.invalid','Convidado',$1,null,$2)",
+    [newRole,createHash('sha256').update(returnToken).digest('hex')]);
+  await login(member);
+  await scalar('select accept_invitation($1)',[returnToken]);
+  const restored=await scalar('select member_context()');
+  assert.equal(restored.id,profile);
+  assert.equal(restored.active,true);
+  assert.equal(restored.role_id,newRole);
+  assert.deepEqual(restored.permissions,['sites.read']);
+  await assert.rejects(scalar('select accept_invitation($1)',[returnToken]));
+  await login(owner);
+  await scalar('select remove_company_member($1)',[profile]);
   await db.exec('reset role');await script('rollback/20261202_disable_delegated_access.sql');
   await login(member);assert.equal((await scalar('select member_context()')).active,false);
   await assert.rejects(scalar("select module_rows('notifications')"));

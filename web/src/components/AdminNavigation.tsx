@@ -43,7 +43,6 @@ export function AdminNavigation<T extends string>({ companyName, logoUrl, items,
       </div>
       {labels && <div style={{ minWidth: 0 }}>
         <div className="brand-text-name" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{companyName}</div>
-        <div className="brand-text-sub">castello</div>
       </div>}
     </>;
   }
