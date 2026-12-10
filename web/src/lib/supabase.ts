@@ -1926,20 +1926,13 @@ export async function changeCompanyPassword(
 }
 
 export async function deleteCompanyAccount(companyId: string): Promise<void> {
-  if (supabase) {
-    try {
-      // Remove vínculos dependentes se existirem
-      await supabase.from('time_entries').delete().eq('company_id', companyId);
-      await supabase.from('site_tasks').delete().eq('company_id', companyId);
-      await supabase.from('construction_sites').delete().eq('company_id', companyId);
-      await supabase.from('profiles').delete().eq('company_id', companyId);
-      await supabase.from('companies').delete().eq('id', companyId);
-    } catch (err) {
-      console.warn('Erro ao apagar empresa do Supabase:', err);
-    }
+  if (!supabase) throw new Error('Serviço indisponível.');
+
+  const { data, error } = await supabase.rpc('delete_company_account', { p_company_id: companyId });
+  if (error || data !== true) {
+    throw new Error(error?.message || 'O banco de dados não confirmou a exclusão.');
   }
 
-  // Remove do localStorage dados da empresa
   localStorage.removeItem(CURRENT_COMPANY_KEY);
   localStorage.removeItem(`castello_financial_${companyId}`);
 }

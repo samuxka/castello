@@ -43,6 +43,7 @@ try {
     await script('manual/ativar_rbac.sql');
     await script('migrations/20261204_remove_company_member.sql');
     await script('migrations/'+migrations.find(file=>file.endsWith('_restore_removed_member_from_invitation.sql')));
+    await script('migrations/'+migrations.find(file=>file.endsWith('_delete_owned_company_account.sql')));
   } else for(const file of migrations.filter(x=>x>='20261202')) await script('migrations/'+file);
   await login(oldOwner);assert.equal((await scalar('select member_context()')).company_id,oldCompany);
   const oldFinance=await scalar("select module_rows('finance')");
@@ -222,5 +223,28 @@ try {
   assert.equal(await scalar('select count(*)::int from companies where id=$1',[testCompany]),0);
   assert.equal(await scalar('select count(*)::int from profiles where company_id=$1',[testCompany]),0);
   assert.equal(await scalar("select pg_get_functiondef('private.guard_membership()'::regprocedure)"),guard);
+  await login(stranger);
+  await assert.rejects(scalar('select delete_company_account($1)',[company]), /Somente o proprietário/);
+  await login(member);
+  await assert.rejects(scalar('select delete_company_account($1)',[company]), /Somente o proprietário/);
+  await db.exec('reset role; set role anon');
+  await assert.rejects(scalar('select delete_company_account($1)',[company]), /permission denied/);
+  await db.exec('reset role');
+  const memberCount=await scalar('select count(*)::int from profiles where company_id=$1',[company]);
+  await db.exec('create table public.test_company_dependency(company_id uuid references public.companies)');
+  await db.query('insert into public.test_company_dependency values($1)',[company]);
+  await login(owner);
+  await assert.rejects(scalar('select delete_company_account($1)',[company]), /foreign key/);
+  assert.equal(await scalar('select count(*)::int from profiles where company_id=$1',[company]),memberCount);
+  await db.exec('reset role; delete from public.test_company_dependency');
+  await login(owner);
+  assert.equal(await scalar('select delete_company_account($1)',[company]),true);
+  await db.exec('reset role');
+  for (const table of ['profiles','company_invitations','company_roles','audit_logs','construction_sites','financial_transactions']) {
+    assert.equal(await scalar('select count(*)::int from '+table+' where company_id=$1',[company]),0);
+  }
+  assert.equal(await scalar('select count(*)::int from companies where id=$1',[company]),0);
+  assert.equal(await scalar('select count(*)::int from companies where id=$1',[foreignCompany]),1);
+  assert.equal(await scalar('select count(*)::int from auth.users where id in ($1,$2)',[owner,member]),2);
   console.log('OK: RBAC, convites, isolamento, rollback e exclusão restrita de empresa de teste.');
 } finally { await db.close(); }

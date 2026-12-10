@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
@@ -25,6 +25,7 @@ import {
   deleteCompanyAccount,
   getSavedTheme,
   saveTheme,
+  supabase,
   updateCompanyProfile,
 } from '../lib/supabase';
 import { uploadImageToCloudinary } from '../lib/cloudinary';
@@ -106,10 +107,39 @@ export function SettingsPage({
   const [uploadingLogo, setUploadingLogo] = useState(false);
 
   // Senha
+  const [passwordAccount, setPasswordAccount] = useState<{ email: string; fromGoogle: boolean } | null>(null);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordVerification, setPasswordVerification] = useState<'required' | 'code-sent' | null>(null);
+  const [passwordCode, setPasswordCode] = useState('');
+  const [sendingPasswordCode, setSendingPasswordCode] = useState(false);
+
+  useEffect(() => {
+    if (activeTab !== 'seguranca') return;
+
+    let active = true;
+    setPasswordAccount(null);
+    setPasswordError('');
+
+    async function loadPasswordAccount() {
+      try {
+        const result = await supabase?.auth.getUser();
+        const user = result?.data.user;
+        if (result?.error || !user?.email) throw new Error();
+        if (active) {
+          setPasswordAccount({ email: user.email, fromGoogle: user.app_metadata.provider === 'google' });
+        }
+      } catch {
+        if (active) setPasswordError('Não foi possível verificar sua conta. Entre novamente para alterar a senha.');
+      }
+    }
+
+    void loadPasswordAccount();
+    return () => { active = false; };
+  }, [activeTab]);
 
   // Temas Visuais (Azul, Vermelho, Verde, Amarelo, Laranja - Claro / Escuro)
   const [themeColor, setThemeColor] = useState<ThemeColor>(() => (company.theme_color as ThemeColor) || getSavedTheme().color);
@@ -155,6 +185,8 @@ export function SettingsPage({
 
   // Exclusão
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletingCompany, setDeletingCompany] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
 
   // Selecionar arquivo de logo com upload direto para Cloudinary e sincronização instantânea
@@ -246,45 +278,85 @@ export function SettingsPage({
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentPassword) {
-      alert('Digite sua senha atual.');
-      return;
-    }
+    if (!supabase || !passwordAccount || savingPassword || sendingPasswordCode) return;
+    if (passwordVerification === 'required') return;
+    setPasswordError('');
+
     if (newPassword.length < 6) {
-      alert('A nova senha deve ter pelo menos 6 letras ou números.');
+      setPasswordError('A senha deve ter pelo menos 6 caracteres');
       return;
     }
     if (newPassword !== confirmPassword) {
-      alert('As duas senhas novas digitadas não são iguais.');
+      setPasswordError('As senhas digitadas não coincidem.');
       return;
     }
 
     setSavingPassword(true);
     try {
-      await changeCompanyPassword(company.id, currentPassword, newPassword);
+      if (passwordAccount.fromGoogle) {
+        const { error } = await supabase.auth.updateUser({
+          password: newPassword,
+          ...(passwordVerification === 'code-sent' && { nonce: passwordCode.trim() }),
+        });
+        if (error?.code === 'reauthentication_needed' || error?.code === 'reauth_nonce_missing') {
+          setPasswordVerification('required');
+          return;
+        }
+        if (error?.code === 'reauthentication_not_valid' || error?.code === 'otp_expired') {
+          setPasswordError('Código inválido ou expirado. Confira o código ou solicite outro.');
+          return;
+        }
+        if (error) throw error;
+      } else {
+        await changeCompanyPassword(company.id, currentPassword, newPassword);
+      }
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      showNotice('Senha alterada com sucesso!');
-    } catch (err: any) {
-      alert(err.message || 'Falha ao alterar senha.');
+      setPasswordVerification(null);
+      setPasswordCode('');
+      showNotice(t(passwordAccount.fromGoogle ? 'Senha salva. Você já pode entrar com seu e-mail e senha.' : 'Senha alterada com sucesso!'));
+    } catch (error) {
+      setPasswordError(error instanceof Error ? error.message : 'Não foi possível salvar a senha. Tente novamente.');
     } finally {
       setSavingPassword(false);
     }
   };
 
+  const handleSendPasswordCode = async () => {
+    if (!supabase || !passwordAccount?.fromGoogle || savingPassword || sendingPasswordCode) return;
+
+    setSendingPasswordCode(true);
+    setPasswordError('');
+    try {
+      const { error } = await supabase.auth.reauthenticate();
+      if (error) throw error;
+      setPasswordCode('');
+      setPasswordVerification('code-sent');
+    } catch {
+      setPasswordError('Não foi possível enviar o código. Tente novamente.');
+    } finally {
+      setSendingPasswordCode(false);
+    }
+  };
+
   const handleDeleteAccount = async () => {
+    if (deletingCompany) return;
     if (deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR') {
-      alert(t('Para confirmar, digite EXCLUIR no campo indicado.'));
+      setDeleteError(t('Para confirmar, digite EXCLUIR no campo indicado.'));
       return;
     }
 
+    setDeletingCompany(true);
+    setDeleteError('');
     try {
       await deleteCompanyAccount(company.id);
       setDeleteModalOpen(false);
       onAccountDeleted();
-    } catch (err: any) {
-      alert('Erro ao excluir conta: ' + (err.message || 'Tente novamente.'));
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : 'Tente novamente.');
+    } finally {
+      setDeletingCompany(false);
     }
   };
 
@@ -686,57 +758,100 @@ export function SettingsPage({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
             <KeyRound size={20} color="var(--primary)" />
             <h2 style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-main)' }}>
-              {t("Alterar senha")}
+              {t(passwordAccount?.fromGoogle ? 'Senha de acesso (opcional)' : 'Alterar senha')}
             </h2>
           </div>
 
-          <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>{t("Seu e-mail de acesso é:")}{' '}<strong>{company.owner_email}</strong>
-          </div>
+          {passwordError && <p role="alert" style={{ color: 'var(--danger, #dc2626)' }}>{t(passwordError)}</p>}
+          {!passwordAccount && !passwordError && <p role="status">{t('A verificar sua conta…')}</p>}
 
-          <form onSubmit={handleChangePassword}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 18 }}>
-              <div className="flat-form-group">
-                <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Senha Atual")}</label>
-                <input
-                  type="password"
-                  required
-                  placeholder={t("Digite a senha que você usa hoje")}
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  style={{ padding: '10px 14px' }}
-                />
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div className="flat-form-group">
-                  <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Nova Senha")}</label>
+          {passwordAccount && <>
+            <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>
+              {t("Seu e-mail de acesso é:")}{' '}<strong>{passwordAccount.email}</strong>
+              {passwordAccount.fromGoogle && <p>
+                {t('Defina uma senha para entrar com este e-mail. Você também pode continuar a entrar com Google.')}
+              </p>}
+            </div>
+            <form onSubmit={handleChangePassword}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 18 }}>
+                {!passwordAccount.fromGoogle && <div className="flat-form-group">
+                  <label htmlFor="settings-current-password" style={{ fontSize: 13, fontWeight: 700 }}>{t("Senha Atual")}</label>
                   <input
+                    id="settings-current-password"
                     type="password"
+                    autoComplete="current-password"
                     required
-                    placeholder={t("Mínimo de 6 letras ou números")}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder={t("Digite a senha que você usa hoje")}
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
                     style={{ padding: '10px 14px' }}
                   />
-                </div>
+                </div>}
 
-                <div className="flat-form-group">
-                  <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Confirmar Nova Senha")}</label>
-                  <input
-                    type="password"
-                    required
-                    placeholder={t("Repita a nova senha")}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    style={{ padding: '10px 14px' }}
-                  />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                  <div className="flat-form-group">
+                    <label htmlFor="settings-new-password" style={{ fontSize: 13, fontWeight: 700 }}>{t("Nova Senha")}</label>
+                    <input
+                      id="settings-new-password"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      minLength={6}
+                      placeholder={t("Mínimo de 6 caracteres")}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      style={{ padding: '10px 14px' }}
+                    />
+                  </div>
+
+                  <div className="flat-form-group">
+                    <label htmlFor="settings-confirm-password" style={{ fontSize: 13, fontWeight: 700 }}>{t("Confirmar Nova Senha")}</label>
+                    <input
+                      id="settings-confirm-password"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      placeholder={t("Repita a nova senha")}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      style={{ padding: '10px 14px' }}
+                    />
+                  </div>
                 </div>
-              </div>
+                {passwordVerification && (
+                  <div className="flat-form-group">
+                    <p role="status">{t(passwordVerification === 'code-sent'
+                      ? 'Digite o código de verificação enviado para o seu e-mail.'
+                      : 'Confirme seu e-mail para salvar a senha.')}</p>
+                    {passwordVerification === 'code-sent' && <>
+                      <label htmlFor="settings-password-code">{t('Código de verificação')}</label>
+                      <input
+                        id="settings-password-code"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        required
+                        value={passwordCode}
+                        onChange={(e) => setPasswordCode(e.target.value)}
+                      />
+                  </>}
+                  <div>
+                    <button
+                      type="button"
+                      className="btn-flat-secondary"
+                      disabled={savingPassword || sendingPasswordCode}
+                      onClick={handleSendPasswordCode}
+                    >
+                      {t(sendingPasswordCode ? 'A enviar código…' : passwordVerification === 'code-sent' ? 'Reenviar código' : 'Enviar código')}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <button
               type="submit"
-              disabled={savingPassword}
+              disabled={savingPassword || sendingPasswordCode || passwordVerification === 'required'}
               className="btn-flat-secondary"
               style={{
                 padding: '10px 18px',
@@ -748,9 +863,10 @@ export function SettingsPage({
               }}
             >
               <Lock size={16} />
-              {savingPassword ? t("Alterando senha...") : t("Atualizar Minha Senha")}
+              {t(savingPassword ? 'Alterando senha...' : passwordAccount.fromGoogle ? 'Salvar senha' : 'Atualizar Minha Senha')}
             </button>
           </form>
+          </>}
         </div>
 
         {/* BLOCO 3: EXCLUIR CONTA */}
@@ -771,7 +887,7 @@ export function SettingsPage({
             <div style={{ fontSize: 14, fontWeight: 700, color: '#dc2626' }}>
               {t("Excluir Conta da Empresa")}
             </div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{t("Apaga permanentemente os dados, obras e registros desta firma.")}
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{t("Exclui permanentemente os dados desta empresa e remove o acesso dos seus membros.")}
             </div>
           </div>
 
@@ -779,6 +895,7 @@ export function SettingsPage({
             type="button"
             onClick={() => {
               setDeleteConfirmText('');
+              setDeleteError('');
               setDeleteModalOpen(true);
             }}
             style={{
@@ -804,9 +921,10 @@ export function SettingsPage({
       {/* Modal de Confirmação */}
       {deleteModalOpen && (
         <div className="flat-modal-backdrop">
-          <div className="flat-modal-box" style={{ maxWidth: 420 }}>
+          <div className="flat-modal-box" style={{ maxWidth: 420 }} role="dialog" aria-modal="true"
+            aria-labelledby="delete-company-title" aria-busy={deletingCompany}>
             <div className="flat-modal-header">
-              <h3 className="flat-modal-title" style={{ color: '#dc2626' }}>{t("Tem certeza que deseja excluir?")}
+              <h3 id="delete-company-title" className="flat-modal-title" style={{ color: '#dc2626' }}>{t("Tem certeza que deseja excluir?")}
               </h3>
             </div>
 
@@ -818,6 +936,7 @@ export function SettingsPage({
               <input
                 type="text"
                 autoFocus
+                disabled={deletingCompany}
                 placeholder={t('Digite EXCLUIR')}
                 value={deleteConfirmText}
                 onChange={(e) => setDeleteConfirmText(e.target.value)}
@@ -832,10 +951,12 @@ export function SettingsPage({
               />
             </div>
 
+            {deleteError && <p role="alert" style={{ color: 'var(--danger)', marginBottom: 14 }}>{t(deleteError)}</p>}
             <div className="flat-modal-actions">
               <button
                 type="button"
                 className="btn-flat-secondary"
+                disabled={deletingCompany}
                 onClick={() => setDeleteModalOpen(false)}
               >
                 {t("Cancelar")}
@@ -843,7 +964,7 @@ export function SettingsPage({
 
               <button
                 type="button"
-                disabled={deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR'}
+                disabled={deletingCompany || deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR'}
                 onClick={handleDeleteAccount}
                 style={{
                   backgroundColor: '#dc2626',
@@ -852,10 +973,10 @@ export function SettingsPage({
                   padding: '9px 16px',
                   borderRadius: 6,
                   fontWeight: 700,
-                  cursor: deleteConfirmText.trim().toUpperCase() === 'EXCLUIR' ? 'pointer' : 'not-allowed',
-                  opacity: deleteConfirmText.trim().toUpperCase() === 'EXCLUIR' ? 1 : 0.5,
+                  cursor: !deletingCompany && deleteConfirmText.trim().toUpperCase() === 'EXCLUIR' ? 'pointer' : 'not-allowed',
+                  opacity: !deletingCompany && deleteConfirmText.trim().toUpperCase() === 'EXCLUIR' ? 1 : 0.5,
                 }}
-              >{t("Confirmar Exclusão")}
+              >{deletingCompany ? t("A excluir empresa…") : t("Confirmar Exclusão")}
               </button>
             </div>
           </div>
