@@ -21,7 +21,6 @@ import {
   KeyRound,
   Landmark,
   Layers,
-  Lock,
   LucideIcon,
   MailCheck,
   MapPin,
@@ -63,6 +62,7 @@ import { Company } from '../types';
 import { loginSchema, registerSchema, validateWithZod } from '../lib/validation';
 import { verifyTurnstileToken } from '../lib/turnstile';
 import { TurnstileWidget } from './TurnstileWidget';
+import './companyRegistration.css';
 
 interface AuthModalProps {
   onSuccess: (company: Company) => void;
@@ -494,6 +494,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
     () => initialOnboardingDraft?.acceptPrivacy ?? false
   );
   const [savingOnboarding, setSavingOnboarding] = useState(false);
+  const registrationPage = useRef<HTMLElement>(null);
+  const registrationHeading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (!registrationPage.current) return;
+    registrationPage.current.scrollTop = 0;
+    registrationHeading.current?.focus({ preventScroll: true });
+  }, [stage, currentStepIndex]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -595,6 +603,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
     setLoading(true);
     try {
       const created = await registerCompanyForGoogleUser(companyName, taxId, fullFormattedPhone);
+      if (pendingCompany) {
+        await savePendingOnboardingProgress(created, {
+          stage: 'onboarding',
+          currentStepIndex: 0,
+          onboardingAnswers,
+          acceptTerms,
+          acceptPrivacy,
+        });
+      }
       setPendingCompany(created);
       setCurrentStepIndex(0);
       setAuthStage('onboarding');
@@ -904,6 +921,166 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
       setSavingOnboarding(false);
     }
   };
+
+
+  const isRegistration = stage === 'google-company' || stage === 'onboarding' || stage === 'terms';
+  if (isRegistration) {
+    const stepLabels = ['Dados da empresa', 'Área de atuação', 'Tempo de atividade', 'Tamanho da equipa',
+      'Obras em andamento', 'Prioridade de gestão', 'Termos e privacidade'];
+    const step = stage === 'google-company' ? 0 : stage === 'terms' ? stepLabels.length - 1 : currentStepIndex + 1;
+    const Icon = stage === 'google-company' ? Building2 : stage === 'terms' ? ShieldCheck : ClipboardCheck;
+    const title = stage === 'google-company' ? 'Dados da sua empresa'
+      : stage === 'terms' ? 'Termos e privacidade' : currentStep.title;
+    const description = stage === 'google-company' ? 'Informe os dados que identificam a sua empresa no Castello.'
+      : stage === 'terms' ? 'Leia os documentos e confirme o seu consentimento para concluir o cadastro.' : currentStep.subtitle;
+
+    return <main className="registration-page" ref={registrationPage}>
+      <div className="registration-shell">
+        <aside className="registration-sidebar">
+          <div className="registration-brand"><img src="/logo.webp" width="38" height="38" alt="" /><span>Castello</span></div>
+          <nav className="registration-steps" aria-label="Etapas do cadastro">
+            <ol>
+              {stepLabels.map((label, index) => <li key={label} aria-current={index === step ? 'step' : undefined}
+                className={index < step ? 'registration-step-done' : undefined}>
+                <span className="registration-step-number" aria-hidden="true">
+                  {index < step ? <Check size={14} /> : index + 1}
+                </span>
+                <span>{label}</span>
+              </li>)}
+            </ol>
+          </nav>
+        </aside>
+
+        <section className="registration-content" aria-labelledby="registration-title">
+          <header className="registration-header">
+            <div className="registration-progress">
+              <span>Etapa {step + 1} de {stepLabels.length}</span>
+              <progress max={stepLabels.length} value={step + 1} aria-label="Progresso do cadastro" />
+            </div>
+            <div className="registration-icon"><Icon size={24} aria-hidden="true" /></div>
+            <h1 id="registration-title" tabIndex={-1} ref={registrationHeading}>{title}</h1>
+            <p>{description}</p>
+          </header>
+
+          {errorMsg && <p className="registration-error" role="alert">{errorMsg}</p>}
+
+          {stage === 'google-company' && <form className="registration-form" onSubmit={handleGoogleCompanyStepSubmit} noValidate aria-busy={loading}>
+            <div className="registration-account">
+              <CheckCircle2 size={20} aria-hidden="true" />
+              <div><small>Conta Google verificada</small><strong>{pendingGoogleUser?.email || email}</strong></div>
+              <button type="button" className="registration-text-button" onClick={handleCancelGoogleRegistration} disabled={loading}>
+                {t('Trocar de conta')}
+              </button>
+            </div>
+            <div className="registration-fields">
+              <div className="registration-field registration-field-wide">
+                <label htmlFor="registration-company">Nome da empresa <span aria-hidden="true">*</span></label>
+                <input id="registration-company" type="text" required autoComplete="organization"
+                  placeholder="Ex.: Castello Construções Lda" value={companyName}
+                  aria-invalid={Boolean(fieldErrors.companyName)} aria-describedby={fieldErrors.companyName ? 'registration-company-error' : undefined}
+                  onChange={event => setCompanyName(event.target.value)} />
+                {fieldErrors.companyName && <small id="registration-company-error">{fieldErrors.companyName}</small>}
+              </div>
+              <div className="registration-field">
+                <label htmlFor="registration-nif">NIF / identificação fiscal <span aria-hidden="true">*</span></label>
+                <input id="registration-nif" type="text" inputMode="numeric" required maxLength={15}
+                  placeholder="Ex.: 509123456" value={taxId} aria-invalid={Boolean(fieldErrors.taxId)}
+                  aria-describedby={fieldErrors.taxId ? 'registration-nif-error' : undefined}
+                  onChange={event => setTaxId(event.target.value.replace(/\D/g, ''))} />
+                {fieldErrors.taxId && <small id="registration-nif-error">{fieldErrors.taxId}</small>}
+              </div>
+              <div className="registration-field">
+                <label htmlFor="registration-phone">Telefone / WhatsApp <span className="registration-optional">opcional</span></label>
+                <div className="registration-phone">
+                  <select aria-label="Indicativo do país" value={selectedCountry.iso} onChange={event => {
+                    const country = PHONE_COUNTRIES.find(option => option.iso === event.target.value);
+                    if (country) {
+                      setSelectedCountry(country);
+                      setPhoneDigits(value => value.slice(0, country.maxDigits));
+                    }
+                  }}>
+                    {PHONE_COUNTRIES.map(country => <option key={country.iso} value={country.iso}>
+                      {country.iso} {country.dialCode} — {country.name}
+                    </option>)}
+                  </select>
+                  <input id="registration-phone" type="tel" inputMode="numeric" autoComplete="tel-national"
+                    placeholder={selectedCountry.placeholder} maxLength={selectedCountry.maxDigits} value={phoneDigits}
+                    onChange={event => setPhoneDigits(event.target.value.replace(/\D/g, '').slice(0, selectedCountry.maxDigits))} />
+                </div>
+              </div>
+            </div>
+            <footer className="registration-actions">
+              <button type="button" className="registration-secondary" onClick={handleCancelGoogleRegistration} disabled={loading}>
+                <ArrowLeft size={17} aria-hidden="true" /> Voltar ao login
+              </button>
+              <button type="submit" className="registration-primary" disabled={loading}>
+                {loading ? 'A guardar…' : 'Continuar'} <ArrowRight size={17} aria-hidden="true" />
+              </button>
+            </footer>
+          </form>}
+
+          {stage === 'onboarding' && <form className="registration-form" onSubmit={event => { event.preventDefault(); handleNextStep(); }}>
+            <fieldset key={currentStep.id} className="registration-options" aria-labelledby="registration-title">
+              {currentStep.options.map(({ id, Icon: OptionIcon, title, description }) =>
+                <label key={id} className="registration-option">
+                  <input type="radio" name={currentStep.field} value={id}
+                    checked={selectedOptionForCurrentStep === id} onChange={() => handleSelectOption(id)} />
+                  <span className="registration-option-icon"><OptionIcon size={19} aria-hidden="true" /></span>
+                  <span className="registration-option-text"><strong>{title}</strong><small>{description}</small></span>
+                </label>)}
+            </fieldset>
+            <footer className="registration-actions">
+              <button type="button" className="registration-secondary" onClick={handlePrevStep} disabled={currentStepIndex === 0 && !pendingGoogleUser}>
+                <ArrowLeft size={17} aria-hidden="true" /> Voltar
+              </button>
+              <button type="submit" className="registration-primary" disabled={!selectedOptionForCurrentStep}>
+                {currentStepIndex === ONBOARDING_STEPS.length - 1 ? 'Rever termos' : 'Continuar'} <ArrowRight size={17} aria-hidden="true" />
+              </button>
+            </footer>
+          </form>}
+
+          {stage === 'terms' && <form className="registration-form" aria-busy={savingOnboarding}
+            onSubmit={event => { event.preventDefault(); void handleCompleteRegistration(); }}>
+            <details className="registration-legal">
+              <summary>Resumo dos termos e da privacidade</summary>
+              <div className="registration-legal-copy">
+                <h2>Isolamento multi-firma e confidencialidade</h2>
+                <p>A sua organização opera num ambiente com isolamento lógico estrito. Todas as informações de obras, transações financeiras, frotas e equipas são encriptadas e inacessíveis a qualquer outra entidade.</p>
+                <h2>Proteção de dados de colaboradores e RGPD</h2>
+                <p>Os registos de assiduidade, fotografias de serviço e coordenadas GPS de início e fim de jornada destinam-se exclusivamente à gestão operacional da firma e validação de ponto laboral, em estrita conformidade com a legislação europeia de proteção de dados.</p>
+                <h2>Segurança da informação e cópias de segurança</h2>
+                <p>O Castello implementa autenticação segura, retenção redundante em nuvem e rastreabilidade de auditoria para proteger o histórico de dados contra perdas ou acessos indevidos.</p>
+                <h2>Licenciamento e disponibilidade</h2>
+                <p>O serviço SaaS é disponibilizado sob modelo de subscrição para gestão da construção civil, assegurando atualizações automáticas e suporte contínuo.</p>
+              </div>
+            </details>
+            <div className="registration-consents">
+              <div className="registration-consent">
+                <label><input type="checkbox" checked={acceptTerms} onChange={event => handleToggleAcceptTerms(event.target.checked)} />
+                  <span>Li, compreendo e aceito integralmente os Termos de Serviço e as condições de licenciamento do sistema Castello.</span>
+                </label>
+                <a href="/termos" target="_blank" rel="noopener noreferrer">Ler Termos de Serviço ↗</a>
+              </div>
+              <div className="registration-consent">
+                <label><input type="checkbox" checked={acceptPrivacy} onChange={event => handleToggleAcceptPrivacy(event.target.checked)} />
+                  <span>Aceito a Política de Privacidade e autorizo o tratamento de dados operacionais da firma e dos colaboradores para fins de gestão de obras.</span>
+                </label>
+                <a href="/privacidade" target="_blank" rel="noopener noreferrer">Ler Política de Privacidade ↗</a>
+              </div>
+            </div>
+            <footer className="registration-actions">
+              <button type="button" className="registration-secondary" onClick={handleBackFromTermsToOnboarding} disabled={savingOnboarding}>
+                <ArrowLeft size={17} aria-hidden="true" /> Voltar
+              </button>
+              <button type="submit" className="registration-primary" disabled={!acceptTerms || !acceptPrivacy || savingOnboarding}>
+                {savingOnboarding ? 'A configurar…' : 'Concluir cadastro'} <Check size={17} aria-hidden="true" />
+              </button>
+            </footer>
+          </form>}
+        </section>
+      </div>
+    </main>;
+  }
 
   const isSignup = mode === 'signup';
 
@@ -1948,961 +2125,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
             >
               <ArrowLeft size={13} />
               <span>Voltar e corrigir dados ou e-mail</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ==================================================================== */}
-      {/* ESTÁGIO 1.5 (GOOGLE OAUTH): COLETAR DADOS DA EMPRESA (NOME, NIF...)  */}
-      {/* ==================================================================== */}
-      {stage === 'google-company' && (
-        <div
-          style={{
-            position: 'relative',
-            width: '100%',
-            maxWidth: '640px',
-            borderRadius: '28px',
-            backgroundColor: '#ffffff',
-            boxShadow: '0 30px 80px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.1)',
-            padding: '40px 44px',
-            zIndex: 10,
-            overflowY: 'auto',
-            maxHeight: '92vh',
-          }}
-        >
-          {/* Barra de progresso do Registo Multi-Step */}
-          <div style={{ marginBottom: '22px' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: '10px',
-              }}
-            >
-              <span
-                style={{
-                  fontSize: '11.5px',
-                  fontWeight: 700,
-                  letterSpacing: '1px',
-                  textTransform: 'uppercase',
-                  color: '#2563eb',
-                }}
-              >
-                Registo da Firma • Passo 1 de {ONBOARDING_STEPS.length + 2}
-              </span>
-              <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
-                Dados da Empresa
-              </span>
-            </div>
-
-            <div
-              style={{
-                height: '6px',
-                width: '100%',
-                borderRadius: '999px',
-                backgroundColor: '#e2e8f0',
-                overflow: 'hidden',
-              }}
-            >
-              <div
-                style={{
-                  height: '100%',
-                  width: `${Math.round((1 / (ONBOARDING_STEPS.length + 2)) * 100)}%`,
-                  borderRadius: '999px',
-                  background: 'linear-gradient(90deg, #2563eb 0%, #7c3aed 100%)',
-                  transition: 'width 0.4s ease',
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Cabeçalho */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-            <div
-              style={{
-                width: '48px',
-                height: '48px',
-                borderRadius: '14px',
-                backgroundColor: '#eff6ff',
-                border: '1px solid #bfdbfe',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#2563eb',
-                flexShrink: 0,
-              }}
-            >
-              <Building2 size={24} />
-            </div>
-            <div>
-              <h2
-                style={{
-                  fontSize: '25px',
-                  fontWeight: 700,
-                  color: '#0f172a',
-                  fontFamily: `'Outfit', sans-serif`,
-                  margin: '0 0 4px',
-                }}
-              >
-                Dados da Sua Firma
-              </h2>
-              <p style={{ fontSize: '13px', color: '#64748b', margin: 0 }}>
-                Conta Google autorizada com sucesso. Preencha os dados da sua construtora para continuar.
-              </p>
-            </div>
-          </div>
-
-          {/* Selo da conta Google autenticada */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '8px',
-              padding: '10px 14px',
-              borderRadius: '10px',
-              backgroundColor: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              marginBottom: '20px',
-              fontSize: '12.5px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#0f172a' }}>
-              <CheckCircle2 size={16} color="#16a34a" />
-              <span>
-                E-mail verificado: <strong>{pendingGoogleUser?.email || email}</strong>
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={handleCancelGoogleRegistration}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: '#2563eb',
-                fontSize: '12px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                textDecoration: 'underline',
-                padding: 0,
-              }}
-            >
-              {t("Trocar de conta")}
-            </button>
-          </div>
-
-          {errorMsg && (
-            <div
-              style={{
-                padding: '10px 14px',
-                backgroundColor: '#fef2f2',
-                border: '1px solid #fecaca',
-                borderRadius: '10px',
-                color: '#dc2626',
-                fontSize: '12.5px',
-                fontWeight: 500,
-                marginBottom: '16px',
-              }}
-            >
-              {errorMsg}
-            </div>
-          )}
-
-          <form onSubmit={handleGoogleCompanyStepSubmit} noValidate>
-            <div style={{ marginBottom: '16px' }}>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  color: '#334155',
-                  marginBottom: '6px',
-                }}
-              >
-                Nome da Firma / Construtora *
-              </label>
-              <input
-                type="text"
-                required
-                autoFocus
-                placeholder="Ex: Castello Construções Lda"
-                value={companyName}
-                onChange={(e) => setCompanyName(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '12px 14px',
-                  borderRadius: '10px',
-                  border: `1px solid ${fieldErrors.companyName ? '#ef4444' : '#e2e8f0'}`,
-                  backgroundColor: '#f8fafc',
-                  fontSize: '13.5px',
-                  color: '#0f172a',
-                  outline: 'none',
-                }}
-              />
-              {fieldErrors.companyName && (
-                <span style={{ fontSize: '11.5px', color: '#ef4444', marginTop: '4px', display: 'block' }}>
-                  {fieldErrors.companyName}
-                </span>
-              )}
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.25fr', gap: '12px', marginBottom: '22px' }}>
-              <div>
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: '12.5px',
-                    fontWeight: 600,
-                    color: '#334155',
-                    marginBottom: '6px',
-                  }}
-                >
-                  NIF / Identificação Fiscal *
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  required
-                  maxLength={15}
-                  placeholder="Ex: 509123456"
-                  value={taxId}
-                  onChange={(e) => setTaxId(e.target.value.replace(/\D/g, '').slice(0, 15))}
-                  style={{
-                    width: '100%',
-                    minHeight: '44px',
-                    padding: '10px 14px',
-                    borderRadius: '8px',
-                    border: `1px solid ${fieldErrors.taxId ? '#DC2626' : '#D2D8E4'}`,
-                    backgroundColor: '#F5F7FB',
-                    fontSize: '13.5px',
-                    color: '#010106',
-                    outline: 'none',
-                  }}
-                />
-                {fieldErrors.taxId && (
-                  <span style={{ fontSize: '11.5px', color: '#DC2626', marginTop: '4px', display: 'block' }}>
-                    {fieldErrors.taxId}
-                  </span>
-                )}
-              </div>
-
-              <div style={{ position: 'relative' }}>
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: '12.5px',
-                    fontWeight: 600,
-                    color: '#334155',
-                    marginBottom: '6px',
-                  }}
-                >
-                  Telefone / WhatsApp (Opcional)
-                </label>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'stretch',
-                    borderRadius: '8px',
-                    border: '1px solid #D2D8E4',
-                    backgroundColor: '#F5F7FB',
-                    minHeight: '44px',
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setCountryDropdownOpen((prev) => !prev)}
-                    title={`País: ${selectedCountry.name} (${selectedCountry.dialCode})`}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      padding: '0 10px',
-                      border: 'none',
-                      borderRight: '1px solid #D2D8E4',
-                      backgroundColor: '#EEF1FF',
-                      borderTopLeftRadius: '7px',
-                      borderBottomLeftRadius: '7px',
-                      color: '#010106',
-                      fontSize: '12.5px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <CountryFlagSvg iso={selectedCountry.iso} />
-                    <span>{selectedCountry.dialCode}</span>
-                    <ChevronDown size={13} color="#64748B" />
-                  </button>
-
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    placeholder={selectedCountry.placeholder}
-                    maxLength={selectedCountry.maxDigits}
-                    value={phoneDigits}
-                    onChange={(e) =>
-                      setPhoneDigits(e.target.value.replace(/\D/g, '').slice(0, selectedCountry.maxDigits))
-                    }
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      padding: '10px 12px',
-                      border: 'none',
-                      backgroundColor: 'transparent',
-                      fontSize: '13.5px',
-                      color: '#010106',
-                      outline: 'none',
-                    }}
-                  />
-                </div>
-
-                {countryDropdownOpen && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: '100%',
-                      left: 0,
-                      marginTop: '4px',
-                      width: '240px',
-                      maxHeight: '220px',
-                      overflowY: 'auto',
-                      backgroundColor: '#FFFFFF',
-                      border: '1px solid #D2D8E4',
-                      borderRadius: '8px',
-                      boxShadow: '0 12px 28px -6px rgba(1, 1, 6, 0.22)',
-                      zIndex: 50,
-                      padding: '4px',
-                    }}
-                  >
-                    {PHONE_COUNTRIES.map((c) => {
-                      const isActive = c.iso === selectedCountry.iso;
-                      return (
-                        <button
-                          key={c.iso}
-                          type="button"
-                          onClick={() => {
-                            setSelectedCountry(c);
-                            setPhoneDigits((prev) => prev.slice(0, c.maxDigits));
-                            setCountryDropdownOpen(false);
-                          }}
-                          style={{
-                            width: '100%',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: '8px',
-                            padding: '8px 10px',
-                            border: 'none',
-                            borderRadius: '6px',
-                            backgroundColor: isActive ? '#EEF1FF' : 'transparent',
-                            color: '#010106',
-                            fontSize: '12.5px',
-                            fontWeight: isActive ? 600 : 500,
-                            cursor: 'pointer',
-                            textAlign: 'left',
-                          }}
-                        >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                            <CountryFlagSvg iso={c.iso} />
-                            <span>{c.name}</span>
-                          </span>
-                          <span style={{ color: '#0015D4', fontWeight: 600 }}>{c.dialCode}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                paddingTop: '18px',
-                borderTop: '1px solid #f1f5f9',
-              }}
-            >
-              <button
-                type="button"
-                onClick={handleCancelGoogleRegistration}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '11px 18px',
-                  borderRadius: '10px',
-                  border: '1px solid #e2e8f0',
-                  backgroundColor: '#ffffff',
-                  color: '#475569',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                <ArrowLeft size={16} />
-                <span>Voltar ao Login</span>
-              </button>
-
-              <button
-                type="submit"
-                disabled={loading}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '12px 26px',
-                  borderRadius: '10px',
-                  backgroundColor: '#09090b',
-                  color: '#ffffff',
-                  fontSize: '13.5px',
-                  fontWeight: 600,
-                  border: 'none',
-                  cursor: loading ? 'not-allowed' : 'pointer',
-                  opacity: loading ? 0.75 : 1,
-                }}
-              >
-                <span>{loading ? 'A guardar dados...' : 'Continuar'}</span>
-                <ArrowRight size={16} />
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* ==================================================================== */}
-      {/* ESTÁGIO 2: FORMULÁRIO MULTI-STEP PARA CONHECER A FIRMA (DE MARCAR)   */}
-      {/* ==================================================================== */}
-      {stage === 'onboarding' && (
-        <div
-          style={{
-            position: 'relative',
-            width: '100%',
-            maxWidth: '820px',
-            borderRadius: '28px',
-            backgroundColor: '#ffffff',
-            boxShadow: '0 30px 80px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.1)',
-            padding: '40px 44px',
-            zIndex: 10,
-            overflowY: 'auto',
-            maxHeight: '90vh',
-          }}
-        >
-          {/* Header & Step Tracker */}
-          <div style={{ marginBottom: '24px' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: '10px',
-              }}
-            >
-              <span
-                style={{
-                  fontSize: '11.5px',
-                  fontWeight: 700,
-                  letterSpacing: '1px',
-                  textTransform: 'uppercase',
-                  color: '#2563eb',
-                }}
-              >
-                Conhecer a Sua Firma • Passo {currentStepIndex + 1} de {ONBOARDING_STEPS.length}
-              </span>
-              <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
-                {Math.round(((currentStepIndex + 1) / ONBOARDING_STEPS.length) * 100)}% Concluído
-              </span>
-            </div>
-
-            {/* Visual Progress Bar */}
-            <div
-              style={{
-                height: '6px',
-                width: '100%',
-                borderRadius: '999px',
-                backgroundColor: '#e2e8f0',
-                overflow: 'hidden',
-              }}
-            >
-              <div
-                style={{
-                  height: '100%',
-                  width: `${((currentStepIndex + 1) / ONBOARDING_STEPS.length) * 100}%`,
-                  borderRadius: '999px',
-                  background: 'linear-gradient(90deg, #2563eb 0%, #7c3aed 100%)',
-                  transition: 'width 0.4s ease',
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Question Title & Subtitle */}
-          <div style={{ marginBottom: '28px' }}>
-            <h2
-              style={{
-                fontSize: '26px',
-                fontWeight: 700,
-                color: '#0f172a',
-                fontFamily: `'Outfit', sans-serif`,
-                lineHeight: 1.25,
-                marginBottom: '8px',
-              }}
-            >
-              {currentStep.title}
-            </h2>
-            <p style={{ fontSize: '13.5px', color: '#64748b' }}>{currentStep.subtitle}</p>
-          </div>
-
-          {/* Grid of Selectable Options (Todas de Marcar) */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-              gap: '14px',
-              marginBottom: '32px',
-            }}
-          >
-            {currentStep.options.map((option) => {
-              const isSelected = selectedOptionForCurrentStep === option.id;
-              const OptionIcon = option.Icon;
-              return (
-                <div
-                  key={option.id}
-                  onClick={() => handleSelectOption(option.id)}
-                  style={{
-                    padding: '18px 20px',
-                    borderRadius: '12px',
-                    border: `2px solid ${isSelected ? '#0015D4' : '#D2D8E4'}`,
-                    backgroundColor: isSelected ? '#EEF1FF' : '#F5F7FB',
-                    cursor: 'pointer',
-                    transition: 'all 0.18s ease',
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '14px',
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!isSelected) {
-                      e.currentTarget.style.borderColor = '#8FA6FF';
-                      e.currentTarget.style.backgroundColor = '#EEF1FF';
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!isSelected) {
-                      e.currentTarget.style.borderColor = '#D2D8E4';
-                      e.currentTarget.style.backgroundColor = '#F5F7FB';
-                    }
-                  }}
-                >
-                  <div
-                    style={{
-                      width: '40px',
-                      height: '40px',
-                      borderRadius: '8px',
-                      backgroundColor: isSelected ? '#0015D4' : '#FFFFFF',
-                      border: `1px solid ${isSelected ? '#0015D4' : '#D2D8E4'}`,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: isSelected ? '#FFFFFF' : '#0015D4',
-                      flexShrink: 0,
-                      transition: 'all 0.18s ease',
-                    }}
-                  >
-                    <OptionIcon size={20} strokeWidth={1.75} />
-                  </div>
-
-                  <div style={{ flex: 1 }}>
-                    <div
-                      style={{
-                        fontSize: '14.5px',
-                        fontWeight: 700,
-                        color: isSelected ? '#1e3a8a' : '#0f172a',
-                        marginBottom: '4px',
-                      }}
-                    >
-                      {option.title}
-                    </div>
-                    <div style={{ fontSize: '12.5px', color: '#64748b', lineHeight: 1.45 }}>
-                      {option.description}
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      width: '20px',
-                      height: '20px',
-                      borderRadius: '50%',
-                      border: `2px solid ${isSelected ? '#2563eb' : '#cbd5e1'}`,
-                      backgroundColor: isSelected ? '#2563eb' : '#ffffff',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      marginTop: '2px',
-                      flexShrink: 0,
-                      transition: 'all 0.2s',
-                    }}
-                  >
-                    {isSelected && <Check size={12} color="#ffffff" strokeWidth={3} />}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Step Navigation Footer */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              paddingTop: '20px',
-              borderTop: '1px solid #f1f5f9',
-            }}
-          >
-            <button
-              type="button"
-              onClick={handlePrevStep}
-              disabled={currentStepIndex === 0 && !pendingGoogleUser}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '10px 18px',
-                borderRadius: '10px',
-                border: '1px solid #e2e8f0',
-                backgroundColor: '#ffffff',
-                color: currentStepIndex === 0 && !pendingGoogleUser ? '#cbd5e1' : '#475569',
-                fontSize: '13px',
-                fontWeight: 600,
-                cursor: currentStepIndex === 0 && !pendingGoogleUser ? 'not-allowed' : 'pointer',
-                transition: 'all 0.2s',
-              }}
-            >
-              <ArrowLeft size={16} />
-              <span>Voltar</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleNextStep}
-              disabled={!selectedOptionForCurrentStep}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '11px 26px',
-                borderRadius: '10px',
-                backgroundColor: selectedOptionForCurrentStep ? '#09090b' : '#e2e8f0',
-                color: selectedOptionForCurrentStep ? '#ffffff' : '#94a3b8',
-                fontSize: '13.5px',
-                fontWeight: 600,
-                border: 'none',
-                cursor: selectedOptionForCurrentStep ? 'pointer' : 'not-allowed',
-                transition: 'all 0.2s',
-                boxShadow: selectedOptionForCurrentStep
-                  ? '0 6px 18px -4px rgba(0,0,0,0.3)'
-                  : 'none',
-              }}
-            >
-              <span>
-                {currentStepIndex === ONBOARDING_STEPS.length - 1 ? 'Continuar para os Termos' : 'Próxima Pergunta'}
-              </span>
-              <ArrowRight size={16} />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ==================================================================== */}
-      {/* ESTÁGIO 4: TERMOS DE USO & POLÍTICA DE PRIVACIDADE                   */}
-      {/* ==================================================================== */}
-      {stage === 'terms' && (
-        <div
-          style={{
-            position: 'relative',
-            width: '100%',
-            maxWidth: '680px',
-            borderRadius: '28px',
-            backgroundColor: '#ffffff',
-            boxShadow: '0 30px 80px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.1)',
-            padding: '40px 42px',
-            zIndex: 10,
-            overflowY: 'auto',
-            maxHeight: '90vh',
-          }}
-        >
-          <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-            <div
-              style={{
-                width: '56px',
-                height: '56px',
-                margin: '0 auto 16px auto',
-                borderRadius: '18px',
-                backgroundColor: '#f8fafc',
-                border: '2px solid #e2e8f0',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#0f172a',
-              }}
-            >
-              <ShieldCheck size={28} />
-            </div>
-
-            <h2
-              style={{
-                fontSize: '26px',
-                fontWeight: 700,
-                color: '#0f172a',
-                fontFamily: `'Outfit', sans-serif`,
-                marginBottom: '6px',
-              }}
-            >
-              Termos de Uso e Privacidade
-            </h2>
-            <p style={{ fontSize: '13px', color: '#64748b' }}>
-              Para concluir a ativação da sua firma, leia e aceite os nossos termos contratuais e de
-              proteção de dados.
-            </p>
-          </div>
-
-          <div
-            style={{
-              padding: '18px 20px',
-              borderRadius: '14px',
-              backgroundColor: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              maxHeight: '220px',
-              overflowY: 'auto',
-              fontSize: '12.5px',
-              color: '#334155',
-              lineHeight: 1.6,
-              marginBottom: '24px',
-            }}
-          >
-            <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: '6px' }}>
-              1. Isolamento Multi-Firma e Confidencialidade
-            </div>
-            <p style={{ marginBottom: '12px' }}>
-              A sua organização opera num ambiente com isolamento lógico estrito. Todas as
-              informações de obras, transações financeiras, frotas e equipas são encriptadas e
-              inacessíveis a qualquer outra entidade.
-            </p>
-
-            <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: '6px' }}>
-              2. Proteção de Dados de Colaboradores e RGPD
-            </div>
-            <p style={{ marginBottom: '12px' }}>
-              Os registos de assiduidade, fotografias de serviço e coordenadas GPS de início e fim
-              de jornada destinam-se exclusivamente à gestão operacional da firma e validação de
-              ponto laboral, em estrita conformidade com a legislação europeia de proteção de dados.
-            </p>
-
-            <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: '6px' }}>
-              3. Segurança da Informação e Cópias de Segurança
-            </div>
-            <p style={{ marginBottom: '12px' }}>
-              O Castello implementa autenticação segura, retenção redundante em nuvem e
-              rastreabilidade de auditoria para proteger o histórico de dados contra perdas ou acessos
-              indevidos.
-            </p>
-
-            <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: '6px' }}>
-              4. Licenciamento e Disponibilidade
-            </div>
-            <p style={{ margin: 0 }}>
-              O serviço SaaS é disponibilizado sob modelo de subscrição para gestão da construção civil,
-              assegurando atualizações automáticas e suporte contínuo.
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '28px' }}>
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '12px',
-                padding: '12px 16px',
-                borderRadius: '12px',
-                border: `1px solid ${acceptTerms ? '#2563eb' : '#e2e8f0'}`,
-                backgroundColor: acceptTerms ? '#f0f7ff' : '#ffffff',
-                cursor: 'pointer',
-                transition: 'all 0.2s',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={acceptTerms}
-                onChange={(e) => handleToggleAcceptTerms(e.target.checked)}
-                style={{
-                  width: '18px',
-                  height: '18px',
-                  marginTop: '2px',
-                  accentColor: '#2563eb',
-                  cursor: 'pointer',
-                }}
-              />
-              <span style={{ fontSize: '13px', color: '#1e293b', lineHeight: 1.45 }}>
-                Li, compreendo e aceito integralmente os{' '}
-                <a
-                  href="/termos"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  style={{ color: '#2563eb', fontWeight: 700, textDecoration: 'underline' }}
-                >
-                  Termos de Serviço
-                </a>{' '}
-                e as condições de licenciamento do sistema Castello.
-              </span>
-            </label>
-
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '12px',
-                padding: '12px 16px',
-                borderRadius: '12px',
-                border: `1px solid ${acceptPrivacy ? '#2563eb' : '#e2e8f0'}`,
-                backgroundColor: acceptPrivacy ? '#f0f7ff' : '#ffffff',
-                cursor: 'pointer',
-                transition: 'all 0.2s',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={acceptPrivacy}
-                onChange={(e) => handleToggleAcceptPrivacy(e.target.checked)}
-                style={{
-                  width: '18px',
-                  height: '18px',
-                  marginTop: '2px',
-                  accentColor: '#2563eb',
-                  cursor: 'pointer',
-                }}
-              />
-              <span style={{ fontSize: '13px', color: '#1e293b', lineHeight: 1.45 }}>
-                Aceito a{' '}
-                <a
-                  href="/privacidade"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  style={{ color: '#2563eb', fontWeight: 700, textDecoration: 'underline' }}
-                >
-                  Política de Privacidade
-                </a>{' '}
-                e autorizo o tratamento de dados
-                operacionais da firma e dos colaboradores para fins de gestão de obras.
-              </span>
-            </label>
-          </div>
-
-          {errorMsg && (
-            <div
-              style={{
-                padding: '10px 14px',
-                borderRadius: '10px',
-                backgroundColor: '#fef2f2',
-                border: '1px solid #fecaca',
-                color: '#dc2626',
-                fontSize: '12.5px',
-                fontWeight: 600,
-                marginBottom: '14px',
-                textAlign: 'center',
-              }}
-            >
-              {errorMsg}
-            </div>
-          )}
-
-          {/* Botão Bloqueado até aceitar os termos */}
-          {(!acceptTerms || !acceptPrivacy) && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                justifyContent: 'center',
-                fontSize: '12px',
-                color: '#d97706',
-                backgroundColor: '#fffbeb',
-                border: '1px solid #fef3c7',
-                padding: '8px 14px',
-                borderRadius: '8px',
-                marginBottom: '14px',
-                fontWeight: 500,
-              }}
-            >
-              <Lock size={14} />
-              <span>O botão de continuar está bloqueado até aceitar os termos acima.</span>
-            </div>
-          )}
-
-          <div style={{ display: 'flex', gap: '12px' }}>
-            <button
-              type="button"
-              onClick={handleBackFromTermsToOnboarding}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '12px 18px',
-                borderRadius: '12px',
-                border: '1px solid #e2e8f0',
-                backgroundColor: '#ffffff',
-                color: '#475569',
-                fontSize: '13.5px',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              <ArrowLeft size={16} />
-              <span>Voltar</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleCompleteRegistration}
-              disabled={!acceptTerms || !acceptPrivacy || savingOnboarding}
-              style={{
-                flex: 1,
-                padding: '13px 20px',
-                borderRadius: '12px',
-                backgroundColor: acceptTerms && acceptPrivacy ? '#09090b' : '#f1f5f9',
-                color: acceptTerms && acceptPrivacy ? '#ffffff' : '#94a3b8',
-                fontSize: '14px',
-                fontWeight: 600,
-                border: 'none',
-                cursor: acceptTerms && acceptPrivacy && !savingOnboarding ? 'pointer' : 'not-allowed',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '10px',
-                transition: 'all 0.2s',
-                boxShadow:
-                  acceptTerms && acceptPrivacy
-                    ? '0 8px 20px -6px rgba(0, 0, 0, 0.4)'
-                    : 'none',
-              }}
-            >
-              {savingOnboarding ? (
-                <span>A configurar o seu sistema...</span>
-              ) : (
-                <>
-                  {acceptTerms && acceptPrivacy ? (
-                    <CheckCircle2 size={18} color="#22c55e" />
-                  ) : (
-                    <Lock size={16} />
-                  )}
-                  <span>Concluir e Aceder ao Sistema</span>
-                </>
-              )}
             </button>
           </div>
         </div>
