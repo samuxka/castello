@@ -1,0 +1,48 @@
+.vehicles-directory .vehicles-table tbody tr { cursor: auto; }
+.vehicles-table .flat-table { min-width: 990px; }
+.vehicles-table .flat-table .management-directory-empty { padding: 25px; text-align: center; color: var(--text-muted); }
+.vehicles-directory .management-directory-name span { min-width: 0; }
+.vehicles-directory .management-directory-name small,
+.vehicles-cards dd small { display: block; margin-top: 3px; color: var(--text-muted); font-size: .76rem; overflow-wrap: anywhere; }
+.vehicle-mileage { white-space: nowrap; }
+.vehicle-inspection-due { display: inline-flex; align-items: center; gap: 5px; color: var(--danger); font-weight: 650; }
+.vehicles-cards dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vehicle-card-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; color: var(--text-muted); font-size: .85rem; }
+.vehicles-load-error { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--danger); }
+.vehicles-load-error button { margin-inline-start: auto; }
+
+.vehicle-editor-form {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 18px clamp(12px, 4vw, 20px);
+  overflow: auto;
+}
+.vehicle-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px 14px;
+}
+.vehicle-editor-form .flat-form-group {
+  min-width: 0;
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
+}
+.vehicle-editor-form :is(input:not([type='file']), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.vehicle-editor-photo-content { flex: 1; min-width: 0; }
+.vehicle-editor-photo-actions, .vehicle-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.vehicle-editor-photo-actions { margin-top: 6px; }
+.vehicle-editor-actions { justify-content: flex-end; margin-top: 10px; }
+
+@container (min-width: 340px) {
+  .vehicle-editor-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 520px) {
+  .vehicle-editor-grid-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

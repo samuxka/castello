@@ -1,12 +1,15 @@
-import { useMemo, useState, type MouseEvent } from 'react';
-import { Clock3, Download, Eye, EyeOff, Pencil, Plus, Trash2, UserCheck, Users, UserX } from 'lucide-react';
+import { useId, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { Clock3, Download, Eye, EyeOff, Filter, Pencil, Plus, Trash2, UserCheck, Users, UserX, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { useExportSelection } from '../hooks/useExportSelection';
 import { localDateKey } from '../lib/localeFormat';
 import { toSafeExternalUrl } from '../lib/urlSafety';
 import type { EmployeeProfile, TimeEntry } from '../types';
 import { DirectoryActions } from './DirectoryActions';
 import { EmployeeExportDialog } from './EmployeeExportDialog';
+import { SelectVisibleRows } from './SelectVisibleRows';
 import './employeeDirectory.css';
+import './managementDirectory.css';
 
 type Props = {
   employees: EmployeeProfile[];
@@ -15,18 +18,30 @@ type Props = {
   onOpen: (employee: EmployeeProfile) => void;
   onEdit: (employee: EmployeeProfile) => void;
   onDelete: (id: string) => void;
+  onDeleteSelected: (ids: string[]) => void;
+  deleting?: boolean;
 };
 
-export function EmployeeDirectory({ employees, entries, onCreate, onOpen, onEdit, onDelete }: Props) {
+export function EmployeeDirectory({ employees, entries, onCreate, onOpen, onEdit, onDelete, onDeleteSelected, deleting }: Props) {
   const { t, language } = useLanguage();
   const [visiblePins, setVisiblePins] = useState<Record<string, boolean>>({});
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [exportOpen, setExportOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const filterDialog = useRef<HTMLDialogElement>(null);
+  const filterTitleId = useId();
   const sortedEmployees = useMemo(() => {
     const collator = new Intl.Collator(language);
     return [...employees].sort((a, b) => collator.compare(a.full_name, b.full_name));
   }, [employees, language]);
-  const selectedEmployees = sortedEmployees.filter(employee => selectedIds.has(employee.id));
+  const query = search.trim().toLocaleLowerCase(language);
+  const hasFilters = Boolean(query || statusFilter !== 'all');
+  const visibleEmployees = sortedEmployees.filter(employee =>
+    (statusFilter === 'all' || employee.is_active === (statusFilter === 'active')) &&
+    (!query || [employee.full_name, employee.email, employee.job_title, employee.phone]
+      .some(value => value?.toLocaleLowerCase(language).includes(query)))
+  );
+  const selection = useExportSelection(visibleEmployees);
   const today = localDateKey(new Date());
   const counts = useMemo(() => {
     const active = new Set(employees.filter(person => person.is_active).map(person => person.id));
@@ -69,15 +84,6 @@ export function EmployeeDirectory({ employees, entries, onCreate, onOpen, onEdit
     if (event.target instanceof Element && !event.target.closest('button, .employee-directory-select')) onOpen(employee);
   }
 
-  function selectEmployee(id: string, checked: boolean) {
-    setSelectedIds(previous => {
-      const next = new Set(previous);
-      if (checked) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  }
-
   function access(employee: EmployeeProfile) {
     const show = visiblePins[employee.id];
     const label = t(show ? 'Ocultar PIN' : 'Mostrar PIN');
@@ -113,14 +119,26 @@ export function EmployeeDirectory({ employees, entries, onCreate, onOpen, onEdit
       <div className="employee-directory-toolbar">
         <div className="employee-directory-total">
           <Users size={16} aria-hidden="true" />
-          <span>{t('Total de funcionários')} <strong>{number.format(employees.length)}</strong></span>
-          <span className="employee-directory-selected" role="status">{selectedEmployees.length > 0 &&
-            t('Selecionados para exportação ({count})', { count: number.format(selectedEmployees.length) })}
+          <span>{t(hasFilters ? 'Funcionários apresentados' : 'Total de funcionários')} <strong>{number.format(visibleEmployees.length)}</strong></span>
+          <span className="employee-directory-selected" role="status">{selection.selected.length > 0 &&
+            t('Selecionados ({count})', { count: number.format(selection.selected.length) })}
           </span>
         </div>
         <div className="employee-directory-controls">
-          <button type="button" className="btn-flat-secondary" disabled={!employees.length} onClick={() => setExportOpen(true)}>
-            <Download size={16} aria-hidden="true" />{t('Exportar tabela de funcionários')}
+          <button type="button" className="btn-flat-secondary" aria-haspopup="dialog" data-filters-active={hasFilters} onClick={() => {
+            const element = filterDialog.current;
+            if (!element || element.open) return;
+            element.showModal();
+            element.querySelector('input')?.focus();
+          }}>
+            <Filter size={16} aria-hidden="true" />{t('Filtros')}
+          </button>
+          {selection.selected.length > 0 && <button type="button" className="btn-flat-danger" disabled={deleting}
+            onClick={() => onDeleteSelected(selection.selected.map(employee => employee.id))}>
+            <Trash2 size={16} aria-hidden="true" />{t('Excluir selecionados')}
+          </button>}
+          <button type="button" className="btn-flat-secondary" aria-haspopup="dialog" disabled={!visibleEmployees.length} onClick={() => setExportOpen(true)}>
+            <Download size={16} aria-hidden="true" />{t('Exportar dados')}
           </button>
           <button type="button" className="btn-flat-primary" onClick={onCreate}>
             <Plus size={16} aria-hidden="true" />{t('Novo Funcionário')}
@@ -130,17 +148,19 @@ export function EmployeeDirectory({ employees, entries, onCreate, onOpen, onEdit
       <div className="flat-table-wrap" role="region" aria-label={t('Lista de funcionários')} tabIndex={0}>
         <table className="flat-table">
           <thead><tr>
-            <th className="employee-directory-select" scope="col" aria-label={t('Selecionar para exportação')} />
+            <th className="employee-directory-select" scope="col">
+              <SelectVisibleRows total={visibleEmployees.length} count={selection.selected.length} onChange={selection.toggleAll} />
+            </th>
             {['Nome', 'Cargo', 'Estado', 'Admissão', 'Acesso App (Email / PIN)', 'Contacto', 'Taxa Horária (€)', 'Meta mensal', 'Ações']
               .map(heading => <th key={heading} scope="col">{t(heading)}</th>)}
           </tr></thead>
-          <tbody>{sortedEmployees.length ? sortedEmployees.map(employee => (
-            <tr key={employee.id} className={selectedIds.has(employee.id) ? 'employee-directory-row-selected' : undefined}
+          <tbody>{visibleEmployees.length ? visibleEmployees.map(employee => (
+            <tr key={employee.id} className={selection.selectedIds.has(employee.id) ? 'employee-directory-row-selected' : undefined}
               onClick={event => openFromSurface(event, employee)}>
               <td className="employee-directory-select">
-                <input type="checkbox" checked={selectedIds.has(employee.id)}
-                  aria-label={t('Selecionar {name} para exportação', { name: employee.full_name })}
-                  onChange={event => selectEmployee(employee.id, event.target.checked)} />
+                <input type="checkbox" checked={selection.selectedIds.has(employee.id)}
+                  aria-label={t('Selecionar {name}', { name: employee.full_name })}
+                  onChange={event => selection.select(employee, event.target.checked)} />
               </td>
               <td>{person(employee)}</td><td>{employee.job_title || '—'}</td><td>{status(employee)}</td>
               <td>{formatAdmission(employee)}</td><td>{access(employee)}</td>
@@ -148,10 +168,39 @@ export function EmployeeDirectory({ employees, entries, onCreate, onOpen, onEdit
               <td>{employee.monthly_target_hours == null ? '—' : `${number.format(employee.monthly_target_hours)} ${t('h/mês')}`}</td>
               <td>{actions(employee)}</td>
             </tr>
-          )) : <tr><td className="employee-directory-empty" colSpan={10}>{t('Ainda não há funcionários cadastrados.')}</td></tr>}</tbody>
+          )) : <tr><td className="employee-directory-empty" colSpan={10}>
+            {t(hasFilters ? 'Nenhum funcionário corresponde aos filtros.' : 'Ainda não há funcionários cadastrados.')}
+          </td></tr>}</tbody>
         </table>
       </div>
     </div>
-    {exportOpen && <EmployeeExportDialog employees={selectedEmployees.length ? selectedEmployees : sortedEmployees} onClose={() => setExportOpen(false)} />}
+    <dialog ref={filterDialog} className="management-filters-dialog" aria-labelledby={filterTitleId}>
+      <header className="management-filters-header">
+        <h2 id={filterTitleId}><Filter size={18} aria-hidden="true" />{t('Filtros')}</h2>
+        <button type="button" className="btn-flat-secondary" aria-label={t('Fechar')} onClick={() => filterDialog.current?.close()}>
+          <X size={17} aria-hidden="true" />
+        </button>
+      </header>
+      <div className="management-filters-fields">
+        <label className="management-filters-wide">
+          <span>{t('Pesquisar funcionários')}</span>
+          <input type="search" value={search} onChange={event => setSearch(event.target.value)} />
+        </label>
+        <label className="management-filters-wide">
+          <span>{t('Estado')}</span>
+          <select value={statusFilter} onChange={event => setStatusFilter(event.target.value as typeof statusFilter)}>
+            <option value="all">{t('Todos os Estados')}</option>
+            <option value="active">{t('Apenas Ativos')}</option>
+            <option value="inactive">{t('Apenas Inativos')}</option>
+          </select>
+        </label>
+      </div>
+      <footer className="management-filters-footer">
+        <button type="button" className="btn-flat-secondary" disabled={!hasFilters}
+          onClick={() => { setSearch(''); setStatusFilter('all'); }}>{t('Limpar Filtros')}</button>
+        <button type="button" className="btn-flat-primary" onClick={() => filterDialog.current?.close()}>{t('Concluir')}</button>
+      </footer>
+    </dialog>
+    {exportOpen && <EmployeeExportDialog employees={selection.rowsForExport} onClose={() => setExportOpen(false)} />}
   </section>;
 }

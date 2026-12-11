@@ -1,34 +1,58 @@
-import { useLanguage } from '../context/LanguageContext';
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Download, Edit2, ExternalLink, Filter, LayoutGrid, List, Plus, Save, Trash2, Truck, Upload, Wrench, X } from 'lucide-react';
+import { DirectoryActions } from '../components/DirectoryActions';
+import { SelectVisibleRows } from '../components/SelectVisibleRows';
 import { CardsGridSkeleton, TableRowsSkeleton } from '../components/Skeletons';
-import {
-  Truck,
-  Search,
-  Plus,
-  Download,
-  Edit2,
-  Trash2,
-  Calendar,
-  AlertTriangle,
-  CheckCircle2,
-  User,
-  Building2,
-  Gauge,
-  Shield,
-  X,
-  Save,
-  Wrench,
-  List,
-  LayoutGrid,
-  ArrowUpDown,
-  Filter,
-  Camera,
-  Upload,
-} from 'lucide-react';
-import { ConstructionSite, EmployeeProfile, Vehicle, VehicleStatus, VehicleType } from '../types';
-import { deleteVehicle, getVehicles, saveVehicle } from '../lib/supabase';
-import { uploadImageToCloudinary } from '../lib/cloudinary';
+import { TableExportPreview, type ExportColumn } from '../components/TableExportPreview';
 import { customConfirm, customAlert } from '../context/DialogContext';
+import { useLanguage } from '../context/LanguageContext';
+import { useExportSelection } from '../hooks/useExportSelection';
+import { uploadImageToCloudinary } from '../lib/cloudinary';
+import { deleteVehicle, getVehicles, saveVehicle } from '../lib/supabase';
+import { toSafeExternalUrl } from '../lib/urlSafety';
+import type { ConstructionSite, EmployeeProfile, Vehicle, VehicleStatus, VehicleType } from '../types';
+import '../components/managementDirectory.css';
+import './vehiclesPage.css';
+
+const vehicleTypes: Record<VehicleType, string> = {
+  furgao: 'Furgão Fechado',
+  caixa_aberta: 'Caixa Aberta',
+  pickup: 'Pick-up',
+  passageiros: 'Mista (Passageiros)',
+  comercial_ligeiro: 'Ligeiro Comercial',
+};
+const vehicleStatuses: Record<VehicleStatus, string> = {
+  em_servico: 'Em Serviço',
+  em_manutencao: 'Na Oficina',
+  parada: 'Parada / Reserva',
+};
+const statusStyles: Record<VehicleStatus, string> = {
+  em_servico: 'success', em_manutencao: 'warning', parada: 'primary',
+};
+const sortOptions = {
+  'plate-asc': 'Matrícula (A - Z)',
+  'brand-asc': 'Marca / Modelo (A - Z)',
+  'km-desc': 'KM Atual (Maior)',
+  'km-asc': 'KM Atual (Menor)',
+  'year-desc': 'Ano (Mais Recente)',
+};
+type VehicleSort = keyof typeof sortOptions;
+
+const exportColumns: ExportColumn[] = [
+  { field: 'plate', label: 'Matrícula' },
+  { field: 'brand', label: 'Marca' },
+  { field: 'model', label: 'Modelo' },
+  { field: 'year', label: 'Ano de Fabrico', type: 'decimal' },
+  { field: 'type', label: 'Tipo de Carrinha', options: vehicleTypes },
+  { field: 'fuel', label: 'Combustível' },
+  { field: 'km', label: 'KM Atual', type: 'decimal' },
+  { field: 'driver', label: 'Condutor Atribuído', wide: true },
+  { field: 'site', label: 'Obra Alocada', wide: true },
+  { field: 'status', label: 'Estado', options: vehicleStatuses },
+  { field: 'inspection', label: 'Próxima Inspeção Periódica', type: 'date' },
+  { field: 'insurance', label: 'Vencimento do Seguro', type: 'date' },
+  { field: 'maintenance', label: 'Revisão aos (KM)', type: 'decimal' },
+];
 
 interface VehiclesPageProps {
   companyId?: string;
@@ -47,15 +71,14 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
-  const [sortBy, setSortBy] = useState<'plate-asc' | 'brand-asc' | 'km-desc' | 'km-asc' | 'year-desc'>('plate-asc');
+  const [sortBy, setSortBy] = useState<VehicleSort>('plate-asc');
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
-  const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' ? window.innerWidth <= 900 : false);
-
-  useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth <= 900);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
+  const filtersDialog = useRef<HTMLDialogElement>(null);
+  const filtersId = useId();
 
   // Modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -106,10 +129,13 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
   };
 
   const loadVehicles = async () => {
+    setLoadError(false);
     setLoading(true);
     try {
       const data = await getVehicles(companyId);
       setVehicles(data);
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -205,753 +231,299 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
     }
   };
 
-  const handleDelete = async (v: Vehicle) => {
-    const confirmed = await customConfirm({
-      title: 'Remover Viatura',
-      message: `Tem certeza que deseja remover a carrinha ${v.brand} ${v.model} (${v.license_plate}) da frota?`,
-      type: 'danger',
-      confirmText: 'Remover Viatura',
-      cancelText: 'Cancelar',
-    });
-    if (confirmed) {
-      await deleteVehicle(v.id, companyId);
-      await loadVehicles();
-      showNotice('Carrinha removida da frota.');
+  const handleDelete = async (targets: Vehicle[]) => {
+    if (!targets.length || deletingRef.current) return;
+    deletingRef.current = true;
+    setDeleting(true);
+    try {
+      const confirmed = await customConfirm({
+        title: t('Excluir da frota'),
+        message: targets.length === 1
+          ? t('Deseja excluir a carrinha {name} da frota?', { name: targets[0].license_plate })
+          : t('Deseja excluir os {count} registos selecionados? Esta operação é permanente.', { count: targets.length }),
+        type: 'danger',
+        confirmText: t('Excluir'),
+        cancelText: t('Cancelar'),
+      });
+      if (!confirmed) return;
+
+      const removed = new Set<string>();
+      const failures: string[] = [];
+      for (const vehicle of targets) {
+        try {
+          await deleteVehicle(vehicle.id, companyId);
+          removed.add(vehicle.id);
+          selection.select(vehicle, false);
+        } catch (error) {
+          const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
+            ? t(error.message) : t('Erro ao excluir.');
+          failures.push(vehicle.license_plate + ' · ' + message);
+        }
+      }
+
+      if (removed.size) {
+        setVehicles(previous => previous.filter(vehicle => !removed.has(vehicle.id)));
+        showNotice(t(removed.size === 1 ? 'Carrinha removida da frota.' : '{count} registos excluídos.', { count: removed.size }));
+      }
+      if (failures.length) {
+        await customAlert({ type: 'error', title: t('Alguns registos não puderam ser excluídos'), message: failures.join('\n') });
+      }
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
     }
   };
 
-  // Filtros e ordenação
-  const filteredAndSortedVehicles = vehicles
-    .filter((v) => {
-      const matchesSearch =
-        v.license_plate.toLowerCase().includes(search.toLowerCase()) ||
-        v.brand.toLowerCase().includes(search.toLowerCase()) ||
-        v.model.toLowerCase().includes(search.toLowerCase()) ||
-        (v.assigned_driver_name && v.assigned_driver_name.toLowerCase().includes(search.toLowerCase()));
-
-      const matchesStatus = statusFilter === 'all' || v.status === statusFilter;
-      const matchesType = typeFilter === 'all' || v.vehicle_type === typeFilter;
-
-      return matchesSearch && matchesStatus && matchesType;
-    })
-    .sort((a, b) => {
+  const visible = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase(language);
+    const collator = new Intl.Collator(language);
+    return vehicles.filter(vehicle =>
+      (!query || [vehicle.license_plate, vehicle.brand, vehicle.model, vehicle.assigned_driver_name, vehicle.assigned_site_name]
+        .some(value => value?.toLocaleLowerCase(language).includes(query))) &&
+      (statusFilter === 'all' || vehicle.status === statusFilter) &&
+      (typeFilter === 'all' || vehicle.vehicle_type === typeFilter)
+    ).sort((a, b) => {
       switch (sortBy) {
-        case 'plate-asc':
-          return a.license_plate.localeCompare(b.license_plate);
-        case 'brand-asc':
-          return a.brand.localeCompare(b.brand);
-        case 'km-desc':
-          return (b.current_km || 0) - (a.current_km || 0);
-        case 'km-asc':
-          return (a.current_km || 0) - (b.current_km || 0);
-        case 'year-desc':
-          return (Number(b.year) || 0) - (Number(a.year) || 0);
-        default:
-          return 0;
+        case 'brand-asc': return collator.compare(a.brand + ' ' + a.model, b.brand + ' ' + b.model);
+        case 'km-desc': return b.current_km - a.current_km;
+        case 'km-asc': return a.current_km - b.current_km;
+        case 'year-desc': return (b.year ?? 0) - (a.year ?? 0);
+        default: return collator.compare(a.license_plate, b.license_plate);
       }
     });
+  }, [vehicles, search, language, statusFilter, typeFilter, sortBy]);
+  const selection = useExportSelection(visible);
+  const hasFilters = Boolean(search.trim() || statusFilter !== 'all' || typeFilter !== 'all' || sortBy !== 'plate-asc');
+  const number = new Intl.NumberFormat(language);
+  const date = new Intl.DateTimeFormat(language, { timeZone: 'UTC' });
+  const inspectionCutoff = new Date();
+  inspectionCutoff.setDate(inspectionCutoff.getDate() + 30);
+  const inspectionDue = (vehicle: Vehicle) => Boolean(vehicle.next_inspection_date
+    && new Date(vehicle.next_inspection_date) <= inspectionCutoff);
 
-  // KPIs
-  const totalVehicles = vehicles.length;
-  const inServiceVehicles = vehicles.filter((v) => v.status === 'em_servico').length;
-  const maintenanceVehicles = vehicles.filter((v) => v.status === 'em_manutencao').length;
+  const stats = [
+    { label: 'Frota Total', Icon: Truck, value: vehicles.length },
+    { label: 'Em Serviço Ativo', Icon: CheckCircle2, value: vehicles.filter(vehicle => vehicle.status === 'em_servico').length },
+    { label: 'Na Oficina / Revisão', Icon: Wrench, value: vehicles.filter(vehicle => vehicle.status === 'em_manutencao').length },
+    { label: 'Inspeções a vencer ou atrasadas', Icon: AlertTriangle, value: vehicles.filter(inspectionDue).length },
+  ];
+  const emptyLabel = t(hasFilters ? 'Nenhuma carrinha corresponde aos filtros.' : 'Ainda não há carrinhas na frota.');
 
-  // Verifica inspeções próximas (nos próximos 30 dias)
-  const now = new Date();
-  const thirtyDaysAhead = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-  const urgentInspectionVehicles = vehicles.filter((v) => {
-    if (!v.next_inspection_date) return false;
-    const inspDate = new Date(v.next_inspection_date);
-    return inspDate <= thirtyDaysAhead;
-  }).length;
+  function clearFilters() {
+    setSearch('');
+    setStatusFilter('all');
+    setTypeFilter('all');
+    setSortBy('plate-asc');
+  }
 
-  const exportCSV = () => {
-    const headers = ['Matricula', 'Marca', 'Modelo', 'Ano', 'Tipo', 'KM_Atual', 'Motorista', 'Obra_Atribuida', 'Status', 'Proxima_Inspecao', 'Vencimento_Seguro'];
-    const rows = filteredAndSortedVehicles.map((v) => [
-      `"${v.license_plate}"`,
-      `"${v.brand}"`,
-      `"${v.model}"`,
-      v.year || '',
-      v.vehicle_type,
-      v.current_km,
-      `"${v.assigned_driver_name || 'Nenhum'}"`,
-      `"${v.assigned_site_name || 'Geral'}"`,
-      v.status,
-      v.next_inspection_date || '',
-      v.insurance_expiry_date || '',
-    ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encoded = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encoded);
-    link.setAttribute('download', `carrinhas_castello_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
+  function openVehicle(vehicle: Vehicle) {
+    if (onSelectVehicle) onSelectVehicle(vehicle);
+    else openEditVehicleModal(vehicle);
+  }
 
-  const getVehicleTypeLabel = (type: VehicleType) => {
-    switch (type) {
-      case 'furgao':
-        return 'Furgão Fechado';
-      case 'caixa_aberta':
-        return 'Caixa Aberta';
-      case 'pickup':
-        return 'Pick-up / Caixa Longa';
-      case 'passageiros':
-        return 'Carrinha Mista (5-7 Lugares)';
-      case 'comercial_ligeiro':
-        return 'Ligeiro Comercial';
-    }
-  };
+  function vehicleName(vehicle: Vehicle) {
+    const photo = toSafeExternalUrl(vehicle.photo_url);
+    return <button type="button" className="management-directory-name" onClick={() => openVehicle(vehicle)}>
+      <span className="management-directory-avatar">
+        {photo ? <img src={photo} alt="" loading="lazy" /> : <Truck size={17} aria-hidden="true" />}
+      </span>
+      <span><strong>{vehicle.brand} {vehicle.model}</strong>
+        <small>{vehicle.license_plate}{vehicle.year ? ' · ' + vehicle.year : ''}</small>
+      </span>
+    </button>;
+  }
 
-  const getStatusBadge = (st: VehicleStatus) => {
-    switch (st) {
-      case 'em_servico':
-        return { label: 'Em Serviço', bg: 'var(--success-subtle)', text: 'var(--success)', border: 'var(--success-border)' };
-      case 'em_manutencao':
-        return { label: 'Na Oficina', bg: 'var(--warning-subtle)', text: 'var(--warning)', border: 'var(--warning-border)' };
-      case 'parada':
-        return { label: 'Parada / Reserva', bg: 'var(--primary-subtle)', text: 'var(--text-muted)', border: 'var(--border-color)' };
-    }
-  };
+  function statusBadge(vehicle: Vehicle) {
+    return <span className={'badge-flat ' + (statusStyles[vehicle.status] ?? 'primary')}>
+      {t(vehicleStatuses[vehicle.status] ?? vehicle.status)}
+    </span>;
+  }
+
+  function inspection(vehicle: Vehicle) {
+    const value = vehicle.next_inspection_date && new Date(vehicle.next_inspection_date);
+    return value && Number.isFinite(value.getTime()) ? (
+      <span className={inspectionDue(vehicle) ? 'vehicle-inspection-due' : undefined}>
+        {inspectionDue(vehicle) && <AlertTriangle size={13} aria-label={t('Inspeções a vencer ou atrasadas')} />}
+        <time dateTime={vehicle.next_inspection_date ?? undefined}>{date.format(value)}</time>
+      </span>
+    ) : '—';
+  }
+
+  function insurance(vehicle: Vehicle) {
+    const value = vehicle.insurance_expiry_date && new Date(vehicle.insurance_expiry_date);
+    return value && Number.isFinite(value.getTime()) ? date.format(value) : '—';
+  }
+
+  function actions(vehicle: Vehicle) {
+    return <DirectoryActions label={t('Ações de {name}', { name: vehicle.license_plate })} actions={[
+      ...(onSelectVehicle ? [{ label: t('Detalhes & Inventário'), icon: <ExternalLink size={16} aria-hidden="true" />, onSelect: () => openVehicle(vehicle) }] : []),
+      { label: t('Editar'), icon: <Edit2 size={16} aria-hidden="true" />, onSelect: () => openEditVehicleModal(vehicle) },
+      { label: t('Excluir Carrinha'), icon: <Trash2 size={16} aria-hidden="true" />, danger: true, onSelect: () => handleDelete([vehicle]) },
+    ]} />;
+  }
+
+  function checkbox(vehicle: Vehicle) {
+    return <input type="checkbox" checked={selection.selectedIds.has(vehicle.id)}
+      aria-label={t('Selecionar {name}', { name: vehicle.license_plate })}
+      onChange={event => selection.select(vehicle, event.target.checked)} />;
+  }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-      {/* Header */}
-      <div className="view-header view-header--actions" style={{ marginBottom: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button
-            onClick={exportCSV}
-            className="btn-flat-secondary"
-            style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}
-          >
-            <Download size={15} /> {t("Exportar CSV")}
+    <section className="management-directory vehicles-directory" aria-label={t('Carrinhas')}>
+      <dl className="content-panel management-directory-stats" aria-busy={loading}>
+        {stats.map(({ label, Icon, value }) => <div key={label}>
+          <dt><Icon size={16} aria-hidden="true" />{t(label)}</dt>
+          <dd>{loading && !vehicles.length ? '—' : number.format(value)}</dd>
+        </div>)}
+      </dl>
+
+      <div className="content-panel management-directory-toolbar">
+        <p><Truck size={16} aria-hidden="true" />{t('Carrinhas apresentadas')} <strong>{number.format(visible.length)}</strong>
+          <span className="management-directory-selection" role="status">{selection.selected.length > 0 &&
+            t('Selecionados ({count})', { count: number.format(selection.selected.length) })}</span>
+        </p>
+        <div className="management-directory-controls">
+          <button type="button" className="btn-flat-secondary" aria-haspopup="dialog" data-filters-active={hasFilters} onClick={() => {
+            const dialog = filtersDialog.current;
+            if (!dialog || dialog.open) return;
+            dialog.showModal();
+            dialog.querySelector('input')?.focus();
+          }}>
+            <Filter size={16} aria-hidden="true" />{t('Filtros')}
           </button>
-          <button
-            onClick={openNewVehicleModal}
-            className="btn-flat-primary"
-            style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700 }}
-          >
-            <Plus size={16} /> {t("Nova Carrinha")}
+          {selection.selected.length > 0 && <button type="button" className="btn-flat-danger" disabled={loading || deleting}
+            onClick={() => handleDelete(selection.selected)}>
+            <Trash2 size={16} aria-hidden="true" />{t('Excluir selecionados')}
+          </button>}
+          <button type="button" className="btn-flat-secondary" aria-haspopup="dialog" disabled={loading || deleting || !visible.length}
+            onClick={() => setExportOpen(true)}>
+            <Download size={16} aria-hidden="true" />{t('Exportar dados')}
+          </button>
+          <button type="button" className="btn-flat-primary" onClick={openNewVehicleModal}>
+            <Plus size={16} aria-hidden="true" />{t('Nova Carrinha')}
           </button>
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="kpi-row">
-        <div className="kpi-box">
-          <div className="kpi-label">{t("Frota Total")}</div>
-          <div className="kpi-value" style={{ color: 'var(--primary)' }}>
-            {totalVehicles}
-          </div>
-          <div className="kpi-detail">Carrinhas registadas</div>
-        </div>
-
-        <div className="kpi-box">
-          <div className="kpi-label">{t("Em Serviço Ativo")}</div>
-          <div className="kpi-value" style={{ color: 'var(--success)' }}>
-            {inServiceVehicles}
-          </div>
-          <div className="kpi-detail">Circulando entre obras</div>
-        </div>
-
-        <div className="kpi-box">
-          <div className="kpi-label">{t("Na Oficina / Revisão")}</div>
-          <div
-            className="kpi-value"
-            style={{ color: maintenanceVehicles > 0 ? 'var(--warning)' : 'var(--text-main)' }}
-          >
-            {maintenanceVehicles}
-          </div>
-          <div className="kpi-detail">Em manutenção preventiva ou reparo</div>
-        </div>
-
-        <div className="kpi-box">
-          <div className="kpi-label">{t("Inspeções Próximas (30d)")}</div>
-          <div
-            className="kpi-value"
-            style={{ color: urgentInspectionVehicles > 0 ? 'var(--danger)' : 'var(--success)' }}
-          >
-            {urgentInspectionVehicles}
-          </div>
-          <div className="kpi-detail">Atenção a prazos obrigatórios</div>
-        </div>
-      </div>
-
-      {/* Barra de Filtros e Busca */}
-      <div
-        className="content-panel"
-        style={{
-          padding: '16px 20px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 260 }}>
-          <div style={{ position: 'relative', width: '100%', display: 'flex', alignItems: 'center' }}>
-            <Search size={16} color="var(--text-muted)" style={{ position: 'absolute', left: 12 }} />
-            <input
-              type="text"
-              placeholder="Buscar por matrícula (ex: AA-00-BB), marca, modelo ou motorista..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '9px 12px 9px 36px',
-                borderRadius: 8,
-                backgroundColor: 'var(--bg-card-subtle)',
-                border: '1px solid var(--border-color)',
-                color: 'var(--text-main)',
-                fontSize: 13,
-                outline: 'none',
-              }}
-            />
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          {/* Filtro por Tipo */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Filter size={15} color="var(--text-muted)" />
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              style={{
-                padding: '9px 12px',
-                borderRadius: 8,
-                backgroundColor: 'var(--bg-card-subtle)',
-                border: '1px solid var(--border-color)',
-                color: 'var(--text-main)',
-                fontSize: 13,
-                outline: 'none',
-              }}
-            >
-              <option value="all">{t("Todos os Tipos de Carrinha")}</option>
-              <option value="furgao">{t("Furgão Fechado")}</option>
-              <option value="caixa_aberta">{t("Caixa Aberta")}</option>
-              <option value="pickup">{t("Pick-up")}</option>
-              <option value="passageiros">{t("Mista (Passageiros)")}</option>
-              <option value="comercial_ligeiro">{t("Ligeiro Comercial")}</option>
+      <dialog ref={filtersDialog} className="management-filters-dialog" aria-labelledby={filtersId}>
+        <header className="management-filters-header">
+          <h2 id={filtersId}><Filter size={18} aria-hidden="true" />{t('Filtros')}</h2>
+          <button type="button" className="btn-flat-secondary" aria-label={t('Fechar')} onClick={() => filtersDialog.current?.close()}>
+            <X size={17} aria-hidden="true" />
+          </button>
+        </header>
+        <div className="management-filters-fields">
+          <label className="management-filters-wide">
+            <span>{t('Pesquisar na frota')}</span>
+            <input type="search" value={search} onChange={event => setSearch(event.target.value)} />
+          </label>
+          <label><span>{t('Tipo de Carrinha')}</span>
+            <select value={typeFilter} onChange={event => setTypeFilter(event.target.value)}>
+              <option value="all">{t('Todos os Tipos de Carrinha')}</option>
+              {Object.entries(vehicleTypes).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
             </select>
-          </div>
-
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            style={{
-              padding: '9px 12px',
-              borderRadius: 8,
-              backgroundColor: 'var(--bg-card-subtle)',
-              border: '1px solid var(--border-color)',
-              color: 'var(--text-main)',
-              fontSize: 13,
-              outline: 'none',
-            }}
-          >
-            <option value="all">{t("Todos os Status")}</option>
-            <option value="em_servico">{t("Em Serviço")}</option>
-            <option value="em_manutencao">{t("Na Oficina")}</option>
-            <option value="parada">{t("Parada / Reserva")}</option>
-          </select>
-
-          {/* Ordenação (Sort By) */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <ArrowUpDown size={15} color="var(--text-muted)" />
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
-              style={{
-                padding: '9px 12px',
-                borderRadius: 8,
-                backgroundColor: 'var(--bg-card-subtle)',
-                border: '1px solid var(--border-color)',
-                color: 'var(--text-main)',
-                fontSize: 13,
-                outline: 'none',
-              }}
-            >
-              <option value="plate-asc">{t("Matrícula (A - Z)")}</option>
-              <option value="brand-asc">{t("Marca / Modelo (A - Z)")}</option>
-              <option value="km-desc">{t("KM Atual (Maior)")}</option>
-              <option value="km-asc">{t("KM Atual (Menor)")}</option>
-              <option value="year-desc">{t("Ano (Mais Recente)")}</option>
+          </label>
+          <label><span>{t('Estado')}</span>
+            <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
+              <option value="all">{t('Todos os Estados')}</option>
+              {Object.entries(vehicleStatuses).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
             </select>
-          </div>
-
-          {/* Alternância de Visualização: Cards vs Lista (Oculto no Mobile) */}
-          <div
-            className="view-mode-toggle-desktop"
-            style={{
-              display: 'flex',
-              border: '1px solid var(--border-color)',
-              borderRadius: 8,
-              overflow: 'hidden',
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => setViewMode('table')}
-              style={{
-                padding: '8px 12px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 12,
-                fontWeight: 600,
-                backgroundColor: viewMode === 'table' ? 'var(--primary)' : 'transparent',
-                color: viewMode === 'table' ? '#ffffff' : 'var(--text-muted)',
-                border: 'none',
-                cursor: 'pointer',
-              }}
-            >
-              <List size={14} />{t("Lista")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('cards')}
-              style={{
-                padding: '8px 12px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 12,
-                fontWeight: 600,
-                backgroundColor: viewMode === 'cards' ? 'var(--primary)' : 'transparent',
-                color: viewMode === 'cards' ? '#ffffff' : 'var(--text-muted)',
-                border: 'none',
-                cursor: 'pointer',
-              }}
-            >
-              <LayoutGrid size={14} />{t("Cards")}
-            </button>
+          </label>
+          <label><span>{t('Ordenação')}</span>
+            <select value={sortBy} onChange={event => setSortBy(event.target.value as VehicleSort)}>
+              {Object.entries(sortOptions).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
+            </select>
+          </label>
+          <div className="management-filters-wide">
+            <p id={filtersId + '-view'}>{t('Modo de visualização')}</p>
+            <div className="management-directory-view" role="group" aria-labelledby={filtersId + '-view'}>
+              <button type="button" className="btn-flat-secondary" aria-pressed={viewMode === 'table'} onClick={() => setViewMode('table')}>
+                <List size={15} aria-hidden="true" />{t('Lista')}
+              </button>
+              <button type="button" className="btn-flat-secondary" aria-pressed={viewMode === 'cards'} onClick={() => setViewMode('cards')}>
+                <LayoutGrid size={15} aria-hidden="true" />{t('Cards')}
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+        <footer className="management-filters-footer">
+          <button type="button" className="btn-flat-secondary" disabled={!hasFilters} onClick={clearFilters}>{t('Limpar Filtros')}</button>
+          <button type="button" className="btn-flat-primary" onClick={() => filtersDialog.current?.close()}>{t('Concluir')}</button>
+        </footer>
+      </dialog>
 
-      {/* Visualização de Frota: Tabela vs Cards */}
-      {viewMode === 'table' && !isMobile ? (
-        <div className="content-panel" style={{ padding: 0, overflow: 'hidden' }}>
-          <div style={{ overflowX: 'auto', maxHeight: '520px', overflowY: 'auto' }}>
-            <table className="flat-table" style={{ width: '100%' }}>
-              <thead>
-                <tr>
-                  <th>{t("Carrinha / Matrícula")}</th>
-                  <th>{t("Tipo & Combustível")}</th>
-                  <th>{t("Condutor Atribuído")}</th>
-                  <th>{t("Obra Alocada")}</th>
-                  <th>{t("KM Atual")}</th>
-                  <th>{t("Prazos & Inspeção")}</th>
-                  <th style={{ textAlign: 'center', width: 70 }}>{t("Status")}</th>
-                  <th style={{ textAlign: 'right' }}>{t("Ações")}</th>
-                </tr>
-              </thead>
+      {loadError && <p className="content-panel vehicles-load-error" role="status">
+        <AlertTriangle size={16} aria-hidden="true" />{t('Não foi possível carregar a frota.')}
+        <button type="button" className="btn-flat-secondary" onClick={loadVehicles}>{t('Tentar novamente')}</button>
+      </p>}
+
+      {viewMode === 'table' ? (
+        <div className="content-panel management-directory-table vehicles-table">
+          <div className="flat-table-wrap" role="region" aria-label={t('Lista de carrinhas')} tabIndex={0} aria-busy={loading}>
+            <table className="flat-table">
+              <thead><tr>
+                <th scope="col" className="management-directory-select">
+                  <SelectVisibleRows total={loading ? 0 : visible.length} count={selection.selected.length} onChange={selection.toggleAll} />
+                </th>
+                {['Carrinha / Matrícula', 'Tipo & Combustível', 'Condutor Atribuído', 'Obra Alocada', 'KM Atual', 'Prazos & Inspeção', 'Estado', 'Ações']
+                  .map(label => <th key={label} scope="col">{t(label)}</th>)}
+              </tr></thead>
               <tbody>
-                {loading ? (
-                  <TableRowsSkeleton rows={5} cols={8} />
-                ) : filteredAndSortedVehicles.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} style={{ textAlign: 'center', padding: '36px', color: 'var(--text-muted)' }}>
-                      Nenhuma carrinha cadastrada com os filtros selecionados.
+                {loading ? <TableRowsSkeleton rows={5} cols={9} /> : !visible.length ? (
+                  <tr><td className="management-directory-empty" colSpan={9}>{emptyLabel}</td></tr>
+                ) : visible.map(vehicle => (
+                  <tr key={vehicle.id} className={selection.selectedIds.has(vehicle.id) ? 'management-directory-row-selected' : undefined}>
+                    <td className="management-directory-select">{checkbox(vehicle)}</td>
+                    <td className="management-directory-primary-cell">{vehicleName(vehicle)}</td>
+                    <td>{t(vehicleTypes[vehicle.vehicle_type] ?? vehicle.vehicle_type)}<small>{vehicle.fuel_type ? t(vehicle.fuel_type) : '—'}</small></td>
+                    <td>{vehicle.assigned_driver_name || t('Sem motorista fixo')}</td>
+                    <td>{vehicle.assigned_site_name || t('Sede / Apoio Geral')}</td>
+                    <td><strong className="vehicle-mileage">{number.format(vehicle.current_km)} km</strong>
+                      {vehicle.next_maintenance_km != null && <small>{t('Revisão aos {km} km', { km: number.format(vehicle.next_maintenance_km) })}</small>}
                     </td>
+                    <td>{inspection(vehicle)}
+                      {vehicle.insurance_expiry_date && <small>{t('Seguro até {date}', { date: insurance(vehicle) })}</small>}
+                    </td>
+                    <td>{statusBadge(vehicle)}</td><td>{actions(vehicle)}</td>
                   </tr>
-                ) : (
-                  filteredAndSortedVehicles.map((v) => {
-                    const badge = getStatusBadge(v.status);
-                    let isUrgentInspection = false;
-                    if (v.next_inspection_date) {
-                      const inspDate = new Date(v.next_inspection_date);
-                      isUrgentInspection = inspDate <= thirtyDaysAhead;
-                    }
-
-                    return (
-                      <tr key={v.id}>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            {v.photo_url ? (
-                              <img
-                                src={v.photo_url}
-                                alt={v.license_plate}
-                                width={38}
-                                height={38}
-                                loading="lazy"
-                                decoding="async"
-                                style={{
-                                  width: 38,
-                                  height: 38,
-                                  borderRadius: 8,
-                                  objectFit: 'cover',
-                                  border: '1px solid var(--border-color)',
-                                  flexShrink: 0,
-                                }}
-                              />
-                            ) : (
-                              <div
-                                style={{
-                                  width: 38,
-                                  height: 38,
-                                  borderRadius: 8,
-                                  backgroundColor: 'var(--primary-subtle)',
-                                  color: 'var(--primary)',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  flexShrink: 0,
-                                }}
-                              >
-                                <Truck size={18} />
-                              </div>
-                            )}
-                            <div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <span
-                                  style={{
-                                    fontSize: 12,
-                                    fontWeight: 800,
-                                    fontFamily: 'monospace',
-                                    padding: '2px 6px',
-                                    borderRadius: 4,
-                                    backgroundColor: 'var(--bg-card-subtle)',
-                                    border: '1px solid var(--border-color)',
-                                    color: 'var(--text-main)',
-                                  }}
-                                >
-                                  {v.license_plate}
-                                </span>
-                              </div>
-                              <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: 13, marginTop: 2 }}>
-                                {v.brand} {v.model} {v.year ? `(${v.year})` : ''}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-
-                        <td>
-                          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-main)' }}>
-                            {getVehicleTypeLabel(v.vehicle_type)}
-                          </div>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                            {v.fuel_type || 'Gasóleo'}
-                          </div>
-                        </td>
-
-                        <td>
-                          {v.assigned_driver_name ? (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--text-main)' }}>
-                              <User size={14} color="var(--primary)" />
-                              <span>{v.assigned_driver_name}</span>
-                            </div>
-                          ) : (
-                            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t("Sem motorista fixo")}</span>
-                          )}
-                        </td>
-
-                        <td>
-                          {v.assigned_site_name ? (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--primary)', fontWeight: 600 }}>
-                              <Building2 size={14} />
-                              <span>{v.assigned_site_name}</span>
-                            </div>
-                          ) : (
-                            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t("Sede / Apoio Geral")}</span>
-                          )}
-                        </td>
-
-                        <td>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-main)' }}>
-                            {v.current_km.toLocaleString(language)} km
-                          </div>
-                          {v.next_maintenance_km && (
-                            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                              Revisão aos {v.next_maintenance_km.toLocaleString(language)} km
-                            </div>
-                          )}
-                        </td>
-
-                        <td>
-                          <div style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                            <span
-                              style={{
-                                fontWeight: isUrgentInspection ? 700 : 500,
-                                color: isUrgentInspection ? 'var(--danger)' : 'var(--text-main)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 4,
-                              }}
-                            >
-                              {isUrgentInspection && <AlertTriangle size={12} />}
-                              Insp: {v.next_inspection_date ? new Date(v.next_inspection_date).toLocaleDateString(language) : t("Não def.")}
-                            </span>
-                            {v.insurance_expiry_date && (
-                              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                                Seguro: {new Date(v.insurance_expiry_date).toLocaleDateString(language)}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-
-                        <td style={{ textAlign: 'center' }}>
-                          <span
-                            title={t(badge.label)}
-                            style={{
-                              width: 14,
-                              height: 14,
-                              borderRadius: '50%',
-                              backgroundColor:
-                                v.status === 'em_servico'
-                                  ? '#10B981'
-                                  : v.status === 'em_manutencao'
-                                  ? '#F59E0B'
-                                  : '#64748B',
-                              boxShadow:
-                                v.status === 'em_servico'
-                                  ? '0 0 8px rgba(16, 185, 129, 0.65)'
-                                  : v.status === 'em_manutencao'
-                                  ? '0 0 8px rgba(245, 158, 11, 0.65)'
-                                  : 'none',
-                              display: 'inline-block',
-                              cursor: 'help',
-                            }}
-                          />
-                        </td>
-
-                        <td style={{ textAlign: 'right' }}>
-                          <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                            <button
-                              onClick={() => onSelectVehicle ? onSelectVehicle(v) : openEditVehicleModal(v)}
-                              className="btn-flat-primary"
-                              style={{ padding: '6px 10px', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                              title="Abrir página completa com Inventário, Relatórios e Manutenção"
-                            >
-                              <Wrench size={13} />{' '}{t("Detalhes & Inventário")}
-                            </button>
-                            <button
-                              onClick={() => openEditVehicleModal(v)}
-                              className="btn-flat-secondary"
-                              style={{ padding: '6px 8px' }}
-                              title="Editar carrinha"
-                            >
-                              <Edit2 size={14} />
-                            </button>
-                            <button
-                              onClick={() => handleDelete(v)}
-                              className="btn-flat-secondary"
-                              style={{ padding: '6px 8px', color: 'var(--danger)' }}
-                              title="Excluir carrinha"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
+                ))}
               </tbody>
             </table>
           </div>
         </div>
+      ) : loading ? <CardsGridSkeleton count={6} /> : !visible.length ? (
+        <p className="content-panel management-directory-empty">{emptyLabel}</p>
       ) : (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
-            gap: 16,
-          }}
-        >
-          {loading ? (
-            <CardsGridSkeleton count={6} />
-          ) : filteredAndSortedVehicles.length === 0 ? (
-            <div className="content-panel" style={{ gridColumn: '1 / -1', textAlign: 'center', padding: 36, color: 'var(--text-muted)' }}>
-              Nenhuma carrinha cadastrada com os filtros selecionados.
-            </div>
-          ) : (
-            filteredAndSortedVehicles.map((v) => {
-              const badge = getStatusBadge(v.status);
-              let isUrgentInspection = false;
-              if (v.next_inspection_date) {
-                const inspDate = new Date(v.next_inspection_date);
-                isUrgentInspection = inspDate <= thirtyDaysAhead;
-              }
-
-              return (
-                <div
-                  key={v.id}
-                  className="content-panel"
-                  style={{
-                    margin: 0,
-                    padding: '16px 18px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    gap: 14,
-                    transition: 'border-color 0.2s ease',
-                  }}
-                >
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        {v.photo_url ? (
-                          <img
-                            src={v.photo_url}
-                            alt={v.license_plate}
-                            width={36}
-                            height={36}
-                            loading="lazy"
-                            decoding="async"
-                            style={{
-                              width: 36,
-                              height: 36,
-                              borderRadius: 8,
-                              objectFit: 'cover',
-                              border: '1px solid var(--border-color)',
-                              flexShrink: 0,
-                            }}
-                          />
-                        ) : (
-                          <div
-                            style={{
-                              width: 34,
-                              height: 34,
-                              borderRadius: 8,
-                              backgroundColor: 'var(--primary-subtle)',
-                              color: 'var(--primary)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0,
-                            }}
-                          >
-                            <Truck size={18} />
-                          </div>
-                        )}
-                        <div>
-                          <span
-                            style={{
-                              fontSize: 12,
-                              fontWeight: 800,
-                              fontFamily: 'monospace',
-                              padding: '2px 6px',
-                              borderRadius: 4,
-                              backgroundColor: 'var(--bg-card-subtle)',
-                              border: '1px solid var(--border-color)',
-                              color: 'var(--text-main)',
-                            }}
-                          >
-                            {v.license_plate}
-                          </span>
-                          <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-main)', marginTop: 2 }}>
-                            {v.brand} {v.model}
-                          </div>
-                        </div>
-                      </div>
-
-                      <span
-                        style={{
-                          fontSize: 10,
-                          fontWeight: 700,
-                          padding: '2px 7px',
-                          borderRadius: 6,
-                          backgroundColor: badge.bg,
-                          color: badge.text,
-                          border: `1px solid ${badge.border}`,
-                          textTransform: 'uppercase',
-                          flexShrink: 0,
-                        }}
-                      >
-                        {t(badge.label)}
-                      </span>
-                    </div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', borderRadius: 6, backgroundColor: 'var(--bg-card-subtle)' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>Tipo & Ano:</span>
-                        <strong style={{ color: 'var(--text-main)' }}>
-                          {getVehicleTypeLabel(v.vehicle_type)} {v.year ? `(${v.year})` : ''}
-                        </strong>
-                      </div>
-
-                      <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', borderRadius: 6, backgroundColor: 'var(--bg-card-subtle)' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>{t("Quilometragem:")}</span>
-                        <strong style={{ color: 'var(--primary)' }}>{v.current_km.toLocaleString(language)} km</strong>
-                      </div>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-muted)', marginTop: 2 }}>
-                        <User size={13} color="var(--primary)" />
-                        <span>{v.assigned_driver_name ? `Motorista: ${v.assigned_driver_name}` : t("Sem motorista fixo")}</span>
-                      </div>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-muted)' }}>
-                        <Building2 size={13} />
-                        <span>{v.assigned_site_name ? `Obra: ${v.assigned_site_name}` : t("Sede / Apoio Geral")}</span>
-                      </div>
-
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          padding: '6px 8px',
-                          borderRadius: 6,
-                          backgroundColor: isUrgentInspection ? 'var(--danger-subtle)' : 'var(--bg-card-subtle)',
-                          border: isUrgentInspection ? '1px solid var(--danger-border)' : '1px solid var(--border-color)',
-                          color: isUrgentInspection ? 'var(--danger)' : 'var(--text-muted)',
-                          marginTop: 4,
-                        }}
-                      >
-                        <Calendar size={13} />
-                        <span style={{ fontWeight: isUrgentInspection ? 700 : 500 }}>
-                          Insp: {v.next_inspection_date ? new Date(v.next_inspection_date).toLocaleDateString(language) : t("Não def.")}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      paddingTop: 10,
-                      borderTop: '1px solid var(--border-color)',
-                    }}
-                  >
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                      {v.fuel_type || 'Gasóleo'}
-                    </span>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        onClick={() => onSelectVehicle ? onSelectVehicle(v) : openEditVehicleModal(v)}
-                        className="btn-flat-primary"
-                        style={{ padding: '4px 10px', fontSize: 11, fontWeight: 700 }}
-                      >
-                        {t("Abrir Página")}
-                      </button>
-                      <button
-                        onClick={() => openEditVehicleModal(v)}
-                        className="btn-flat-secondary"
-                        style={{ padding: '4px 8px', fontSize: 11 }}
-                      >
-                        <Edit2 size={12} />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(v)}
-                        className="btn-flat-danger"
-                        style={{ padding: '4px 8px', fontSize: 11 }}
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
-          )}
+        <div className="management-directory-cards vehicles-cards">
+          {visible.map(vehicle => <article key={vehicle.id}
+            className={'content-panel' + (selection.selectedIds.has(vehicle.id) ? ' management-directory-row-selected' : '')}>
+            <header><span className="management-directory-select">{checkbox(vehicle)}</span>{vehicleName(vehicle)}{actions(vehicle)}</header>
+            <div className="vehicle-card-meta"><span>{t(vehicleTypes[vehicle.vehicle_type] ?? vehicle.vehicle_type)}{vehicle.fuel_type && ' · ' + t(vehicle.fuel_type)}</span>{statusBadge(vehicle)}</div>
+            <dl>
+              <div><dt>{t('Condutor Atribuído')}</dt><dd>{vehicle.assigned_driver_name || t('Sem motorista fixo')}</dd></div>
+              <div><dt>{t('Obra Alocada')}</dt><dd>{vehicle.assigned_site_name || t('Sede / Apoio Geral')}</dd></div>
+              <div><dt>{t('KM Atual')}</dt><dd>{number.format(vehicle.current_km)} km
+                {vehicle.next_maintenance_km != null && <small>{t('Revisão aos {km} km', { km: number.format(vehicle.next_maintenance_km) })}</small>}
+              </dd></div>
+              <div><dt>{t('Próxima Inspeção Periódica')}</dt><dd>{inspection(vehicle)}</dd></div>
+              {vehicle.insurance_expiry_date && <div><dt>{t('Vencimento do Seguro')}</dt><dd>{insurance(vehicle)}</dd></div>}
+            </dl>
+          </article>)}
         </div>
       )}
+
+      {exportOpen && <TableExportPreview title="Pré-visualização da frota" tableLabel="Tabela editável da frota"
+        fileStem="carrinhas_castello" columns={exportColumns} onClose={() => setExportOpen(false)}
+        initialRows={selection.rowsForExport.map(vehicle => ({
+          id: vehicle.id,
+          values: {
+            plate: vehicle.license_plate, brand: vehicle.brand, model: vehicle.model, year: String(vehicle.year ?? ''),
+            type: vehicle.vehicle_type, fuel: vehicle.fuel_type ? t(vehicle.fuel_type) : '', km: String(vehicle.current_km),
+            driver: vehicle.assigned_driver_name ?? '', site: vehicle.assigned_site_name ?? '', status: vehicle.status,
+            inspection: vehicle.next_inspection_date ?? '', insurance: vehicle.insurance_expiry_date ?? '',
+            maintenance: String(vehicle.next_maintenance_km ?? ''),
+          },
+        }))} />}
 
       {/* Modal de Adicionar / Editar Carrinha */}
       {modalOpen && (
@@ -998,6 +570,8 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                 </h2>
               </div>
               <button
+                type="button"
+                aria-label={t('Fechar')}
                 onClick={() => setModalOpen(false)}
                 style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
               >
@@ -1005,8 +579,8 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
               </button>
             </div>
 
-            <form onSubmit={handleSave} style={{ padding: '18px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div className="responsive-form-grid-3">
+            <form onSubmit={handleSave} className="vehicle-editor-form">
+              <div className="vehicle-editor-grid vehicle-editor-grid-three">
                 <div className="flat-form-group">
                   <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Matrícula / Placa *")}</label>
                   <input
@@ -1044,7 +618,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                 </div>
               </div>
 
-              <div className="responsive-form-grid-3">
+              <div className="vehicle-editor-grid vehicle-editor-grid-three">
                 <div className="flat-form-group">
                   <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Tipo de Carrinha")}</label>
                   <select
@@ -1084,7 +658,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                 </div>
               </div>
 
-              <div className="responsive-form-grid-2">
+              <div className="vehicle-editor-grid">
                 <div className="flat-form-group">
                   <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Motorista / Condutor Habitual")}</label>
                   <select
@@ -1118,7 +692,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                 </div>
               </div>
 
-              <div className="responsive-form-grid-3">
+              <div className="vehicle-editor-grid vehicle-editor-grid-three">
                 <div className="flat-form-group">
                   <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Próxima Inspeção Periódica")}</label>
                   <input
@@ -1151,7 +725,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                 </div>
               </div>
 
-              <div className="responsive-form-grid-2">
+              <div className="vehicle-editor-grid">
                 <div className="flat-form-group">
                   <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Combustível")}</label>
                   <select
@@ -1210,14 +784,14 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                         flexShrink: 0,
                       }}
                     />
-                    <div style={{ flex: 1 }}>
+                    <div className="vehicle-editor-photo-content">
                       <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-main)' }}>
                         Foto carregada com sucesso
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
                         A foto está pronta e será gravada com a carrinha.
                       </div>
-                      <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+                      <div className="vehicle-editor-photo-actions">
                         <label
                           style={{
                             fontSize: 11,
@@ -1319,7 +893,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                 />
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
+              <div className="vehicle-editor-actions">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
@@ -1342,7 +916,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 

@@ -1,3 +1,4 @@
+import '../components/managementDirectory.css';
 import './teamsLayout.css';
 import { useLanguage } from '../context/LanguageContext';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -1248,7 +1249,7 @@ export function TeamDetailPage({
           <span className="team-detail-avatar"><Users size={25} aria-hidden="true" /></span>
           <div>
             <h2>{team.name}</h2>
-            <span className="teams-directory-status" style={{ background: statusMeta.bg, color: statusMeta.color, borderColor: statusMeta.border }}>
+            <span className="management-directory-status" style={{ background: statusMeta.bg, color: statusMeta.color, borderColor: statusMeta.border }}>
               {t(statusMeta.label)}
             </span>
             {team.leader_name && <p>{t('Líder Responsável')} · {team.leader_name}</p>}
@@ -2483,7 +2484,7 @@ export function TeamDetailPage({
             {/* Gráfico 1: Horas Trabalhadas por Semana (Barras) */}
             <div className="content-panel" style={{ padding: 20 }}>
               <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                {t("Gráfico 1 — Horas Trabalhadas por Semana")}
+                {t("Horas Trabalhadas por Semana")}
               </h3>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 16px' }}>
                 {t("Comparativo entre Horas de Sessão da equipa e Horas-Homem totais por semana")}
@@ -2580,7 +2581,7 @@ export function TeamDetailPage({
             {/* Gráfico 2: Tarefas Concluídas por Semana (Linhas) */}
             <div className="content-panel" style={{ padding: 20 }}>
               <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                {t("Gráfico 2 — Tarefas Concluídas por Semana")}
+                {t("Tarefas Concluídas por Semana")}
               </h3>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 16px' }}>
                 Evolução semanal das entregas concluídas pela equipa
@@ -2678,7 +2679,7 @@ export function TeamDetailPage({
             {/* Gráfico 3: Distribuição de Horas por Obra */}
             <div className="content-panel" style={{ padding: 20 }}>
               <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                {t("Gráfico 3 — Distribuição de Horas por Obra")}
+                {t("Distribuição de Horas por Obra")}
               </h3>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 16px' }}>
                 Proporção de horas de sessão e horas-homem dedicadas a cada empreitada no período
@@ -2728,7 +2729,7 @@ export function TeamDetailPage({
             {/* Gráfico 4: Horas Previstas vs. Realizadas */}
             <div className="content-panel" style={{ padding: 20 }}>
               <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                {t("Gráfico 4 — Horas Previstas vs. Realizadas")}
+                {t("Horas Previstas vs. Realizadas")}
               </h3>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 16px' }}>
                 Comparação entre as horas planeadas nas tarefas e as horas de sessão realizadas

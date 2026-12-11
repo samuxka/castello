@@ -1,7 +1,7 @@
 import { LanguageSelect, useLanguage } from '../context/LanguageContext';
 import React,{useEffect,useMemo,useState} from 'react';
 import { Bell, Boxes, Building2, Calendar, Clock, DollarSign, Truck, User, Users } from 'lucide-react';
-import { AdminNavigation } from '../components/AdminNavigation';
+import { AdminNavigation, AdminNavigationToggle, useAdminDrawer } from '../components/AdminNavigation';
 import { AdminTopbar, usePanelIdentity } from '../components/AdminTopbar';
 import { SettingsTabs } from '../components/SettingsTabs';
 import { GoogleConnection, hasPendingGoogleConnection } from '../components/GoogleConnection';
@@ -72,13 +72,13 @@ export function PersonalPreferences({profileId,onChange,themeRevision}:{profileI
   });return ()=>{active=false}},[profileId,themeRevision]);
   async function save(next:Prefs){const {error}=await client().from('user_preferences').upsert({profile_id:profileId,...next});if(error)setError(error.message);else apply(next)}
   return <details><summary>{t("Preferências pessoais")}</summary>{prefs&&<div className="access-actions">
-    <button onClick={()=>save({...prefs,theme:prefs.theme==='dark'?'light':'dark'})}>{t(prefs.theme === 'dark' ? 'Tema Escuro' : 'Tema Claro')}</button>
     <label className="access-check"><input type="checkbox" checked={prefs.notifications} onChange={e=>save({...prefs,notifications:e.target.checked})}/>{t("Mostrar notificações")}</label>
     <label className="access-check"><input type="checkbox" checked={prefs.compact} onChange={e=>save({...prefs,compact:e.target.checked})}/>{t("Vista compacta")}</label>
   </div>}<span role="status">{error}</span></details>
 }
 export function MemberDashboard({member}:{member:Member}){
   const { t } = useLanguage();
+  const drawer = useAdminDrawer();
   const identity = usePanelIdentity(member.name, member.email, member.phone);
   const [profilePage, setProfilePage] = useState(hasPendingGoogleConnection);
   const [modules,setModules]=useState<AccessModule[]>([]),[selected,select]=useState(''),[error,setError]=useState('');
@@ -155,13 +155,15 @@ export function MemberDashboard({member}:{member:Member}){
   }
   return <div className="app-container">
     <AdminNavigation companyName={member.company_name} items={pages} active={profilePage ? undefined : currentPage?.id}
-      theme={prefs.theme} onTheme={() => void toggleTheme()} onLogout={() => void client().auth.signOut()}
+      drawer={drawer}
       onNavigate={id => {
         const page = pages.find(page => page.id === id);
         if (page) openModule({ module: page.tabs[0].module, page: 0 });
       }} />
     <main className="main-view main-view--with-topbar">
       <AdminTopbar title={profilePage ? t("Meu perfil") : t(currentPage?.label || 'Painel')} identity={identity} results={searchResults}
+        theme={prefs.theme} onTheme={() => void toggleTheme()} onLogout={() => void client().auth.signOut()}
+        navigationToggle={<AdminNavigationToggle drawer={drawer} />}
         onOpenNotifications={canOpenNotifications ? () => openModule({ module: 'notifications', page: 0 }) : undefined}
         onOpenProfile={() => setProfilePage(true)} onSearchOpen={() => setSearchOpen(true)} loading={searchLoading} />
       <div className="main-content-area member-workspace">

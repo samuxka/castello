@@ -1,8 +1,7 @@
 import { useLanguage } from './context/LanguageContext';
 import { hasPendingGoogleConnection } from './components/GoogleConnection';
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
-  ArrowUpDown,
   Boxes,
   Building2,
   Calendar,
@@ -14,16 +13,9 @@ import {
   Clock,
   Database,
   DollarSign,
-  Edit2,
   ExternalLink,
-  Filter,
   LayoutDashboard,
-  LayoutGrid,
-  List,
-  Plus,
-  Search,
   Settings,
-  Trash2,
   Truck,
   User,
   Users,
@@ -81,6 +73,8 @@ import {
   TimeEntry,
   Vehicle,
 } from './types';
+import type { SiteDirectoryFilters } from './pages/SitesDirectory';
+
 // Code-Splitting: Carregamento dinâmico (lazy) de páginas, modais e gráficos pesados sob demanda
 const AuthModal = React.lazy(() => import('./components/AuthModal').then((m) => ({ default: m.AuthModal })));
 const SiteDetailPage = React.lazy(() => import('./pages/SiteDetailPage').then((m) => ({ default: m.SiteDetailPage })));
@@ -88,6 +82,7 @@ const TeamsPage = React.lazy(() => import('./pages/TeamsPage').then((m) => ({ de
 const ClientPortalPage = React.lazy(() => import('./pages/ClientPortalPage').then((m) => ({ default: m.ClientPortalPage })));
 const FinancialPage = React.lazy(() => import('./pages/FinancialPage').then((m) => ({ default: m.FinancialPage })));
 const EmployeeEditor = React.lazy(() => import('./components/EmployeeEditor').then(m => ({ default: m.EmployeeEditor })));
+const SitesDirectory = React.lazy(() => import('./pages/SitesDirectory').then(m => ({ default: m.SitesDirectory })));
 const EmployeeDirectory = React.lazy(() => import('./components/EmployeeDirectory').then(m => ({ default: m.EmployeeDirectory })));
 const DashboardOverview = React.lazy(() => import('./components/DashboardOverview').then(m => ({ default: m.DashboardOverview })));
 const SettingsPage = React.lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
@@ -101,14 +96,13 @@ const TermsOfServicePage = React.lazy(() => import('./pages/TermsOfServicePage')
 const ResetPasswordPage = React.lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
 
 import { DashboardSkeleton, PageModuleSkeleton } from './components/Skeletons';
-import { useDebounce } from './hooks/useDebounce';
 
 const PageLoadingFallback = () => <PageModuleSkeleton />;
 import { EmployeeAutocompleteSelect } from './components/EmployeeAutocompleteSelect';
 import { customConfirm, customAlert } from './context/DialogContext';
 import { getEffectivePaidAmount, roundCents } from './lib/financialCalculations';
 import { AdminTopbar, usePanelIdentity } from './components/AdminTopbar';
-import { AdminNavigation, type AdminNavItem } from './components/AdminNavigation';
+import { AdminNavigation, AdminNavigationToggle, useAdminDrawer, type AdminNavItem } from './components/AdminNavigation';
 import { UserProfilePage } from './pages/UserProfilePage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import type { SearchResult } from './lib/globalSearch';
@@ -142,7 +136,7 @@ const ownerNavigation: AdminNavItem<Page>[] = [
   { id: 'inventario', label: pageNames.inventario, icon: Boxes },
   { id: 'carrinhas', label: pageNames.carrinhas, icon: Truck },
   { id: 'calendario', label: pageNames.calendario, icon: Calendar },
-  { id: 'configuracoes', label: pageNames.configuracoes, icon: Settings },
+  { id: 'configuracoes', label: pageNames.configuracoes, icon: Settings, placement: 'footer' },
 ];
 
 interface SearchTarget {
@@ -223,6 +217,7 @@ import { useMember } from './lib/access';
 
 export default function App() {
   const { t } = useLanguage();
+  const drawer = useAdminDrawer();
   const [publicLegalPage, setPublicLegalPage] = useState<PublicRoute>(() =>
     resolvePublicLegalRoute()
   );
@@ -285,16 +280,6 @@ export default function App() {
   const [selectedVehicleForDetail, setSelectedVehicleForDetail] = useState<Vehicle | null>(null);
   const [theme, setTheme] = useState<ThemeMode>('light');
   const [themeColor, setThemeColor] = useState<ThemeColor>(() => getSavedTheme().color);
-  const [isMobileViewport, setIsMobileViewport] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth <= 900 : false
-  );
-
-  useEffect(() => {
-    const handleResize = () => setIsMobileViewport(window.innerWidth <= 900);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
   useEffect(() => {
     applyTheme(themeColor, theme);
   }, [themeColor, theme]);
@@ -485,13 +470,12 @@ export default function App() {
   }, [financialRecords]);
 
   const [notification, setNotification] = useState<string | null>(null);
+  const [deletingDirectoryItems, setDeletingDirectoryItems] = useState(false);
+  const deleteInProgress = useRef(false);
 
-  // Estados de Busca, Filtro, Ordenação e Layout para Obras
-  const [siteSearch, setSiteSearch] = useState('');
-  const debouncedSiteSearch = useDebounce(siteSearch, 250);
-  const [siteStatusFilter, setSiteStatusFilter] = useState<string>('all');
-  const [siteSortBy, setSiteSortBy] = useState<string>('name-asc');
-  const [siteViewMode, setSiteViewMode] = useState<'table' | 'cards'>('table');
+  const [siteFilters, setSiteFilters] = useState<SiteDirectoryFilters>({
+    search: '', status: 'all', sort: 'name-asc', view: 'table',
+  });
 
   // Derivações memoizadas (evitam recalcular filtros/ordenações em re-renders não relacionados)
   const pendingEntries = useMemo(() => entries.filter((e) => e.status === 'pendente'), [entries]);
@@ -500,38 +484,6 @@ export default function App() {
     () => companyWorkSessions.filter((s) => s.status === 'pendente'),
     [companyWorkSessions]
   );
-
-  const filteredAndSortedSites = useMemo(() => {
-    const q = debouncedSiteSearch.toLowerCase().trim();
-    return sites
-      .filter((site) => {
-        const matchesSearch =
-          !q ||
-          site.name.toLowerCase().includes(q) ||
-          site.share_code.toLowerCase().includes(q) ||
-          site.address.toLowerCase().includes(q) ||
-          (site.manager_name && site.manager_name.toLowerCase().includes(q));
-
-        const matchesStatus =
-          siteStatusFilter === 'all' || site.status === siteStatusFilter;
-
-        return matchesSearch && matchesStatus;
-      })
-      .sort((a, b) => {
-        switch (siteSortBy) {
-          case 'name-asc':
-            return a.name.localeCompare(b.name);
-          case 'name-desc':
-            return b.name.localeCompare(a.name);
-          case 'code-asc':
-            return a.share_code.localeCompare(b.share_code);
-          case 'status':
-            return a.status.localeCompare(b.status);
-          default:
-            return 0;
-        }
-      });
-  }, [sites, debouncedSiteSearch, siteStatusFilter, siteSortBy]);
 
   const [employeeEditor, setEmployeeEditor] = useState<{ employee?: EmployeeProfile } | null>(null);
   const employeeJobs = useMemo(() => employees.map(employee => employee.job_title).filter(Boolean), [employees]);
@@ -733,18 +685,65 @@ export default function App() {
     showNotice(t(draft.id ? 'Colaborador atualizado com sucesso.' : 'Colaborador criado com sucesso.'));
   };
 
-  const handleDeleteEmployee = async (id: string) => {
-    const confirmed = await customConfirm({
-      title: 'Remover Colaborador',
-      message: 'Tem a certeza de que deseja remover este colaborador? O histórico de registos permanecerá preservado.',
-      type: 'danger',
-      confirmText: 'Remover Colaborador',
-      cancelText: 'Cancelar',
-    });
-    if (confirmed) {
-      await deleteEmployee(id);
-      await loadData(activeCompany?.id);
-      showNotice('Colaborador removido.');
+  const handleDirectoryDelete = async (directory: 'employees' | 'sites', ids: string[]) => {
+    const companyId = activeCompany?.id;
+    if (!companyId || deleteInProgress.current) return;
+    const requestedIds = new Set(ids);
+    const records = directory === 'employees'
+      ? employees.map(({ id, full_name }) => ({ id, name: full_name }))
+      : sites;
+    const targets = records.filter(item => requestedIds.has(item.id));
+    if (!targets.length) return;
+
+    deleteInProgress.current = true;
+    setDeletingDirectoryItems(true);
+    try {
+      const confirmed = await customConfirm({
+        title: t(directory === 'employees' ? 'Excluir funcionários' : 'Excluir obras'),
+        message: targets.length === 1
+          ? t('Deseja excluir {name}? Esta operação é permanente.', { name: targets[0].name })
+          : t('Deseja excluir os {count} registos selecionados? Esta operação é permanente.', { count: targets.length }),
+        type: 'danger',
+        confirmText: t('Excluir'),
+        cancelText: t('Cancelar'),
+      });
+      if (!confirmed) return;
+
+      const remove = directory === 'employees' ? deleteEmployee : deleteSite;
+      const removedIds = new Set<string>();
+      const failures: string[] = [];
+      for (const target of targets) {
+        try {
+          await remove(target.id, companyId);
+          removedIds.add(target.id);
+        } catch (error) {
+          const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
+            ? t(error.message) : t('Erro ao excluir.');
+          failures.push(target.name + ' · ' + message);
+        }
+      }
+
+      if (removedIds.size > 0) {
+        if (directory === 'employees') {
+          setEmployees(previous => previous.filter(item => !removedIds.has(item.id)));
+          setSelectedEmployeeForDetail(previous => previous && removedIds.has(previous.id) ? null : previous);
+        } else {
+          setSites(previous => previous.filter(item => !removedIds.has(item.id)));
+          setSelectedSiteForDetail(previous => previous && removedIds.has(previous.id) ? null : previous);
+        }
+        try {
+          await loadData(companyId);
+        } catch (error) {
+          console.error('Erro ao atualizar dados após exclusão:', error);
+        }
+        showNotice(t(removedIds.size === 1 ? '1 registo excluído.' : '{count} registos excluídos.', { count: removedIds.size }));
+      }
+      if (failures.length) {
+        await customAlert({ type: 'error', title: t('Alguns registos não puderam ser excluídos'), message: failures.join('\n') });
+      }
+    } finally {
+      deleteInProgress.current = false;
+      setDeletingDirectoryItems(false);
     }
   };
 
@@ -817,25 +816,6 @@ export default function App() {
     setSiteModalOpen(false);
     await loadData(activeCompany?.id);
     showNotice(editingSiteId ? 'Obra e marcos do calendário atualizados.' : 'Obra cadastrada e marcos adicionados ao calendário.');
-  };
-
-  const handleDeleteSite = async (id: string, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    const confirmed = await customConfirm({
-      title: 'Remover Obra',
-      message: 'Deseja realmente remover esta obra? Todas as tarefas e dados associados deixarão de ser visíveis.',
-      type: 'danger',
-      confirmText: 'Remover Obra',
-      cancelText: 'Cancelar',
-    });
-    if (confirmed) {
-      await deleteSite(id);
-      if (selectedSiteForDetail?.id === id) {
-        setSelectedSiteForDetail(null);
-      }
-      await loadData(activeCompany?.id);
-      showNotice('Obra removida.');
-    }
   };
 
   if (publicLegalPage === 'recuperar-senha' || publicLegalPage === 'redefinir-senha') {
@@ -911,7 +891,7 @@ export default function App() {
     <div className="app-container">
       <AdminNavigation companyName={activeCompany.name} logoUrl={activeCompany.logo_url}
         items={ownerNavigation} active={currentPage === 'perfil' || currentPage === 'notificacoes' ? undefined : selectedSiteForDetail ? 'obras' : currentPage}
-        theme={theme} onTheme={toggleThemeMode} onLogout={handleLogout}
+        drawer={drawer}
         onNavigate={navigatePanel}
       />
 
@@ -921,6 +901,8 @@ export default function App() {
             || (selectedVehicleForDetail && [selectedVehicleForDetail.brand, selectedVehicleForDetail.model, selectedVehicleForDetail.year].filter(Boolean).join(' '))
             || (currentPage === 'equipas' && teamDetailTitle) || t(pageNames[currentPage])}
           identity={identity} results={searchResults} onSearchOpen={loadSearchSources}
+          theme={theme} onTheme={toggleThemeMode} onLogout={handleLogout}
+          navigationToggle={<AdminNavigationToggle drawer={drawer} />}
           onOpenNotifications={() => setCurrentPage('notificacoes')}
           onOpenProfile={() => {
             if (currentPage === 'perfil') return;
@@ -967,6 +949,7 @@ export default function App() {
               employees={employees}
               financialRecords={financialRecords}
               onBack={() => { setSelectedSiteForDetail(null); setSearchTarget(null); }}
+              onEdit={() => handleOpenEditSite(selectedSiteForDetail)}
               onOpenFinancialModule={() => {
                 setSelectedSiteForDetail(null);
                 setCurrentPage('financeiro');
@@ -1572,7 +1555,9 @@ export default function App() {
                 onCreate={handleOpenNewEmployee}
                 onOpen={setSelectedEmployeeForDetail}
                 onEdit={handleOpenEditEmployee}
-                onDelete={handleDeleteEmployee}
+                deleting={deletingDirectoryItems}
+                onDelete={id => handleDirectoryDelete('employees', [id])}
+                onDeleteSelected={ids => handleDirectoryDelete('employees', ids)}
               />
             )}
 
@@ -1598,342 +1583,12 @@ export default function App() {
               />
             )}
 
-            {/* 3. PÁGINA DE OBRAS (CLIQUE PARA ABRIR PÁGINA DA OBRA) */}
             {currentPage === 'obras' && (
-              <>
-                <div className="view-header view-header--actions">
-                  <button className="btn-flat-primary" onClick={handleOpenNewSite}>
-                    <Plus size={16} />
-                    {t("Nova Obra")}
-                  </button>
-                </div>
-
-                {/* Barra de Pesquisa, Filtro, Ordenação e Layout de Obras */}
-                <div
-                  className="content-panel"
-                  style={{
-                    padding: '12px 16px',
-                    marginBottom: 16,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 12,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 240 }}>
-                    <div style={{ position: 'relative', width: '100%', maxWidth: 360, display: 'flex', alignItems: 'center' }}>
-                      <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 12 }} />
-                      <input
-                        type="text"
-                        placeholder={t("Pesquisar por nome, código, morada...")}
-                        value={siteSearch}
-                        onChange={(e) => setSiteSearch(e.target.value)}
-                        style={{
-                          width: '100%',
-                          padding: '8px 12px 8px 36px',
-                          borderRadius: 8,
-                          backgroundColor: 'var(--bg-card-subtle)',
-                          border: '1px solid var(--border-color)',
-                          color: 'var(--text-main)',
-                          fontSize: 13,
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    {/* Filtro de Estado */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <Filter size={15} color="var(--text-muted)" />
-                      <select
-                        value={siteStatusFilter}
-                        onChange={(e) => setSiteStatusFilter(e.target.value)}
-                        style={{
-                          padding: '8px 12px',
-                          borderRadius: 8,
-                          backgroundColor: 'var(--bg-card-subtle)',
-                          border: '1px solid var(--border-color)',
-                          color: 'var(--text-main)',
-                          fontSize: 13,
-                        }}
-                      >
-                        <option value="all">{t("Todos os Estados")}</option>
-                        <option value="ativa">{t("Apenas Ativas")}</option>
-                        <option value="pausada">{t("Apenas Pausadas")}</option>
-                        <option value="concluida">{t("Apenas Concluídas")}</option>
-                      </select>
-                    </div>
-
-                    {/* Ordenação (Sort By) */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <ArrowUpDown size={15} color="var(--text-muted)" />
-                      <select
-                        value={siteSortBy}
-                        onChange={(e) => setSiteSortBy(e.target.value)}
-                        style={{
-                          padding: '8px 12px',
-                          borderRadius: 8,
-                          backgroundColor: 'var(--bg-card-subtle)',
-                          border: '1px solid var(--border-color)',
-                          color: 'var(--text-main)',
-                          fontSize: 13,
-                        }}
-                      >
-                        <option value="name-asc">{t("Nome (A - Z)")}</option>
-                        <option value="name-desc">{t("Nome (Z - A)")}</option>
-                        <option value="code-asc">{t("Código da Obra")}</option>
-                        <option value="status">{t("Estado da Obra")}</option>
-                      </select>
-                    </div>
-
-                    {/* Alternância de Visualização: Cards vs Lista (Oculto no Mobile) */}
-                    <div
-                      className="view-mode-toggle-desktop"
-                      style={{
-                        display: 'flex',
-                        border: '1px solid var(--border-color)',
-                        borderRadius: 8,
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setSiteViewMode('table')}
-                        style={{
-                          padding: '8px 12px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          fontSize: 12,
-                          fontWeight: 600,
-                          backgroundColor: siteViewMode === 'table' ? 'var(--primary)' : 'transparent',
-                          color: siteViewMode === 'table' ? '#ffffff' : 'var(--text-muted)',
-                          border: 'none',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <List size={14} />{t("Lista")}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSiteViewMode('cards')}
-                        style={{
-                          padding: '8px 12px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          fontSize: 12,
-                          fontWeight: 600,
-                          backgroundColor: siteViewMode === 'cards' ? 'var(--primary)' : 'transparent',
-                          color: siteViewMode === 'cards' ? '#ffffff' : 'var(--text-muted)',
-                          border: 'none',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <LayoutGrid size={14} />{t("Cards")}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {siteViewMode === 'table' && !isMobileViewport ? (
-                  <div className="content-panel">
-                    <div className="flat-table-wrap">
-                      <table className="flat-table">
-                        <thead>
-                          <tr>
-                            <th>{t("Código")}</th>
-                            <th>{t("Nome da Obra")}</th>
-                            <th>{t("Localização")}</th>
-                            <th>{t("Encarregado")}</th>
-                            <th style={{ textAlign: 'center', width: 70 }}>{t("Estado")}</th>
-                            <th style={{ textAlign: 'right' }}>{t("Ações")}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {filteredAndSortedSites.length === 0 ? (
-                            <tr>
-                              <td colSpan={6} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>{t("Nenhuma obra encontrada com os filtros selecionados.")}
-                              </td>
-                            </tr>
-                          ) : (
-                            filteredAndSortedSites.map((site) => (
-                              <tr
-                                key={site.id}
-                                style={{ cursor: 'pointer' }}
-                                onClick={() => setSelectedSiteForDetail(site)}
-                              >
-                                <td>
-                                  <span className="badge-flat primary" style={{ fontFamily: 'monospace' }}>
-                                    {site.share_code}
-                                  </span>
-                                </td>
-                                <td>
-                                  <div style={{ fontWeight: 700, color: 'var(--primary)' }}>
-                                    {site.name} →
-                                  </div>
-                                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t("Clique para abrir tarefas e diário")}
-                                  </div>
-                                </td>
-                                <td>{site.address}</td>
-                                <td>{site.manager_name || 'Sem encarregado'}</td>
-                                <td style={{ textAlign: 'center' }}>
-                                  <span
-                                    title={site.status === 'ativa' ? t("Ativa") : site.status === 'pausada' ? t("Pausada") : t("Concluída")}
-                                    style={{
-                                      width: 14,
-                                      height: 14,
-                                      borderRadius: '50%',
-                                      backgroundColor:
-                                        site.status === 'ativa'
-                                          ? '#10B981'
-                                          : site.status === 'pausada'
-                                          ? '#F59E0B'
-                                          : '#64748B',
-                                      boxShadow:
-                                        site.status === 'ativa'
-                                          ? '0 0 8px rgba(16, 185, 129, 0.65)'
-                                          : site.status === 'pausada'
-                                          ? '0 0 8px rgba(245, 158, 11, 0.65)'
-                                          : 'none',
-                                      display: 'inline-block',
-                                      cursor: 'help',
-                                    }}
-                                  />
-                                </td>
-                                <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-                                  <div style={{ display: 'inline-flex', gap: 6, justifyContent: 'flex-end' }}>
-                                    <button
-                                      className="btn-flat-secondary"
-                                      onClick={() => handleOpenEditSite(site)}
-                                    >
-                                      <Edit2 size={13} />
-                                      {t("Editar")}
-                                    </button>
-                                    <button
-                                      className="btn-flat-danger"
-                                      onClick={(e) => handleDeleteSite(site.id, e)}
-                                    >
-                                      <Trash2 size={13} />
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                ) : (
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
-                      gap: 16,
-                    }}
-                  >
-                    {filteredAndSortedSites.length === 0 ? (
-                      <div
-                        className="content-panel"
-                        style={{
-                          gridColumn: '1 / -1',
-                          textAlign: 'center',
-                          padding: 32,
-                          color: 'var(--text-muted)',
-                        }}
-                      >{t("Nenhuma obra encontrada com os filtros selecionados.")}
-                      </div>
-                    ) : (
-                      filteredAndSortedSites.map((site) => (
-                        <div
-                          key={site.id}
-                          className="content-panel"
-                          style={{
-                            margin: 0,
-                            padding: '16px 18px',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            justifyContent: 'space-between',
-                            gap: 14,
-                            cursor: 'pointer',
-                            transition: 'border-color 0.2s ease, transform 0.15s ease',
-                          }}
-                          onClick={() => setSelectedSiteForDetail(site)}
-                        >
-                          <div>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                              <span className="badge-flat primary" style={{ fontFamily: 'monospace', fontSize: 11 }}>
-                                #{site.share_code}
-                              </span>
-                              <span
-                                className={`badge-flat ${
-                                  site.status === 'ativa'
-                                    ? 'success'
-                                    : site.status === 'pausada'
-                                    ? 'warning'
-                                    : 'primary'
-                                }`}
-                                style={{ fontSize: 11 }}
-                              >
-                                {site.status.toUpperCase()}
-                              </span>
-                            </div>
-
-                            <div style={{ fontWeight: 700, fontSize: 16, color: 'var(--text-main)', marginBottom: 6 }}>
-                              {site.name}
-                            </div>
-
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>
-                              <Building2 size={13} />
-                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {site.address}
-                              </span>
-                            </div>
-
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-muted)' }}>
-                              <User size={13} />
-                              <span>{site.manager_name || 'Sem encarregado definido'}</span>
-                            </div>
-                          </div>
-
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              paddingTop: 12,
-                              borderTop: '1px solid var(--border-color)',
-                            }}
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--primary)' }}>{t("Abrir Obra →")}
-                            </span>
-                            <div style={{ display: 'flex', gap: 6 }}>
-                              <button
-                                className="btn-flat-secondary"
-                                style={{ padding: '4px 8px', fontSize: 11 }}
-                                onClick={() => handleOpenEditSite(site)}
-                              >
-                                <Edit2 size={12} />
-                                {t("Editar")}
-                              </button>
-                              <button
-                                className="btn-flat-danger"
-                                style={{ padding: '4px 8px', fontSize: 11 }}
-                                onClick={(e) => handleDeleteSite(site.id, e)}
-                              >
-                                <Trash2 size={12} />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                )}
-              </>
+              <SitesDirectory sites={sites} filters={siteFilters} onFiltersChange={setSiteFilters}
+                onCreate={handleOpenNewSite} onOpen={setSelectedSiteForDetail}
+                onEdit={handleOpenEditSite} deleting={deletingDirectoryItems}
+                onDelete={id => handleDirectoryDelete('sites', [id])}
+                onDeleteSelected={ids => handleDirectoryDelete('sites', ids)} />
             )}
 
             {/* 4. PÁGINA DE GESTÃO FINANCEIRA DE OBRAS */}
@@ -2007,6 +1662,8 @@ export default function App() {
                   setActiveCompany(updated);
                 }}
                 onAccountDeleted={handleLogout}
+                onLogout={handleLogout}
+                navigationToggle={<AdminNavigationToggle drawer={drawer} />}
                 showNotice={showNotice}
               />
             )}

@@ -1,7 +1,11 @@
 import { useLanguage } from '../context/LanguageContext';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import {
+  ArrowLeft,
+  Building2,
   Calendar,
+  ClipboardList,
+  Edit2,
   Camera,
   CheckCircle2,
   Clock,
@@ -63,6 +67,7 @@ import {
 import { uploadImageToCloudinary } from '../lib/cloudinary';
 import { DOCUMENT_MIME_TYPES, toSafeExternalUrl, validateUploadFile } from '../lib/urlSafety';
 import { customConfirm, customAlert } from '../context/DialogContext';
+import './siteDetail.css';
 
 interface SiteDetailPageProps {
   taskSearchId?: string;
@@ -71,6 +76,7 @@ interface SiteDetailPageProps {
   employees: EmployeeProfile[];
   financialRecords?: FinancialRecord[];
   onBack: () => void;
+  onEdit?: () => void;
   onOpenFinancialModule?: () => void;
   showNotice?: (msg: string) => void;
 }
@@ -82,6 +88,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
   employees,
   financialRecords,
   onBack,
+  onEdit,
   onOpenFinancialModule,
   showNotice,
 }) => {
@@ -95,7 +102,11 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
   const [siteFinRecords, setSiteFinRecords] = useState<FinancialRecord[]>([]);
   const [siteMeasurements, setSiteMeasurements] = useState<SiteMeasurement[]>([]);
   const foundMeasurement = siteMeasurements.find(measurement => measurement.id === measurementSearchId);
-  const [activeTab, setActiveTab] = useState<'tarefas' | 'diario' | 'documentos' | 'materiais' | 'financeiro'>('tarefas');
+  const [activeTab, setActiveTab] = useState<'overview' | 'tarefas' | 'diario' | 'documentos' | 'materiais' | 'financeiro'>(
+    measurementSearchId ? 'financeiro' : taskSearchId ? 'tarefas' : 'overview'
+  );
+  const panelId = useId();
+  const [siteDataState, setSiteDataState] = useState<'loading' | 'ready' | 'error'>('loading');
   useEffect(() => {
     if (taskSearchId) setActiveTab('tarefas');
     if (measurementSearchId) setActiveTab('financeiro');
@@ -166,7 +177,9 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
       setWarehouseStock(wh);
       setSiteFinRecords(fin.filter((r) => r.site_id === site.id && r.status !== 'cancelado'));
       setSiteMeasurements(meas);
+      setSiteDataState('ready');
     } catch (err) {
+      setSiteDataState('error');
       console.error('Erro ao carregar dados da obra:', err);
     }
   };
@@ -425,7 +438,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
   };
 
   const handleOpenClientPage = () => {
-    const clientUrl = `${window.location.origin}${window.location.pathname}?obra=${site.share_code}`;
+    const clientUrl = `${window.location.origin}${window.location.pathname}?obra=${encodeURIComponent(site.share_code)}`;
     window.location.href = clientUrl;
   };
 
@@ -434,170 +447,119 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
   const waitingConfirmTasks = tasks.filter((t) => t.status === 'concluida_funcionario').length;
   const completedTasks = tasks.filter((t) => t.status === 'confirmada_chefe').length;
 
+  const number = new Intl.NumberFormat(language);
+  const percent = new Intl.NumberFormat(language, { style: 'percent' });
+  const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
+
+  function formatSiteDate(key?: string | null) {
+    if (!key) return '—';
+    const value = new Date(key.slice(0, 10) + 'T12:00:00');
+    return Number.isNaN(value.getTime()) ? '—' : date.format(value);
+  }
+
+  const status = site.status === 'ativa' ? { label: 'Ativa', color: 'success' }
+    : site.status === 'pausada' ? { label: 'Pausada', color: 'warning' }
+    : { label: 'Concluída', color: 'primary' };
+  const sections = [
+    { id: 'overview', label: 'Visão Geral', Icon: Building2 },
+    { id: 'tarefas', label: 'Tarefas', Icon: ClipboardList, count: tasks.length },
+    { id: 'diario', label: 'Diário de Bordo', Icon: Calendar, count: dailyLogs.length },
+    { id: 'documentos', label: 'Documentos', Icon: FileText, count: documents.length },
+    { id: 'materiais', label: 'Materiais', Icon: Boxes, count: siteMaterials.length },
+    { id: 'financeiro', label: 'Financeiro', Icon: TrendingUp },
+  ] as const;
+  const metrics = [
+    { label: 'Tarefas por Fazer', value: siteDataState === 'ready' ? number.format(pendingTasks) : '—', Icon: ClipboardList },
+    { label: 'Aguardando Validação', value: siteDataState === 'ready' ? number.format(waitingConfirmTasks) : '—', Icon: Clock },
+    { label: 'Tarefas Confirmadas', value: siteDataState === 'ready' ? number.format(completedTasks) : '—', Icon: CheckCircle2 },
+    { label: 'Conclusão prevista', value: formatSiteDate(site.expected_end_date), Icon: Calendar },
+  ];
+  const details = [
+    { label: 'Código da Obra', value: site.share_code },
+    { label: 'Encarregado', value: site.manager_name },
+    { label: 'Data de Início', value: formatSiteDate(site.start_date) },
+    { label: 'Conclusão prevista', value: formatSiteDate(site.expected_end_date) },
+    { label: 'Cliente', value: site.client_name },
+    { label: 'Contacto do cliente', value: site.client_phone },
+  ];
+  const activeSection = sections.find(section => section.id === activeTab) ?? sections[0];
+  const progress = tasks.length ? completedTasks / tasks.length : 0;
+
   return (
-    <div>
-      {/* Barra de Topo da Obra */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: 20,
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
-        <button className="btn-flat-secondary" onClick={onBack}>
-          {t("← Voltar à Lista de Obras")}
-        </button>
+    <div className="site-detail-layout">
+      <button type="button" className="btn-flat-secondary site-detail-back" onClick={onBack}>
+        <ArrowLeft size={16} aria-hidden="true" />{t('Voltar à Lista de Obras')}
+      </button>
+      <header className="content-panel site-detail-hero">
+        <div className="site-detail-identity">
+          <span className="site-detail-icon"><Building2 size={26} aria-hidden="true" /></span>
+          <div className="site-detail-identity-copy">
+            <h2>{site.name}</h2>
+            <div className="site-detail-identity-meta">
+              <span className={`badge-flat ${status.color}`}>{t(status.label)}</span>
+              {site.address && <span className="site-detail-address"><MapPin size={14} aria-hidden="true" />{site.address}</span>}
+            </div>
+          </div>
+        </div>
+        <div className="site-detail-actions">
+          {onEdit && <button type="button" className="btn-flat-secondary" onClick={onEdit}>
+            <Edit2 size={15} aria-hidden="true" />{t('Editar Obra')}
+          </button>}
+          {site.share_code && <button type="button" className="btn-flat-primary" onClick={handleOpenClientPage}>
+            <ExternalLink size={15} aria-hidden="true" />{t('Página do Cliente')}
+          </button>}
+        </div>
+      </header>
 
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <button
-            className="btn-flat-primary"
-            onClick={handleOpenClientPage}
-            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-          >
-            <ExternalLink size={15} />
-            {t("Página do Cliente")}
+      <dl className="site-detail-metrics" aria-busy={siteDataState === 'loading'}>
+        {metrics.map(({ label, value, Icon }) => (
+          <div className="content-panel site-detail-metric" key={label}>
+            <dt><Icon size={16} aria-hidden="true" />{t(label)}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {siteDataState === 'error' && <p className="content-panel site-detail-load-error" role="status">{t('Não foi possível carregar todos os dados da obra.')}</p>}
+
+      <div className="content-panel site-detail-sections" role="group" aria-label={t('Secções da ficha')}>
+        {sections.map(section => (
+          <button key={section.id} type="button" aria-pressed={section.id === activeTab} aria-controls={panelId}
+            onClick={() => setActiveTab(section.id)}>
+            <section.Icon size={16} aria-hidden="true" />{t(section.label)}
+            {'count' in section && siteDataState === 'ready' && <span>{number.format(section.count)}</span>}
           </button>
-        </div>
+        ))}
       </div>
 
-      {/* Cartão de Resumo da Obra */}
-      <div className="content-panel" style={{ marginBottom: 20 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span className="badge-flat primary" style={{ fontFamily: 'monospace' }}>
-                CÓDIGO: {site.share_code}
-              </span>
-            </div>
-            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <MapPin size={14} /> {site.address}
-            </p>
-          </div>
-
-          <div style={{ textAlign: 'right' }}>
-            <span
-              className={`badge-flat ${
-                site.status === 'ativa' ? 'success' : site.status === 'pausada' ? 'warning' : 'primary'
-              }`}
-            >
-              ESTADO: {site.status.toUpperCase()}
-            </span>
-            <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 6 }}>
-              Encarregado: <strong>{site.manager_name || 'Não definido'}</strong>
-            </div>
-          </div>
+      <div id={panelId} className="site-detail-section" role="region" aria-label={t(activeSection.label)}>
+      {activeTab === 'overview' && (
+        <div className="site-detail-overview">
+          <section className="content-panel site-detail-info">
+            <h3>{t('Dados da obra')}</h3>
+            <dl>
+              {details.map(({ label, value }) => <div key={label}><dt>{t(label)}</dt><dd>{value || '—'}</dd></div>)}
+            </dl>
+            {site.description && <div className="site-detail-description">
+              <h4>{t('Descrição')}</h4><p>{site.description}</p>
+            </div>}
+          </section>
+          <section className="content-panel site-detail-info site-detail-progress">
+            <h3>{t('Progresso das tarefas')}</h3>
+            {siteDataState === 'ready' && tasks.length > 0 ? <>
+              <div><strong>{percent.format(progress)}</strong><span>{t('{confirmed} de {total} tarefas confirmadas', {
+                confirmed: number.format(completedTasks), total: number.format(tasks.length),
+              })}</span></div>
+              <progress max={tasks.length} value={completedTasks} aria-label={t('Progresso das tarefas')} />
+            </> : siteDataState === 'ready' && <p>{t('Sem tarefas registadas.')}</p>}
+            <button type="button" className="btn-flat-secondary" onClick={() => setActiveTab('tarefas')}>
+              <ClipboardList size={15} aria-hidden="true" />{t('Ver tarefas')}
+            </button>
+          </section>
         </div>
-
-        {site.description && (
-          <p style={{ marginTop: 12, fontSize: 13, color: 'var(--text-muted)', borderTop: '1px solid var(--border-color)', paddingTop: 10 }}>
-            {site.description}
-          </p>
-        )}
-      </div>
-
-      {/* KPIs de Tarefas da Obra */}
-      <div className="kpi-row" style={{ marginBottom: 20 }}>
-        <div className="kpi-box">
-          <div className="kpi-label">{t("Tarefas por Fazer")}</div>
-          <div className="kpi-value" style={{ color: 'var(--warning)' }}>
-            {pendingTasks}
-          </div>
-          <div className="kpi-detail">Pendente de execução pelos funcionários</div>
-        </div>
-
-        <div className="kpi-box">
-          <div className="kpi-label">{t("Aguardando Validação")}</div>
-          <div className="kpi-value" style={{ color: 'var(--primary)' }}>
-            {waitingConfirmTasks}
-          </div>
-          <div className="kpi-detail">Funcionário concluiu, requer confirmação do chefe</div>
-        </div>
-
-        <div className="kpi-box">
-          <div className="kpi-label">{t("Tarefas Confirmadas")}</div>
-          <div className="kpi-value" style={{ color: 'var(--success)' }}>
-            {completedTasks}
-          </div>
-          <div className="kpi-detail">Concluídas e validadas pela gestão</div>
-        </div>
-      </div>
-
-      {/* Navegação entre Tarefas, Diário de Bordo, Documentos e Materiais */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-        <button
-          className={`btn-flat-secondary ${activeTab === 'tarefas' ? 'active' : ''}`}
-          style={{
-            backgroundColor: activeTab === 'tarefas' ? 'var(--primary)' : 'var(--bg-card)',
-            color: activeTab === 'tarefas' ? '#ffffff' : 'var(--text-main)',
-          }}
-          onClick={() => setActiveTab('tarefas')}
-        >
-          Tarefas da Obra ({tasks.length})
-        </button>
-
-        <button
-          className={`btn-flat-secondary ${activeTab === 'diario' ? 'active' : ''}`}
-          style={{
-            backgroundColor: activeTab === 'diario' ? 'var(--primary)' : 'var(--bg-card)',
-            color: activeTab === 'diario' ? '#ffffff' : 'var(--text-main)',
-          }}
-          onClick={() => setActiveTab('diario')}
-        >
-          Diário de Bordo ({dailyLogs.length})
-        </button>
-
-        <button
-          className={`btn-flat-secondary ${activeTab === 'documentos' ? 'active' : ''}`}
-          style={{
-            backgroundColor: activeTab === 'documentos' ? 'var(--primary)' : 'var(--bg-card)',
-            color: activeTab === 'documentos' ? '#ffffff' : 'var(--text-main)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-          onClick={() => setActiveTab('documentos')}
-        >
-          <FileText size={15} />
-          Documentos ({documents.length})
-        </button>
-
-        <button
-          className={`btn-flat-secondary ${activeTab === 'materiais' ? 'active' : ''}`}
-          style={{
-            backgroundColor: activeTab === 'materiais' ? 'var(--primary)' : 'var(--bg-card)',
-            color: activeTab === 'materiais' ? '#ffffff' : 'var(--text-main)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-          onClick={() => setActiveTab('materiais')}
-        >
-          <Boxes size={15} />
-          Materiais na Obra ({siteMaterials.length})
-        </button>
-
-        <button
-          className={`btn-flat-secondary ${activeTab === 'financeiro' ? 'active' : ''}`}
-          style={{
-            backgroundColor: activeTab === 'financeiro' ? 'var(--primary)' : 'var(--bg-card)',
-            color: activeTab === 'financeiro' ? '#ffffff' : 'var(--text-main)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-          onClick={() => setActiveTab('financeiro')}
-        >
-          <DollarSign size={15} />
-          Resumo Financeiro ({formatEuro(siteProfitability.cashBalance)})
-        </button>
-      </div>
-
+      )}
       {/* ABA 1: TAREFAS */}
       {activeTab === 'tarefas' && (
-        <div className="content-panel">
+        <div className="content-panel site-detail-surface">
           <div className="panel-header-inline">
             <div>
               <h2 className="panel-title">{t("Lista de Tarefas da Obra")}</h2>
@@ -796,7 +758,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
 
       {/* ABA 2: DIÁRIO DE BORDO */}
       {activeTab === 'diario' && (
-        <div className="content-panel">
+        <div className="content-panel site-detail-surface">
           <div className="panel-header-inline">
             <div>
               <h2 className="panel-title">{t("Diário de Bordo da Obra")}</h2>
@@ -825,7 +787,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
                     padding: 14,
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <div className="site-detail-log-heading">
                     <div style={{ fontWeight: 700, fontSize: 14 }}>
                       Data: {log.log_date.split('-').reverse().join('/')}
                     </div>
@@ -847,7 +809,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
       {/* ABA 3: DOCUMENTOS DA OBRA                                          */}
       {/* ================================================================== */}
       {activeTab === 'documentos' && (
-        <div className="content-panel">
+        <div className="content-panel site-detail-surface">
           <div className="panel-header-inline" style={{ marginBottom: 16 }}>
             <div>
               <h2 className="panel-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -899,7 +861,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
               </button>
             </div>
           ) : (
-            <div style={{ overflowX: 'auto' }}>
+            <div className="flat-table-wrap">
               <table className="flat-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--border-color)', textAlign: 'left', color: 'var(--text-muted)', fontSize: 11 }}>
@@ -1005,7 +967,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
       {/* ABA 4: MATERIAIS ALOCADOS NA OBRA                                  */}
       {/* ================================================================== */}
       {activeTab === 'materiais' && (
-        <div className="content-panel">
+        <div className="content-panel site-detail-surface">
           <div className="panel-header-inline" style={{ marginBottom: 16 }}>
             <div>
               <h2 className="panel-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1055,7 +1017,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
               </button>
             </div>
           ) : (
-            <div style={{ overflowX: 'auto' }}>
+            <div className="flat-table-wrap">
               <table className="flat-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--border-color)', textAlign: 'left', color: 'var(--text-muted)', fontSize: 11 }}>
@@ -1165,7 +1127,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
 
       {/* ABA 5: RESUMO FINANCEIRO DA OBRA (INTEGRADO COM MÓDULO FINANCEIRO) */}
       {activeTab === 'financeiro' && (
-        <div className="content-panel">
+        <div className="content-panel site-detail-surface">
           {foundMeasurement && (
             <section className="content-panel" data-global-search-match>
               <h3>{t("Auto de medição")}{' '}{foundMeasurement.measurement_number}</h3>
@@ -1322,6 +1284,8 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
           </div>
         </div>
       )}
+
+      </div>
 
       {/* MODAL ADICIONAR TAREFA */}
       {taskModalOpen && (

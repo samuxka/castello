@@ -1,7 +1,8 @@
 import { useLanguage } from '../context/LanguageContext';
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useId } from 'react';
 import { DirectoryActions } from '../components/DirectoryActions';
 import { toSafeExternalUrl } from '../lib/urlSafety';
+import '../components/managementDirectory.css';
 import './teamsLayout.css';
 import { CardsGridSkeleton } from '../components/Skeletons';
 import {
@@ -14,7 +15,6 @@ import {
   List,
   Calendar,
   Filter,
-  ArrowUpDown,
   Building2,
   Phone,
   UserCheck,
@@ -29,11 +29,9 @@ import {
   Square,
   CheckSquare,
   Layers,
-  RotateCw,
   AlertTriangle,
   Eye,
   Flag,
-  ChevronsUpDown,
 } from 'lucide-react';
 import {
   Team,
@@ -136,6 +134,8 @@ export function TeamsPage({
   const [availabilityDateFilter, setAvailabilityDateFilter] = useState<string>('');
   const [memberCountFilter, setMemberCountFilter] = useState<MemberCountFilterOption>('todos');
   const [sortBy, setSortBy] = useState<SortByOption>('nome_asc');
+  const filtersDialog = useRef<HTMLDialogElement>(null);
+  const filtersTitleId = useId();
 
   // Modal de Alocação / Transferência / Término Rápido
   const [allocModalOpen, setAllocModalOpen] = useState(false);
@@ -1138,13 +1138,13 @@ export function TeamsPage({
   }
 
   return (
-    <section className="teams-directory" aria-label={t('Equipas')}>
-      <dl className="content-panel teams-directory-stats">
+    <section className="management-directory" aria-label={t('Equipas')}>
+      <dl className="content-panel management-directory-stats">
         {metrics.map(({ label, value, detail, Icon }) => (
           <div key={label}>
             <dt><Icon size={16} aria-hidden="true" />{t(label)}</dt>
             <dd>{number.format(value)}</dd>
-            {detail && <dd className="teams-directory-stat-detail">{detail}</dd>}
+            {detail && <dd className="management-directory-stat-detail">{detail}</dd>}
           </div>
         ))}
       </dl>
@@ -1159,12 +1159,18 @@ export function TeamsPage({
         }}
       />
 
-      <div className="content-panel teams-directory-toolbar">
+      <div className="content-panel management-directory-toolbar">
         <p><Users size={16} aria-hidden="true" />{t('Equipas apresentadas')} <strong>{number.format(filteredAndSortedTeams.length)}</strong></p>
-        <div className="teams-directory-controls">
-          {hasActiveFilters && <button type="button" className="btn-flat-secondary" onClick={clearAllFilters}>
-            <RotateCw size={14} aria-hidden="true" />{t('Limpar Filtros')}
-          </button>}
+        <div className="management-directory-controls">
+          <button type="button" className="btn-flat-secondary" aria-haspopup="dialog" data-filters-active={hasActiveFilters}
+            onClick={() => {
+              const dialog = filtersDialog.current;
+              if (!dialog || dialog.open) return;
+              dialog.showModal();
+              dialog.querySelector('input')?.focus();
+            }}>
+            <Filter size={16} aria-hidden="true" />{t('Filtros')}
+          </button>
           <button type="button" className="btn-flat-secondary"
             onClick={() => setViewMode(previous => previous === 'planner' ? 'list' : 'planner')}>
             <Calendar size={16} aria-hidden="true" />{t(viewMode === 'planner' ? 'Voltar às Equipas' : 'Planeamento Semanal')}
@@ -1174,229 +1180,90 @@ export function TeamsPage({
           </button>
         </div>
       </div>
-      <details className="content-panel teams-directory-filters">
-        <summary><Filter size={15} aria-hidden="true" />{t('Filtros')}<ChevronsUpDown size={15} aria-hidden="true" /></summary>
-        <div className="teams-directory-filter-body">
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: 10,
-          }}
-        >
-          {/* Caixa de Pesquisa */}
-          <div style={{ position: 'relative', minWidth: 0, flex: '1 1 240px', maxWidth: 420 }}>
-            <Search
-              size={15}
-              style={{
-                position: 'absolute',
-                left: 12,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                color: 'var(--text-muted)',
-              }}
-            />
-            <input
-              type="text"
-              placeholder={t("Pesquisar por equipa, líder, membro, obra ou especialidade...")}
-              aria-label={t("Pesquisar por equipa, líder, membro, obra ou especialidade...")}
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '8px 12px 8px 34px',
-                borderRadius: 6,
-                border: '1px solid var(--border-color)',
-                backgroundColor: 'var(--bg-card-subtle)',
-                color: 'var(--text-main)',
-                fontSize: 13,
-                outline: 'none',
-              }}
-            />
-          </div>
-
-          <div className="teams-directory-view" role="group" aria-label={t('Modo de visualização')}>
-            <button type="button" className="btn-flat-secondary" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')}>
-              <List size={15} aria-hidden="true" />{t('Lista')}
-            </button>
-            <button type="button" className="btn-flat-secondary" aria-pressed={viewMode === 'cards'} onClick={() => setViewMode('cards')}>
-              <LayoutGrid size={15} aria-hidden="true" />{t('Cards')}
-            </button>
-          </div>
-        </div>
-
-        {/* Linha de Filtros Avançados e Ordenação */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          {/* Filtro Estado */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Filter size={13} color="var(--text-muted)" />
-            <select
-              aria-label="Filtrar por estado"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as StatusFilterOption)}
-              style={{
-                padding: '6px 10px',
-                borderRadius: 6,
-                border: '1px solid var(--border-color)',
-                backgroundColor: 'var(--bg-card-subtle)',
-                color: 'var(--text-main)',
-                fontSize: 12,
-                fontWeight: 600,
-              }}
-            >
-              <option value="todas">{t("Estado: Todas Ativas")}</option>
-              <option value="em_obra">{t("Em Obra (Alocadas)")}</option>
-              <option value="em_atividade">{t("Em Atividade Hoje")}</option>
-              <option value="disponiveis">{t("Disponíveis")}</option>
-              <option value="arquivadas">Arquivadas ({archivedTeamsCount})</option>
+      <dialog ref={filtersDialog} className="management-filters-dialog" aria-labelledby={filtersTitleId}>
+        <header className="management-filters-header">
+          <h2 id={filtersTitleId}><Filter size={18} aria-hidden="true" />{t('Filtros')}</h2>
+          <button type="button" className="btn-flat-secondary" aria-label={t('Fechar')} onClick={() => filtersDialog.current?.close()}>
+            <X size={17} aria-hidden="true" />
+          </button>
+        </header>
+        <div className="management-filters-fields">
+          <label className="management-filters-wide">
+            <span>{t('Pesquisar equipas')}</span>
+            <input type="search" placeholder={t('Pesquisar por equipa, líder, membro, obra ou especialidade...')}
+              value={searchTerm} onChange={event => setSearchTerm(event.target.value)} />
+          </label>
+          <label>
+            <span>{t('Estado')}</span>
+            <select value={statusFilter} onChange={event => setStatusFilter(event.target.value as StatusFilterOption)}>
+              <option value="todas">{t('Estado: Todas Ativas')}</option>
+              <option value="em_obra">{t('Em Obra (Alocadas)')}</option>
+              <option value="em_atividade">{t('Em Atividade Hoje')}</option>
+              <option value="disponiveis">{t('Disponíveis')}</option>
+              <option value="arquivadas">{t('Arquivadas ({count})', { count: number.format(archivedTeamsCount) })}</option>
             </select>
-          </div>
-
-          {/* Filtro Obra Associada */}
-          <select
-            aria-label="Filtrar por obra associada"
-            value={siteFilter}
-            onChange={(e) => setSiteFilter(e.target.value)}
-            style={{
-              padding: '6px 10px',
-              borderRadius: 6,
-              border: '1px solid var(--border-color)',
-              backgroundColor: 'var(--bg-card-subtle)',
-              color: 'var(--text-main)',
-              fontSize: 12,
-              fontWeight: 600,
-              maxWidth: 200,
-            }}
-          >
-            <option value="todas">{t("Obra: Todas")}</option>
-            {sites.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-
-          {/* Filtro Especialidade */}
-          <select
-            aria-label="Filtrar por especialidade"
-            value={specialtyFilter}
-            onChange={(e) => setSpecialtyFilter(e.target.value)}
-            style={{
-              padding: '6px 10px',
-              borderRadius: 6,
-              border: '1px solid var(--border-color)',
-              backgroundColor: 'var(--bg-card-subtle)',
-              color: 'var(--text-main)',
-              fontSize: 12,
-              fontWeight: 600,
-            }}
-          >
-            <option value="todas">{t("Especialidade: Todas")}</option>
-            {allAvailableSpecialties.map((spec) => (
-              <option key={spec} value={spec}>
-                {spec}
-              </option>
-            ))}
-          </select>
-
-          {/* Filtro Quantidade de Membros */}
-          <select
-            aria-label="Filtrar por quantidade de membros"
-            value={memberCountFilter}
-            onChange={(e) => setMemberCountFilter(e.target.value as MemberCountFilterOption)}
-            style={{
-              padding: '6px 10px',
-              borderRadius: 6,
-              border: '1px solid var(--border-color)',
-              backgroundColor: 'var(--bg-card-subtle)',
-              color: 'var(--text-main)',
-              fontSize: 12,
-              fontWeight: 600,
-            }}
-          >
-            <option value="todos">{t("Integrantes: Todos")}</option>
-            <option value="1_3">{t("1 a 3 integrantes")}</option>
-            <option value="4_6">{t("4 a 6 integrantes")}</option>
-            <option value="7_mais">{t("7 ou mais integrantes")}</option>
-          </select>
-
-          {/* Filtro Disponibilidade numa data */}
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '4px 8px',
-              borderRadius: 6,
-              border: '1px solid var(--border-color)',
-              backgroundColor: 'var(--bg-card-subtle)',
-            }}
-          >
-            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)' }}>
-              Livre em:
-            </span>
-            <input
-              type="date"
-              aria-label="Disponibilidade na data"
-              value={availabilityDateFilter}
-              onChange={(e) => setAvailabilityDateFilter(e.target.value)}
-              style={{
-                border: 'none',
-                background: 'transparent',
-                color: 'var(--text-main)',
-                fontSize: 12,
-                outline: 'none',
-              }}
-            />
+          </label>
+          <label>
+            <span>{t('Obra Associada')}</span>
+            <select value={siteFilter} onChange={event => setSiteFilter(event.target.value)}>
+              <option value="todas">{t('Obra: Todas')}</option>
+              {sites.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>{t('Especialidade')}</span>
+            <select value={specialtyFilter} onChange={event => setSpecialtyFilter(event.target.value)}>
+              <option value="todas">{t('Especialidade: Todas')}</option>
+              {allAvailableSpecialties.map(specialty => <option key={specialty} value={specialty}>{specialty}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>{t('Integrantes')}</span>
+            <select value={memberCountFilter} onChange={event => setMemberCountFilter(event.target.value as MemberCountFilterOption)}>
+              <option value="todos">{t('Integrantes: Todos')}</option>
+              <option value="1_3">{t('1 a 3 integrantes')}</option>
+              <option value="4_6">{t('4 a 6 integrantes')}</option>
+              <option value="7_mais">{t('7 ou mais integrantes')}</option>
+            </select>
+          </label>
+          <div className="management-filters-date">
+            <label>
+              <span>{t('Disponibilidade na data')}</span>
+              <input type="date" value={availabilityDateFilter} onChange={event => setAvailabilityDateFilter(event.target.value)} />
+            </label>
             {availabilityDateFilter && (
-              <button
-                type="button"
-                onClick={() => setAvailabilityDateFilter('')}
-                style={{
-                  border: 'none',
-                  background: 'transparent',
-                  color: 'var(--text-muted)',
-                  cursor: 'pointer',
-                  padding: 0,
-                  fontSize: 11,
-                }}
-                title="Limpar data"
-              >
-                ✕
-              </button>
+              <button type="button" className="btn-flat-secondary" aria-label={t('Limpar data')}
+                onClick={() => setAvailabilityDateFilter('')}><X size={16} aria-hidden="true" /></button>
             )}
           </div>
-
-          {/* Ordenação */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginLeft: 'auto' }}>
-            <ArrowUpDown size={13} color="var(--text-muted)" />
-            <select
-              aria-label="Ordenar equipas"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortByOption)}
-              style={{
-                padding: '6px 10px',
-                borderRadius: 6,
-                border: '1px solid var(--border-color)',
-                backgroundColor: 'var(--bg-card-subtle)',
-                color: 'var(--text-main)',
-                fontSize: 12,
-                fontWeight: 600,
-              }}
-            >
-              <option value="nome_asc">{t("Ordenar: Nome (A–Z)")}</option>
-              <option value="nome_desc">{t("Ordenar: Nome (Z–A)")}</option>
-              <option value="membros_desc">{t("Maior Qtd. de Membros")}</option>
-              <option value="membros_asc">{t("Menor Qtd. de Membros")}</option>
-              <option value="recente_criada">{t("Mais Recentemente Criada")}</option>
-              <option value="recente_alocada">{t("Mais Recentemente Alocada")}</option>
+          <label>
+            <span>{t('Ordenar equipas')}</span>
+            <select value={sortBy} onChange={event => setSortBy(event.target.value as SortByOption)}>
+              <option value="nome_asc">{t('Ordenar: Nome (A–Z)')}</option>
+              <option value="nome_desc">{t('Ordenar: Nome (Z–A)')}</option>
+              <option value="membros_desc">{t('Maior Qtd. de Membros')}</option>
+              <option value="membros_asc">{t('Menor Qtd. de Membros')}</option>
+              <option value="recente_criada">{t('Mais Recentemente Criada')}</option>
+              <option value="recente_alocada">{t('Mais Recentemente Alocada')}</option>
             </select>
+          </label>
+          <div className="management-filters-wide">
+            <p id={filtersTitleId + '-view'}>{t('Modo de visualização')}</p>
+            <div className="management-directory-view" role="group" aria-labelledby={filtersTitleId + '-view'}>
+              <button type="button" className="btn-flat-secondary" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')}>
+                <List size={15} aria-hidden="true" />{t('Lista')}
+              </button>
+              <button type="button" className="btn-flat-secondary" aria-pressed={viewMode === 'cards'} onClick={() => setViewMode('cards')}>
+                <LayoutGrid size={15} aria-hidden="true" />{t('Cards')}
+              </button>
+            </div>
           </div>
         </div>
-        </div>
-      </details>
+        <footer className="management-filters-footer">
+          <button type="button" className="btn-flat-secondary" disabled={!hasActiveFilters} onClick={clearAllFilters}>{t('Limpar Filtros')}</button>
+          <button type="button" className="btn-flat-primary" onClick={() => filtersDialog.current?.close()}>{t('Concluir')}</button>
+        </footer>
+      </dialog>
 
       {/* ================================================================== */}
       {/* 1.5 PLANEAMENTO SEMANAL                                            */}
@@ -2019,7 +1886,7 @@ export function TeamsPage({
             })}
           </div>
         ) : (
-          <div className="content-panel teams-directory-table">
+          <div className="content-panel management-directory-table">
             <div className="flat-table-wrap" role="region" aria-label={t('Lista de equipas')} tabIndex={0}>
               <table className="flat-table">
                 <thead><tr>{['Equipa & Especialidades', 'Líder Responsável', 'Integrantes', 'Obra Atual', 'Tarefas', 'Estado', 'Ações']
@@ -2036,15 +1903,15 @@ export function TeamsPage({
                         if (event.target instanceof Element && !event.target.closest('button')) openTeam(team);
                       }}>
                         <td>
-                          <button type="button" className="teams-directory-name" onClick={() => openTeam(team)}>
-                            <span className="teams-directory-avatar"><Users size={17} aria-hidden="true" /></span>
+                          <button type="button" className="management-directory-name" onClick={() => openTeam(team)}>
+                            <span className="management-directory-avatar"><Users size={17} aria-hidden="true" /></span>
                             <strong>{team.name}</strong>
                           </button>
-                          {!!team.specialties?.length && <small className="teams-directory-specialties">{team.specialties.join(' · ')}</small>}
+                          {!!team.specialties?.length && <small className="management-directory-specialties">{team.specialties.join(' · ')}</small>}
                         </td>
                         <td>
-                          <div className="teams-directory-leader">
-                            <span className="teams-directory-avatar" aria-hidden="true">
+                          <div className="management-directory-leader">
+                            <span className="management-directory-avatar" aria-hidden="true">
                               {avatar ? <img src={avatar} alt="" loading="lazy" decoding="async" /> : team.leader_name?.slice(0, 1) || '—'}
                             </span>
                             <div><strong>{team.leader_name || '—'}</strong>{team.leader_phone && <small>{team.leader_phone}</small>}</div>
@@ -2059,7 +1926,7 @@ export function TeamsPage({
                         <td>{number.format(tasks?.totalCount ?? 0)}
                           <small>{t('Pendentes ({count})', { count: number.format(tasks?.pendingCount ?? 0) })}</small>
                         </td>
-                        <td><span className="teams-directory-status" style={{ background: badge.bg, color: badge.color, borderColor: badge.border }}>
+                        <td><span className="management-directory-status" style={{ background: badge.bg, color: badge.color, borderColor: badge.border }}>
                           {t(badge.label)}
                         </span></td>
                         <td>

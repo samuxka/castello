@@ -2810,17 +2810,17 @@ export async function saveSite(
   throw new Error('Falha ao gravar obra.');
 }
 
-export async function deleteSite(id: string): Promise<void> {
-  if (supabase) {
-    const activeCompanyId = getActiveCompanySession()?.id;
-    let q = supabase.from('construction_sites').delete().eq('id', id);
-    if (activeCompanyId) q = q.eq('company_id', activeCompanyId);
-    await q;
-  }
+export async function deleteSite(id: string, companyId: string): Promise<void> {
+  if (!supabase) throw new Error('Ligação ao banco indisponível.');
+  const { data, error } = await supabase.from('construction_sites')
+    .delete().eq('id', id).eq('company_id', companyId).select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('Registo indisponível ou sem permissão para excluir.');
+
   invalidateCache('sites');
   try {
-    await deleteCalendarEvent(`sync-site-start-${id}`);
-    await deleteCalendarEvent(`sync-site-end-${id}`);
+    await deleteCalendarEvent(`sync-site-start-${id}`, companyId);
+    await deleteCalendarEvent(`sync-site-end-${id}`, companyId);
   } catch {}
 }
 
@@ -2980,13 +2980,13 @@ export async function saveEmployee(
   throw new Error('Falha ao salvar colaborador.');
 }
 
-export async function deleteEmployee(id: string): Promise<void> {
-  if (supabase) {
-    const activeCompanyId = getActiveCompanySession()?.id;
-    let q = supabase.from('profiles').delete().eq('id', id);
-    if (activeCompanyId) q = q.eq('company_id', activeCompanyId);
-    await q;
-  }
+export async function deleteEmployee(id: string, companyId: string): Promise<void> {
+  if (!supabase) throw new Error('Ligação ao banco indisponível.');
+  const { data, error } = await supabase.from('profiles')
+    .delete().eq('id', id).eq('company_id', companyId).eq('role', 'funcionario').select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('Registo indisponível ou sem permissão para excluir.');
+
   invalidateCache('employees');
 }
 
@@ -4513,22 +4513,26 @@ export async function deleteInventoryItem(
   itemId: string,
   companyId?: string
 ): Promise<void> {
-  const localKey = getInvStorageKey(companyId);
+  const scopedCompanyId = companyId || getActiveCompanySession()?.id;
+  const localKey = getInvStorageKey(scopedCompanyId);
   if (supabase) {
-    try {
-      const scopedCompanyId = companyId || getActiveCompanySession()?.id;
-      let q = supabase.from('inventory_items').delete().eq('id', itemId);
-      if (scopedCompanyId) q = q.eq('company_id', scopedCompanyId);
-      await q;
-    } catch (err) {
-      console.warn('Erro ao remover item no Supabase:', err);
-    }
+    if (!scopedCompanyId) throw new Error('Registo indisponível ou sem permissão para excluir.');
+    const { data, error } = await supabase.from('inventory_items')
+      .delete().eq('id', itemId).eq('company_id', scopedCompanyId).select('id');
+    if (error) throw error;
+    if (!data?.length) throw new Error('Registo indisponível ou sem permissão para excluir.');
   }
 
-  const current = await getInventoryItems(companyId);
-  const filtered = current.filter((i) => i.id !== itemId);
-  localStorage.setItem(localKey, JSON.stringify(filtered));
-  invalidateCache('inventory');
+  // Keep the existing local fallback in sync without reloading the full inventory for each item.
+  try {
+    const stored = JSON.parse(localStorage.getItem(localKey) ?? '[]') as InventoryItem[];
+    localStorage.setItem(localKey, JSON.stringify(stored.filter(item => item.id !== itemId)));
+  } catch (error) {
+    if (!supabase) throw error;
+    console.warn('Erro ao atualizar o inventário local:', error);
+  } finally {
+    invalidateCache('inventory');
+  }
 }
 
 // ============================================================================
@@ -4665,22 +4669,30 @@ export async function deleteVehicle(
   vehicleId: string,
   companyId?: string
 ): Promise<void> {
-  const localKey = getVehiclesStorageKey(companyId);
+  const scopedCompanyId = companyId || getActiveCompanySession()?.id;
   if (supabase) {
-    try {
-      const scopedCompanyId = companyId || getActiveCompanySession()?.id;
-      let q = supabase.from('vehicles').delete().eq('id', vehicleId);
-      if (scopedCompanyId) q = q.eq('company_id', scopedCompanyId);
-      await q;
-    } catch (err) {
-      console.warn('Erro ao remover carrinha no Supabase:', err);
-    }
+    if (!scopedCompanyId) throw new Error('Registo indisponível ou sem permissão para excluir.');
+    const { data, error } = await supabase.from('vehicles')
+      .delete().eq('id', vehicleId).eq('company_id', scopedCompanyId).select('id');
+    if (error) throw error;
+    if (!data?.length) throw new Error('Registo indisponível ou sem permissão para excluir.');
   }
 
-  const current = await getVehicles(companyId);
-  const filtered = current.filter((v) => v.id !== vehicleId);
-  localStorage.setItem(localKey, JSON.stringify(filtered));
-  invalidateCache('vehicles');
+  // Remove cached copies before the next fleet load can sync them back to Supabase.
+  try {
+    const keys = new Set([getVehiclesStorageKey(companyId), getVehiclesStorageKey(scopedCompanyId)]);
+    for (const key of keys) {
+      const cached = localStorage.getItem(key);
+      if (!cached) continue;
+      const vehicles = JSON.parse(cached) as Vehicle[];
+      localStorage.setItem(key, JSON.stringify(vehicles.filter(vehicle => vehicle.id !== vehicleId)));
+    }
+  } catch (error) {
+    if (!supabase) throw error;
+    console.warn('Erro ao atualizar a frota local:', error);
+  } finally {
+    invalidateCache('vehicles');
+  }
 }
 
 // ----------------------------------------------------------------------------

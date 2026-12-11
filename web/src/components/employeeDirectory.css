@@ -94,61 +94,6 @@
 .employee-directory :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .employee-directory-list .flat-table .employee-directory-empty { padding: 24px; text-align: center; color: var(--text-muted); }
 
-.employee-export-dialog {
-  box-sizing: border-box;
-  width: min(1120px, calc(100% - 24px));
-  max-width: none;
-  max-height: calc(100dvh - 24px);
-  margin: auto;
-  padding: 0;
-  overflow: auto;
-  border: 1px solid var(--border-color);
-  border-radius: 14px;
-  background: var(--bg-card);
-  color: var(--text-main);
-  box-shadow: 0 20px 60px rgb(1 1 6 / 24%);
-}
-.employee-export-dialog::backdrop { background: rgb(1 1 6 / 52%); }
-.employee-export-header, .employee-export-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  padding: clamp(14px, 2.5vw, 24px);
-}
-.employee-export-header h2 { margin: 0; font-size: clamp(1.05rem, 3vw, 1.45rem); }
-.employee-export-header p { margin: 5px 0 0; color: var(--text-muted); font-size: .88rem; }
-.employee-export-footer { justify-content: flex-end; flex-wrap: wrap; }
-.employee-export-table {
-  max-height: min(56dvh, 550px);
-  overflow: auto;
-  border-block: 1px solid var(--border-color);
-}
-.employee-export-table .flat-table { min-width: 930px; }
-.employee-export-table .flat-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 10px 8px;
-  white-space: nowrap;
-  background: var(--bg-card-subtle);
-}
-.employee-export-table .flat-table td { padding: 7px 8px; }
-.employee-export-table :is(input, select) {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 76px;
-  padding: 7px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border-color);
-  background: var(--bg-card);
-  color: var(--text-main);
-  font: inherit;
-}
-.employee-export-table :is(td:nth-child(1), td:nth-child(5)) input { min-width: 150px; }
-.employee-export-table :is(td:nth-child(2), td:nth-child(6)) input { min-width: 125px; }
-.employee-export-dialog :focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-
 @media (max-width: 760px) {
   .employee-directory .employee-directory-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
   .employee-directory-stats > div { padding: 12px; }

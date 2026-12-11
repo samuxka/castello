@@ -1,0 +1,104 @@
+.financial-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  width: 100%;
+  max-width: 1320px;
+  min-width: 0;
+  margin-inline: auto;
+}
+.financial-layout :is(.financial-toolbar, .financial-sections, .financial-metric, .financial-table-panel) {
+  margin: 0;
+  border-radius: 12px;
+}
+.financial-layout .financial-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.financial-actions, .financial-scope, .financial-scope span { display: flex; align-items: center; gap: 8px; }
+.financial-actions { flex-wrap: wrap; }
+.financial-scope {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: .83rem;
+  overflow-wrap: anywhere;
+}
+.financial-scope span:first-child { color: var(--text-main); font-weight: 650; }
+.financial-scope svg { flex: none; color: var(--primary); }
+.financial-count {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--bg-card-subtle);
+  color: var(--text-muted);
+  font-size: .74rem;
+  font-weight: 600;
+}
+.financial-actions button .financial-count { background: var(--primary-subtle); color: var(--primary); }
+.financial-layout .financial-sections {
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  overflow: auto;
+}
+.financial-sections button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: .87rem;
+  cursor: pointer;
+}
+.financial-sections button:hover { background: var(--bg-card-subtle); }
+.financial-sections button[aria-pressed='true'] { color: var(--primary); background: var(--primary-subtle); border-color: var(--primary-border); }
+.financial-layout :is(.financial-sections button, .financial-metric):focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.financial-section { min-width: 0; }
+.financial-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.financial-overview-metrics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.financial-layout .financial-metric {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px;
+  color: var(--text-main);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+button.financial-metric { font: inherit; cursor: pointer; }
+.financial-layout button.financial-metric:hover { border-color: var(--primary-border); }
+.financial-metric-label { display: flex; align-items: flex-start; gap: 7px; color: var(--text-muted); font-size: .85rem; }
+.financial-metric-label svg { flex: none; color: var(--primary); }
+.financial-metric[data-tone='positive'] svg { color: var(--success); }
+.financial-metric[data-tone='negative'] svg { color: var(--danger); }
+.financial-metric[data-tone='warning'] svg { color: var(--warning); }
+.financial-metric strong { font-size: clamp(1.05rem, 2.6vw, 1.55rem); line-height: 1.2; }
+.financial-metric small, .financial-list-count { color: var(--text-muted); font-size: .82rem; }
+.financial-layout .financial-table-panel { min-width: 0; padding: 0; }
+.financial-table-panel .flat-table-wrap { border-radius: inherit; }
+.financial-table-panel .flat-table th { background: var(--bg-card-subtle); }
+.financial-table-panel .flat-table td { vertical-align: middle; }
+.financial-table-panel .flat-table tbody tr:last-child td { border-bottom: 0; }
+.financial-layout .flat-modal-box { border-radius: 14px; max-height: 90dvh; }
+.financial-layout .flat-modal-header { border-bottom: 1px solid var(--border-color); }
+
+@media (max-width: 1100px) {
+  .financial-overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .financial-layout { gap: 12px; }
+  .financial-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .financial-actions button { min-width: 0; }
+}

@@ -1,6 +1,6 @@
 import { weekdayLabels } from '../lib/localeFormat';
 import { useLanguage } from '../context/LanguageContext';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -26,8 +26,6 @@ import {
   Plus,
   Printer,
   RefreshCw,
-  RotateCcw,
-  Search,
   Settings2,
   ShieldAlert,
   Trash2,
@@ -115,6 +113,8 @@ function openReceipt(e:React.MouseEvent<HTMLAnchorElement>){
 }
 import { DOCUMENT_MIME_TYPES, toSafeExternalUrl, validateUploadFile } from '../lib/urlSafety';
 import { customAlert, customConfirm } from '../context/DialogContext';
+import '../components/managementDirectory.css';
+import './financialPage.css';
 
 export interface FinancialPageProps {
   searchRecordId?: string;
@@ -130,6 +130,31 @@ export interface FinancialPageProps {
 }
 
 type FinancialTab = 'visao_geral' | 'movimentacoes' | 'contas' | 'rentabilidade';
+
+function FinancialFilterDialog({ dialogRef, title, onClear, children }: {
+  dialogRef: React.RefObject<HTMLDialogElement>;
+  title: string;
+  onClear: () => void;
+  children: React.ReactNode;
+}) {
+  const { t } = useLanguage();
+  const id = useId();
+  return (
+    <dialog ref={dialogRef} className="management-filters-dialog financial-filters-dialog" aria-labelledby={id}>
+      <header className="management-filters-header">
+        <h2 id={id}><Filter size={18} aria-hidden="true" />{t(title)}</h2>
+        <button type="button" className="btn-flat-secondary" aria-label={t('Fechar')} onClick={() => dialogRef.current?.close()}>
+          <X size={17} aria-hidden="true" />
+        </button>
+      </header>
+      <div className="management-filters-fields">{children}</div>
+      <footer className="management-filters-footer">
+        <button type="button" className="btn-flat-secondary" onClick={onClear}>{t('Limpar Filtros')}</button>
+        <button type="button" className="btn-flat-primary" onClick={() => dialogRef.current?.close()}>{t('Concluir')}</button>
+      </footer>
+    </dialog>
+  );
+}
 
 const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   transferencia: 'Transferência Bancária',
@@ -176,6 +201,9 @@ export function FinancialPage({
   onOpenSite,
 }: FinancialPageProps) {
   const { t, language } = useLanguage();
+  const scopeDialog = useRef<HTMLDialogElement>(null);
+  const movementDialog = useRef<HTMLDialogElement>(null);
+  const mainPanelId = useId();
   const formatEuro = (value: number, detailed?: boolean) => formatEuroForLocale(value, detailed, language);
   // ==========================================================================
   // NAVEGAÇÃO PRINCIPAL (5 ABAS) E FILTROS GLOBAIS
@@ -1395,527 +1423,132 @@ export function FinancialPage({
     );
   }, [records, selectedSiteId, selectedAgendaDay]);
 
+  const selectedSiteName = sites.find(site => site.id === selectedSiteId)?.name;
+  const number = new Intl.NumberFormat(language);
+  const variation = new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' });
+  const tabs = [
+    { id: 'visao_geral', label: 'Visão Geral', Icon: Wallet, count: undefined },
+    { id: 'movimentacoes', label: 'Movimentações', Icon: Layers, count: filteredMovements.length },
+    { id: 'contas', label: 'Contas a pagar e a receber', Icon: Clock, count: accountsSummary.payables.length + accountsSummary.receivables.length },
+    { id: 'rentabilidade', label: 'Rentabilidade e orçamento', Icon: TrendingUp, count: undefined },
+  ] satisfies { id: FinancialTab; label: string; Icon: typeof Wallet; count?: number }[];
+  const activeSection = tabs.find(tab => tab.id === activeTab) ?? tabs[0];
+  const hasScopeFilters = selectedSiteId !== 'todos' || periodPreset !== 'todo_periodo';
+  const hasMovementFilters = Boolean(focusedRecord || movSearch.trim() || movEntityFilter.trim() || movTypeFilter !== 'todos'
+    || movCategoryFilter !== 'todas' || movStatusFilter !== 'todos' || movMinAmount || movMaxAmount || movSortBy !== 'due_desc');
+
+  function periodComparison(value: number | null) {
+    return value == null ? t(periodRange.label) : t('{variation} face ao período anterior', { variation: variation.format(value / 100) });
+  }
+
+  function showAccounts(view: 'pagar' | 'receber') {
+    setAccountsSubView(view);
+    setActiveTab('contas');
+  }
+
+  const overviewCards = [
+    { label: 'Saldo de Caixa', value: overviewMetrics.cashBalance, Icon: Wallet, tone: overviewMetrics.cashBalance < 0 ? 'negative' : 'primary',
+      detail: t('Saldo acumulado no fim do período') },
+    { label: 'Total Recebido', value: overviewMetrics.totalReceived, Icon: ArrowUpCircle, tone: 'positive',
+      detail: periodComparison(overviewMetrics.receivedVariationPct) },
+    { label: 'Total Pago', value: overviewMetrics.totalPaid, Icon: ArrowDownCircle, tone: 'negative',
+      detail: periodComparison(overviewMetrics.paidVariationPct) },
+    { label: 'Contas a Receber', value: overviewMetrics.accountsReceivable, Icon: TrendingUp, tone: 'positive',
+      detail: overviewMetrics.overdueReceivablesCount ? t('{count} em atraso · {amount}', {
+        count: number.format(overviewMetrics.overdueReceivablesCount), amount: formatEuro(overviewMetrics.overdueReceivablesAmount),
+      }) : t('Sem faturas/medições vencidas'), onClick: () => showAccounts('receber') },
+    { label: 'Contas a Pagar', value: overviewMetrics.accountsPayable, Icon: Clock, tone: 'warning',
+      detail: overviewMetrics.overduePayablesCount ? t('{count} em atraso · {amount}', {
+        count: number.format(overviewMetrics.overduePayablesCount), amount: formatEuro(overviewMetrics.overduePayablesAmount),
+      }) : t('Obrigações em dia'), onClick: () => showAccounts('pagar') },
+    { label: 'Saldo Previsto', value: overviewMetrics.forecastBalance, Icon: DollarSign,
+      tone: overviewMetrics.forecastBalance < 0 ? 'negative' : 'primary', detail: t(overviewMetrics.forecastHorizonLabel) },
+  ];
+
   return (
-    <div style={{ width: '100%', maxWidth: 1320, margin: '0 auto' }}>
-      {/* ==================================================================== */}
-      {/* CABEÇALHO CORPORATIVO + AÇÕES RÁPIDAS                                */}
-      {/* ==================================================================== */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'flex-end',
-          alignItems: 'flex-start',
-          flexWrap: 'wrap',
-          gap: 16,
-          marginBottom: 18,
-        }}
-      >
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          {/* Botão de Integração Operacional (Mão de Obra / Materiais / Equipamentos) */}
-          <button
-            type="button"
-            className="btn-flat-secondary"
-            onClick={() => setSyncModalOpen(true)}
-            style={{
-              fontSize: 12.5,
-              padding: '9px 13px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              position: 'relative',
-            }}
-            title="Sincronizar custos de horas de ponto, equipas, materiais e frota"
-          >
-            <RefreshCw size={15} />
-            <span>Custos Operacionais</span>
-            {totalPendingOperationalSync > 0 && (
-              <span
-                style={{
-                  padding: '1px 6px',
-                  borderRadius: 999,
-                  backgroundColor: '#F59E0B',
-                  color: '#fff',
-                  fontSize: 10,
-                  fontWeight: 800,
-                }}
-              >
-                {totalPendingOperationalSync}
-              </span>
-            )}
+    <div className="financial-layout">
+      <div className="content-panel financial-toolbar">
+        <div className="financial-scope" aria-live="polite">
+          <span><Building2 size={16} aria-hidden="true" />{selectedSiteName || t('Todas as Obras & Custos Gerais da Empresa')}</span>
+          <span><Calendar size={15} aria-hidden="true" />{periodPreset === 'personalizado' && periodRange.start && periodRange.end
+            ? formatDatePt(periodRange.start) + ' – ' + formatDatePt(periodRange.end) : t(periodRange.label)}</span>
+        </div>
+        <div className="financial-actions">
+          <button type="button" className="btn-flat-secondary" aria-haspopup="dialog" data-filters-active={hasScopeFilters}
+            onClick={() => scopeDialog.current?.showModal()}>
+            <Filter size={16} aria-hidden="true" />{t('Filtros')}
           </button>
-
-          {/* Botão de Exportação de Relatórios (CSV, XLSX, PDF) */}
-          <button
-            type="button"
-            className="btn-flat-secondary"
-            onClick={() => setReportModalOpen(true)}
-            style={{
-              fontSize: 12.5,
-              padding: '9px 13px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
-          >
-            <FileSpreadsheet size={15} />
-            <span>Relatórios & Exportação</span>
+          <button type="button" className="btn-flat-secondary" onClick={() => setSyncModalOpen(true)}>
+            <RefreshCw size={15} aria-hidden="true" />{t('Custos Operacionais')}
+            {totalPendingOperationalSync > 0 && <span className="financial-count">{number.format(totalPendingOperationalSync)}</span>}
           </button>
-
-          {/* Botões de Nova Receita / Nova Despesa */}
-          <button
-            type="button"
-            className="btn-flat-secondary"
-            onClick={() => handleOpenAdd('receita')}
-            style={{
-              fontSize: 12.5,
-              fontWeight: 700,
-              padding: '9px 14px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              borderColor: 'rgba(16,185,129,0.45)',
-              color: '#10B981',
-            }}
-          >
-            <ArrowUpCircle size={16} />
-            {t("Nova Receita")}
+          <button type="button" className="btn-flat-secondary" onClick={() => setReportModalOpen(true)}>
+            <FileSpreadsheet size={16} aria-hidden="true" />{t('Relatórios')}
           </button>
-
-          <button
-            type="button"
-            className="btn-flat-primary"
-            onClick={() => handleOpenAdd('despesa')}
-            style={{
-              fontSize: 13,
-              fontWeight: 700,
-              padding: '9px 16px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
-          >
-            <Plus size={16} />
-            {t("Nova Despesa")}
+          <button type="button" className="btn-flat-primary" onClick={() => handleOpenAdd('despesa')}>
+            <Plus size={16} aria-hidden="true" />{t('Nova Transferência')}
           </button>
         </div>
       </div>
 
-      {/* ==================================================================== */}
-      {/* BARRA GLOBAL DE FILTRO DE OBRA E PERÍODO                             */}
-      {/* ==================================================================== */}
-      <div
-        className="content-panel"
-        style={{
-          padding: '12px 16px',
-          marginBottom: 18,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
-        {/* Seletor de Obra */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700 }}>
-            <Building2 size={16} color="var(--primary)" />
-            <span>Âmbito:</span>
-          </div>
-          <select
-            value={selectedSiteId}
-            onChange={(e) => {
-              setSelectedSiteId(e.target.value);
-              setMovPage(1);
-            }}
-            style={{
-              fontSize: 13,
-              fontWeight: 600,
-              padding: '7px 12px',
-              borderRadius: 7,
-              border: '1.5px solid var(--primary)',
-              backgroundColor: 'var(--bg-card-subtle)',
-              color: 'var(--text-main)',
-              minWidth: 250,
-            }}
-          >
-            <option value="todos">{t("Todas as Obras & Custos Gerais da Empresa")}</option>
-            {sites.map((s) => (
-              <option key={s.id} value={s.id}>
-                {t("Obra:")}{' '}{s.name} ({s.status.toUpperCase()})
-              </option>
-            ))}
+      <FinancialFilterDialog dialogRef={scopeDialog} title="Filtros do Financeiro"
+        onClear={() => { setSelectedSiteId('todos'); setPeriodPreset('todo_periodo'); setMovPage(1); }}>
+        <label>
+          <span>{t('Obra')}</span>
+          <select value={selectedSiteId} onChange={event => { setSelectedSiteId(event.target.value); setMovPage(1); }}>
+            <option value="todos">{t('Todas as Obras & Custos Gerais da Empresa')}</option>
+            {sites.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
           </select>
-
-          {selectedSiteId !== 'todos' && (
-            <button
-              type="button"
-              className="btn-flat-secondary"
-              style={{ fontSize: 11, padding: '5px 10px' }}
-              onClick={() => setSelectedSiteId('todos')}
-            >
-              {t("Ver Empresa Completa")}
-            </button>
-          )}
-        </div>
-
-        {/* Seletor de Período */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
-            <Calendar size={14} color="var(--primary)" />
-            <span>Período:</span>
-          </div>
-          <select
-            value={periodPreset}
-            onChange={(e) => {
-              setPeriodPreset(e.target.value as PeriodPreset);
-              setMovPage(1);
-            }}
-            style={{
-              fontSize: 12.5,
-              fontWeight: 600,
-              padding: '7px 10px',
-              borderRadius: 7,
-              border: '1px solid var(--border-color)',
-              backgroundColor: 'var(--bg-card-subtle)',
-              color: 'var(--text-main)',
-            }}
-          >
-            <option value="todo_periodo">{t("Todo o período")}</option>
-            <option value="este_mes">{t("Este mês")}</option>
-            <option value="mes_anterior">{t("Mês anterior")}</option>
-            <option value="ultimos_3_meses">{t("Últimos 3 meses")}</option>
-            <option value="ultimos_6_meses">{t("Últimos 6 meses")}</option>
-            <option value="este_ano">{t("Este ano")}</option>
-            <option value="personalizado">{t("Intervalo personalizado")}</option>
+        </label>
+        <label>
+          <span>{t('Período')}</span>
+          <select value={periodPreset} onChange={event => { setPeriodPreset(event.target.value as PeriodPreset); setMovPage(1); }}>
+            <option value="todo_periodo">{t('Todo o período')}</option>
+            <option value="este_mes">{t('Este mês')}</option>
+            <option value="mes_anterior">{t('Mês anterior')}</option>
+            <option value="ultimos_3_meses">{t('Últimos 3 meses')}</option>
+            <option value="ultimos_6_meses">{t('Últimos 6 meses')}</option>
+            <option value="este_ano">{t('Este ano')}</option>
+            <option value="personalizado">{t('Intervalo personalizado')}</option>
           </select>
+        </label>
+        {periodPreset === 'personalizado' && <>
+          <label><span>{t('Data de Início')}</span>
+            <input type="date" value={customStartDate} onChange={event => { setCustomStartDate(event.target.value); setMovPage(1); }} />
+          </label>
+          <label><span>{t('Data de fim')}</span>
+            <input type="date" value={customEndDate} onChange={event => { setCustomEndDate(event.target.value); setMovPage(1); }} />
+          </label>
+        </>}
+      </FinancialFilterDialog>
 
-          {periodPreset === 'personalizado' && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <input
-                type="date"
-                value={customStartDate}
-                onChange={(e) => setCustomStartDate(e.target.value)}
-                style={{
-                  fontSize: 12,
-                  padding: '5px 8px',
-                  borderRadius: 6,
-                  border: '1px solid var(--border-color)',
-                  backgroundColor: 'var(--bg-card-subtle)',
-                  color: 'var(--text-main)',
-                }}
-              />
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t("até")}</span>
-              <input
-                type="date"
-                value={customEndDate}
-                onChange={(e) => setCustomEndDate(e.target.value)}
-                style={{
-                  fontSize: 12,
-                  padding: '5px 8px',
-                  borderRadius: 6,
-                  border: '1px solid var(--border-color)',
-                  backgroundColor: 'var(--bg-card-subtle)',
-                  color: 'var(--text-main)',
-                }}
-              />
-            </div>
-          )}
-        </div>
-      </div>
+      <nav className="content-panel financial-sections" aria-label={t('Secções do Financeiro')}>
+        {tabs.map(({ id, label, Icon, count }) => (
+          <button key={id} type="button" aria-pressed={id === activeTab} aria-controls={mainPanelId} onClick={() => setActiveTab(id)}>
+            <Icon size={16} aria-hidden="true" />{t(label)}
+            {count !== undefined && <span className="financial-count">{number.format(count)}</span>}
+          </button>
+        ))}
+      </nav>
 
-      {/* ==================================================================== */}
-      {/* NAVEGAÇÃO ENTRE AS 5 ABAS PRINCIPAIS                                 */}
-      {/* ==================================================================== */}
-      <div
-        style={{
-          display: 'flex',
-          gap: 6,
-          borderBottom: '1px solid var(--border-color)',
-          marginBottom: 22,
-          overflowX: 'auto',
-          paddingBottom: 2,
-        }}
-      >
-        {[
-          { id: 'visao_geral', label: '1. Visão Geral', icon: Wallet },
-          {
-            id: 'movimentacoes',
-            label: `2. Movimentações (${filteredMovements.length})`,
-            icon: Layers,
-          },
-          {
-            id: 'contas',
-            label: `3. Contas a Pagar & Receber (${
-              accountsSummary.payables.length + accountsSummary.receivables.length
-            })`,
-            icon: Clock,
-          },
-          {
-            id: 'rentabilidade',
-            label: `4. Rentabilidade & Orçamento (${sites.length})`,
-            icon: TrendingUp,
-          },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id as FinancialTab)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '10px 16px',
-                fontSize: 13,
-                fontWeight: isActive ? 800 : 600,
-                color: isActive ? 'var(--primary)' : 'var(--text-muted)',
-                backgroundColor: isActive ? 'var(--primary-subtle)' : 'transparent',
-                border: 'none',
-                borderBottom: isActive ? '3px solid var(--primary)' : '3px solid transparent',
-                borderRadius: '8px 8px 0 0',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              <Icon size={16} />
-              <span>{t(tab.label)}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* ==================================================================== */}
-      {/* ABA 1 — VISÃO GERAL                                                  */}
-      {/* ==================================================================== */}
+      <div className="financial-section" id={mainPanelId} role="region" aria-label={t(activeSection.label)}>
       {activeTab === 'visao_geral' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-          {/* OS 6 CARDS DE INDICADORES SOLICITADOS */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-              gap: 14,
-            }}
-          >
-            {/* Card 1: Total Recebido */}
-            <div
-              className="content-panel"
-              style={{
-                margin: 0,
-                padding: '16px 16px',
-                borderTop: '4px solid #10B981',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#10B981', textTransform: 'uppercase' }}>
-                  {t("Total Recebido")}
-                </span>
-                <ArrowUpCircle size={17} color="#10B981" />
-              </div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-main)', marginTop: 6 }}>
-                {formatEuro(overviewMetrics.totalReceived, true)}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                {overviewMetrics.receivedVariationPct !== null ? (
-                  <span
-                    style={{
-                      color: overviewMetrics.receivedVariationPct >= 0 ? '#10B981' : '#EF4444',
-                      fontWeight: 700,
-                    }}
-                  >
-                    {overviewMetrics.receivedVariationPct >= 0 ? '+' : ''}
-                    {overviewMetrics.receivedVariationPct.toFixed(1)}% vs período anterior
-                  </span>
-                ) : (
-                  `Recebimentos efetivos (${t(periodRange.label)})`
-                )}
-              </div>
-            </div>
-
-            {/* Card 2: Total Pago */}
-            <div
-              className="content-panel"
-              style={{
-                margin: 0,
-                padding: '16px 16px',
-                borderTop: '4px solid #EF4444',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#EF4444', textTransform: 'uppercase' }}>
-                  {t("Total Pago")}
-                </span>
-                <ArrowDownCircle size={17} color="#EF4444" />
-              </div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-main)', marginTop: 6 }}>
-                {formatEuro(overviewMetrics.totalPaid, true)}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                {overviewMetrics.paidVariationPct !== null ? (
-                  <span
-                    style={{
-                      color: overviewMetrics.paidVariationPct <= 0 ? '#10B981' : '#EF4444',
-                      fontWeight: 700,
-                    }}
-                  >
-                    {overviewMetrics.paidVariationPct >= 0 ? '+' : ''}
-                    {overviewMetrics.paidVariationPct.toFixed(1)}% vs período anterior
-                  </span>
-                ) : (
-                  `Despesas efetivamente pagas (${t(periodRange.label)})`
-                )}
-              </div>
-            </div>
-
-            {/* Card 3: Saldo de Caixa (Não confundir com lucro) */}
-            <div
-              className="content-panel"
-              style={{
-                margin: 0,
-                padding: '16px 16px',
-                borderTop: `4px solid ${overviewMetrics.cashBalance >= 0 ? '#2563EB' : '#EF4444'}`,
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: overviewMetrics.cashBalance >= 0 ? '#2563EB' : '#EF4444',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  {t("Saldo de Caixa")}
-                </span>
-                <Wallet size={17} color={overviewMetrics.cashBalance >= 0 ? '#2563EB' : '#EF4444'} />
-              </div>
-              <div
-                style={{
-                  fontSize: 22,
-                  fontWeight: 800,
-                  color: overviewMetrics.cashBalance >= 0 ? '#2563EB' : '#EF4444',
-                  marginTop: 6,
-                }}
-              >
-                {formatEuro(overviewMetrics.cashBalance, true)}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                {overviewMetrics.cashBalance >= 0
-                  ? t("Disponibilidade líquida de caixa (Entradas − Saídas)")
-                  : t("Atenção: Saídas pagas superam entradas em caixa")}
-              </div>
-            </div>
-
-            {/* Card 4: Contas a Receber */}
-            <div
-              className="content-panel"
-              style={{
-                margin: 0,
-                padding: '16px 16px',
-                borderTop: '4px solid #0D9488',
-                cursor: 'pointer',
-              }}
-              onClick={() => {
-                setAccountsSubView('receber');
-                setActiveTab('contas');
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#0D9488', textTransform: 'uppercase' }}>
-                  {t("Contas a Receber")}
-                </span>
-                <TrendingUp size={17} color="#0D9488" />
-              </div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-main)', marginTop: 6 }}>
-                {formatEuro(overviewMetrics.accountsReceivable, true)}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                {overviewMetrics.overdueReceivablesCount > 0 ? (
-                  <span style={{ color: '#EF4444', fontWeight: 700 }}>
-                    {overviewMetrics.overdueReceivablesCount} recebimento(s) em atraso (
-                    {formatEuro(overviewMetrics.overdueReceivablesAmount)})
-                  </span>
-                ) : (
-                  t("Sem faturas/medições vencidas")
-                )}
-              </div>
-            </div>
-
-            {/* Card 5: Contas a Pagar */}
-            <div
-              className="content-panel"
-              style={{
-                margin: 0,
-                padding: '16px 16px',
-                borderTop: '4px solid #F59E0B',
-                cursor: 'pointer',
-              }}
-              onClick={() => {
-                setAccountsSubView('pagar');
-                setActiveTab('contas');
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#F59E0B', textTransform: 'uppercase' }}>
-                  {t("Contas a Pagar")}
-                </span>
-                <Clock size={17} color="#F59E0B" />
-              </div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-main)', marginTop: 6 }}>
-                {formatEuro(overviewMetrics.accountsPayable, true)}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                {overviewMetrics.overduePayablesCount > 0 ? (
-                  <span style={{ color: '#EF4444', fontWeight: 700 }}>
-                    {overviewMetrics.overduePayablesCount} conta(s) vencida(s) (
-                    {formatEuro(overviewMetrics.overduePayablesAmount)})
-                  </span>
-                ) : (
-                  t("Obrigações em dia")
-                )}
-              </div>
-            </div>
-
-            {/* Card 6: Saldo Previsto */}
-            <div
-              className="content-panel"
-              style={{
-                margin: 0,
-                padding: '16px 16px',
-                borderTop: `4px solid ${overviewMetrics.forecastBalance >= 0 ? '#7C3AED' : '#EF4444'}`,
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: overviewMetrics.forecastBalance >= 0 ? '#7C3AED' : '#EF4444',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  {t("Saldo Previsto")}
-                </span>
-                <DollarSign size={17} color={overviewMetrics.forecastBalance >= 0 ? '#7C3AED' : '#EF4444'} />
-              </div>
-              <div
-                style={{
-                  fontSize: 22,
-                  fontWeight: 800,
-                  color: overviewMetrics.forecastBalance >= 0 ? 'var(--text-main)' : '#EF4444',
-                  marginTop: 6,
-                }}
-              >
-                {formatEuro(overviewMetrics.forecastBalance, true)}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                {overviewMetrics.forecastHorizonLabel}
-              </div>
-            </div>
+        <div className="financial-stack">
+          <div className="financial-overview-metrics">
+            {overviewCards.map(({ label, value, Icon, tone, detail, onClick }) => {
+              const content = <>
+                <span className="financial-metric-label"><Icon size={16} aria-hidden="true" />{t(label)}</span>
+                <strong>{formatEuro(value, true)}</strong>
+                <small>{detail}</small>
+              </>;
+              const className = 'content-panel financial-metric';
+              return onClick ? <button type="button" key={label} className={className} data-tone={tone} onClick={onClick}>{content}</button>
+                : <div key={label} className={className} data-tone={tone}>{content}</div>;
+            })}
           </div>
+
+          <CashFlowChart records={selectedSiteId === 'todos' ? records : records.filter(record => record.site_id === selectedSiteId)}
+            selectedSiteName={selectedSiteName} />
 
           {/* SEÇÃO DE ALERTAS FINANCEIROS AUTOMÁTICOS */}
           {financialAlerts.length > 0 && (
@@ -2003,20 +1636,6 @@ export function FinancialPage({
             </div>
           )}
 
-          {/* GRÁFICO 1: FLUXO DE CAIXA INTEGRADO AO FILTRO DE OBRA */}
-          <CashFlowChart
-            records={
-              selectedSiteId === 'todos'
-                ? records
-                : records.filter((r) => r.site_id === selectedSiteId)
-            }
-            selectedSiteName={
-              selectedSiteId === 'todos'
-                ? null
-                : sites.find((s) => s.id === selectedSiteId)?.name || null
-            }
-          />
-
           {/* GRÁFICOS 2, 3, 4 e 5 DA VISÃO GERAL */}
           <FinancialOverviewCharts
             records={records}
@@ -2035,263 +1654,82 @@ export function FinancialPage({
       {/* ABA 2 — MOVIMENTAÇÕES (EXTRATO DETALHADO + FILTROS AVANÇADOS)        */}
       {/* ==================================================================== */}
       {activeTab === 'movimentacoes' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Painel de Filtros Avançados Combináveis */}
-          <div className="content-panel" style={{ margin: 0, padding: 16 }}>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-                gap: 10,
-                alignItems: 'end',
-              }}
-            >
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                  {t("Pesquisa Livre")}
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <Search size={14} color="var(--text-muted)" style={{ position: 'absolute', left: 10, top: 9 }} />
-                  <input
-                    type="text"
-                    placeholder="Descrição, nº doc, subcategoria..."
-                    value={movSearch}
-                    onChange={(e) => {
-                      setMovSearch(e.target.value);
-                      setFocusedRecord(undefined);
-                      onSearchRecordCleared?.();
-                      setMovPage(1);
-                    }}
-                    style={{
-                      width: '100%',
-                      padding: '7px 10px 7px 30px',
-                      borderRadius: 6,
-                      border: '1px solid var(--border-color)',
-                      backgroundColor: 'var(--bg-card-subtle)',
-                      color: 'var(--text-main)',
-                      fontSize: 12.5,
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                  {t("Tipo")}
-                </label>
-                <select
-                  value={movTypeFilter}
-                  onChange={(e) => {
-                    setMovTypeFilter(e.target.value as any);
-                    setMovPage(1);
-                  }}
-                  style={{
-                    width: '100%',
-                    padding: '7px 10px',
-                    borderRadius: 6,
-                    border: '1px solid var(--border-color)',
-                    backgroundColor: 'var(--bg-card-subtle)',
-                    color: 'var(--text-main)',
-                    fontSize: 12.5,
-                  }}
-                >
-                  <option value="todos">{t("Receitas e Despesas")}</option>
-                  <option value="receita">{t("Apenas Receitas (Entradas)")}</option>
-                  <option value="despesa">{t("Apenas Despesas (Saídas)")}</option>
-                </select>
-              </div>
-
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                  {t("Categoria")}
-                </label>
-                <select
-                  value={movCategoryFilter}
-                  onChange={(e) => {
-                    setMovCategoryFilter(e.target.value);
-                    setMovPage(1);
-                  }}
-                  style={{
-                    width: '100%',
-                    padding: '7px 10px',
-                    borderRadius: 6,
-                    border: '1px solid var(--border-color)',
-                    backgroundColor: 'var(--bg-card-subtle)',
-                    color: 'var(--text-main)',
-                    fontSize: 12.5,
-                  }}
-                >
-                  <option value="todas">{t("Todas as Categorias")}</option>
-                  <optgroup label="Receitas (Entradas)">
-                    {INCOME_CATEGORIES.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {t(c.label)}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="Despesas (Custos)">
-                    {EXPENSE_CATEGORIES.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {t(c.label)}
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-              </div>
-
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                  {t("Estado")}
-                </label>
-                <select
-                  value={movStatusFilter}
-                  onChange={(e) => {
-                    setMovStatusFilter(e.target.value as any);
-                    setMovPage(1);
-                  }}
-                  style={{
-                    width: '100%',
-                    padding: '7px 10px',
-                    borderRadius: 6,
-                    border: '1px solid var(--border-color)',
-                    backgroundColor: 'var(--bg-card-subtle)',
-                    color: 'var(--text-main)',
-                    fontSize: 12.5,
-                  }}
-                >
-                  <option value="todos">{t("Todos os Estados")}</option>
-                  <option value="pago">{t("Pago / Recebido")}</option>
-                  <option value="parcial">{t("Parcialmente Liquidado")}</option>
-                  <option value="pendente">{t("Pendente")}</option>
-                  <option value="cancelado">{t("Cancelado")}</option>
-                </select>
-              </div>
-
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                  {t("Fornecedor / Cliente / Pessoa")}
-                </label>
-                <input
-                  type="text"
-                  placeholder="Filtrar entidade..."
-                  value={movEntityFilter}
-                  onChange={(e) => {
-                    setMovEntityFilter(e.target.value);
-                    setMovPage(1);
-                  }}
-                  style={{
-                    width: '100%',
-                    padding: '7px 10px',
-                    borderRadius: 6,
-                    border: '1px solid var(--border-color)',
-                    backgroundColor: 'var(--bg-card-subtle)',
-                    color: 'var(--text-main)',
-                    fontSize: 12.5,
-                  }}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                  {t("Intervalo de Valor (€)")}
-                </label>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <input
-                    type="number"
-                    placeholder="Mín €"
-                    value={movMinAmount}
-                    onChange={(e) => {
-                      setMovMinAmount(e.target.value);
-                      setMovPage(1);
-                    }}
-                    style={{
-                      width: '50%',
-                      padding: '7px 8px',
-                      borderRadius: 6,
-                      border: '1px solid var(--border-color)',
-                      backgroundColor: 'var(--bg-card-subtle)',
-                      color: 'var(--text-main)',
-                      fontSize: 12,
-                    }}
-                  />
-                  <input
-                    type="number"
-                    placeholder="Máx €"
-                    value={movMaxAmount}
-                    onChange={(e) => {
-                      setMovMaxAmount(e.target.value);
-                      setMovPage(1);
-                    }}
-                    style={{
-                      width: '50%',
-                      padding: '7px 8px',
-                      borderRadius: 6,
-                      border: '1px solid var(--border-color)',
-                      backgroundColor: 'var(--bg-card-subtle)',
-                      color: 'var(--text-main)',
-                      fontSize: 12,
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                  {t("Ordenação Explícita")}
-                </label>
-                <select
-                  value={movSortBy}
-                  onChange={(e) => setMovSortBy(e.target.value as any)}
-                  style={{
-                    width: '100%',
-                    padding: '7px 10px',
-                    borderRadius: 6,
-                    border: '1px solid var(--border-color)',
-                    backgroundColor: 'var(--bg-card-subtle)',
-                    color: 'var(--text-main)',
-                    fontSize: 12.5,
-                  }}
-                >
-                  <option value="due_desc">{t("Vencimento (Mais recente)")}</option>
-                  <option value="due_asc">{t("Vencimento (Mais antigo)")}</option>
-                  <option value="paid_desc">{t("Data Pagamento (Recente)")}</option>
-                  <option value="amount_desc">{t("Valor (Maior → Menor)")}</option>
-                  <option value="amount_asc">{t("Valor (Menor → Maior)")}</option>
-                </select>
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginTop: 12,
-                paddingTop: 10,
-                borderTop: '1px solid var(--border-color)',
-                flexWrap: 'wrap',
-                gap: 8,
-              }}
-            >
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                A exibir <strong>{paginatedMovements.length}</strong> de{' '}
-                <strong>{filteredMovements.length}</strong> movimentações encontradas
-              </span>
-
-              <button
-                type="button"
-                className="btn-flat-secondary"
-                onClick={clearMovFilters}
-                style={{ fontSize: 11.5, padding: '5px 10px', display: 'inline-flex', alignItems: 'center', gap: 5 }}
-              >
-                <RotateCcw size={13} />
-                {t("Limpar Filtros")}
-              </button>
-            </div>
+        <div className="financial-stack">
+          <div className="content-panel financial-toolbar">
+            <p className="financial-list-count" role="status">{t('{visible} de {total} movimentações', {
+              visible: number.format(paginatedMovements.length), total: number.format(filteredMovements.length),
+            })}</p>
+            <button type="button" className="btn-flat-secondary" aria-haspopup="dialog" data-filters-active={hasMovementFilters}
+              onClick={() => movementDialog.current?.showModal()}>
+              <Filter size={16} aria-hidden="true" />{t('Filtros de movimentações')}
+            </button>
           </div>
+          <FinancialFilterDialog dialogRef={movementDialog} title="Filtros de movimentações" onClear={clearMovFilters}>
+            <label className="management-filters-wide">
+              <span>{t('Pesquisa Livre')}</span>
+              <input type="search" value={movSearch}
+                onChange={event => {
+                  setMovSearch(event.target.value);
+                  setFocusedRecord(undefined);
+                  onSearchRecordCleared?.();
+                  setMovPage(1);
+                }} />
+            </label>
+            <label>
+              <span>{t('Tipo')}</span>
+              <select value={movTypeFilter} onChange={event => { setMovTypeFilter(event.target.value as typeof movTypeFilter); setMovPage(1); }}>
+                <option value="todos">{t('Receitas e Despesas')}</option>
+                <option value="receita">{t('Apenas Receitas (Entradas)')}</option>
+                <option value="despesa">{t('Apenas Despesas (Saídas)')}</option>
+              </select>
+            </label>
+            <label>
+              <span>{t('Categoria')}</span>
+              <select value={movCategoryFilter} onChange={event => { setMovCategoryFilter(event.target.value); setMovPage(1); }}>
+                <option value="todas">{t('Todas as Categorias')}</option>
+                <optgroup label={t('Receitas (Entradas)')}>
+                  {INCOME_CATEGORIES.map(category => <option key={category.id} value={category.id}>{t(category.label)}</option>)}
+                </optgroup>
+                <optgroup label={t('Despesas (Custos)')}>
+                  {EXPENSE_CATEGORIES.map(category => <option key={category.id} value={category.id}>{t(category.label)}</option>)}
+                </optgroup>
+              </select>
+            </label>
+            <label>
+              <span>{t('Estado')}</span>
+              <select value={movStatusFilter} onChange={event => { setMovStatusFilter(event.target.value as typeof movStatusFilter); setMovPage(1); }}>
+                <option value="todos">{t('Todos os Estados')}</option>
+                <option value="pago">{t('Pago / Recebido')}</option>
+                <option value="parcial">{t('Parcialmente Liquidado')}</option>
+                <option value="pendente">{t('Pendente')}</option>
+                <option value="cancelado">{t('Cancelado')}</option>
+              </select>
+            </label>
+            <label>
+              <span>{t('Fornecedor / Cliente / Pessoa')}</span>
+              <input type="search" value={movEntityFilter} onChange={event => { setMovEntityFilter(event.target.value); setMovPage(1); }} />
+            </label>
+            <label>
+              <span>{t('Valor mínimo (€)')}</span>
+              <input type="number" step="any" value={movMinAmount} onChange={event => { setMovMinAmount(event.target.value); setMovPage(1); }} />
+            </label>
+            <label>
+              <span>{t('Valor máximo (€)')}</span>
+              <input type="number" step="any" value={movMaxAmount} onChange={event => { setMovMaxAmount(event.target.value); setMovPage(1); }} />
+            </label>
+            <label className="management-filters-wide">
+              <span>{t('Ordenação')}</span>
+              <select value={movSortBy} onChange={event => { setMovSortBy(event.target.value as typeof movSortBy); setMovPage(1); }}>
+                <option value="due_desc">{t('Vencimento (Mais recente)')}</option>
+                <option value="due_asc">{t('Vencimento (Mais antigo)')}</option>
+                <option value="paid_desc">{t('Data Pagamento (Recente)')}</option>
+                <option value="amount_desc">{t('Valor (Maior → Menor)')}</option>
+                <option value="amount_asc">{t('Valor (Menor → Maior)')}</option>
+              </select>
+            </label>
+          </FinancialFilterDialog>
 
-          {/* Tabela Responsiva de Movimentações */}
-          <div className="content-panel" style={{ margin: 0 }}>
+          <div className="content-panel financial-table-panel">
             <div className="flat-table-wrap">
               <table className="flat-table">
                 <thead>
@@ -2554,32 +1992,18 @@ export function FinancialPage({
       {/* ABA 3 — CONTAS A PAGAR, A RECEBER, PARCIAIS E AGENDA FINANCEIRA      */}
       {/* ==================================================================== */}
       {activeTab === 'contas' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {/* Seletor de Sub-visão da Aba Contas */}
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => setAccountsSubView('pagar')}
-              className={accountsSubView === 'pagar' ? 'btn-flat-primary' : 'btn-flat-secondary'}
-              style={{ padding: '9px 16px', fontSize: 13, fontWeight: 700 }}
-            >
-              Contas a Pagar ({accountsSummary.payables.length})
+        <div className="financial-stack">
+          <div className="content-panel financial-sections" role="group" aria-label={t('Contas a pagar e a receber')}>
+            <button type="button" aria-pressed={accountsSubView === 'pagar'} onClick={() => setAccountsSubView('pagar')}>
+              <ArrowDownCircle size={16} aria-hidden="true" />{t('Contas a Pagar')}
+              <span className="financial-count">{number.format(accountsSummary.payables.length)}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setAccountsSubView('receber')}
-              className={accountsSubView === 'receber' ? 'btn-flat-primary' : 'btn-flat-secondary'}
-              style={{ padding: '9px 16px', fontSize: 13, fontWeight: 700 }}
-            >
-              Contas a Receber ({accountsSummary.receivables.length})
+            <button type="button" aria-pressed={accountsSubView === 'receber'} onClick={() => setAccountsSubView('receber')}>
+              <ArrowUpCircle size={16} aria-hidden="true" />{t('Contas a Receber')}
+              <span className="financial-count">{number.format(accountsSummary.receivables.length)}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setAccountsSubView('agenda')}
-              className={accountsSubView === 'agenda' ? 'btn-flat-primary' : 'btn-flat-secondary'}
-              style={{ padding: '9px 16px', fontSize: 13, fontWeight: 700 }}
-            >
-              {t("Agenda Financeira de Vencimentos")}
+            <button type="button" aria-pressed={accountsSubView === 'agenda'} onClick={() => setAccountsSubView('agenda')}>
+              <Calendar size={16} aria-hidden="true" />{t('Agenda Financeira de Vencimentos')}
             </button>
           </div>
 
@@ -2634,7 +2058,7 @@ export function FinancialPage({
                 </div>
               </div>
 
-              <div className="content-panel" style={{ margin: 0 }}>
+              <div className="content-panel financial-table-panel">
                 <div className="flat-table-wrap">
                   <table className="flat-table">
                     <thead>
@@ -2765,7 +2189,7 @@ export function FinancialPage({
                 </div>
               </div>
 
-              <div className="content-panel" style={{ margin: 0 }}>
+              <div className="content-panel financial-table-panel">
                 <div className="flat-table-wrap">
                   <table className="flat-table">
                     <thead>
@@ -3141,7 +2565,7 @@ export function FinancialPage({
       {/* ABA 4 — RENTABILIDADE DAS OBRAS & CONTROLO DE ORÇAMENTO              */}
       {/* ==================================================================== */}
       {activeTab === 'rentabilidade' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div className="financial-stack">
           {/* Barra de Ordenação da Comparação entre Obras */}
           <div
             className="content-panel"
@@ -3159,9 +2583,6 @@ export function FinancialPage({
               <h3 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>
                 {t("Rentabilidade, Margem Prevista & Controlo Orçamental por Obra")}
               </h3>
-              <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0' }}>
-                Distinção rigorosa entre Valor Contratado com o Cliente (Receita) e Orçamento Interno de Custos
-              </p>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -3313,7 +2734,7 @@ export function FinancialPage({
                   >
                     <div style={{ padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-card-subtle)' }}>
                       <div style={{ fontSize: 10.5, color: 'var(--text-muted)', fontWeight: 700 }}>
-                        1. VALOR CONTRATADO (CLIENTE)
+                        VALOR CONTRATADO (CLIENTE)
                       </div>
                       <div style={{ fontSize: 15, fontWeight: 800, marginTop: 3 }}>
                         {formatEuro(sp.contractedValue, true)}
@@ -3322,7 +2743,7 @@ export function FinancialPage({
 
                     <div style={{ padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-card-subtle)' }}>
                       <div style={{ fontSize: 10.5, color: 'var(--text-muted)', fontWeight: 700 }}>
-                        2. ORÇAMENTO INTERNO CUSTOS
+                        ORÇAMENTO INTERNO CUSTOS
                       </div>
                       <div style={{ fontSize: 15, fontWeight: 800, marginTop: 3 }}>
                         {formatEuro(sp.costBudget, true)}
@@ -3331,7 +2752,7 @@ export function FinancialPage({
 
                     <div style={{ padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-card-subtle)' }}>
                       <div style={{ fontSize: 10.5, color: '#10B981', fontWeight: 700 }}>
-                        3. RECEITAS RECEBIDAS
+                        RECEITAS RECEBIDAS
                       </div>
                       <div style={{ fontSize: 15, fontWeight: 800, color: '#10B981', marginTop: 3 }}>
                         {formatEuro(sp.receivedRevenue, true)}
@@ -3340,7 +2761,7 @@ export function FinancialPage({
 
                     <div style={{ padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-card-subtle)' }}>
                       <div style={{ fontSize: 10.5, color: '#0D9488', fontWeight: 700 }}>
-                        4. RECEITAS PENDENTES
+                        RECEITAS PENDENTES
                       </div>
                       <div style={{ fontSize: 15, fontWeight: 800, color: '#0D9488', marginTop: 3 }}>
                         {formatEuro(sp.pendingRevenue, true)}
@@ -3349,7 +2770,7 @@ export function FinancialPage({
 
                     <div style={{ padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-card-subtle)' }}>
                       <div style={{ fontSize: 10.5, color: '#EF4444', fontWeight: 700 }}>
-                        5. CUSTOS REALIZADOS (PAGOS)
+                        CUSTOS REALIZADOS (PAGOS)
                       </div>
                       <div style={{ fontSize: 15, fontWeight: 800, color: '#EF4444', marginTop: 3 }}>
                         {formatEuro(sp.realizedCosts, true)}
@@ -3358,7 +2779,7 @@ export function FinancialPage({
 
                     <div style={{ padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-card-subtle)' }}>
                       <div style={{ fontSize: 10.5, color: '#F59E0B', fontWeight: 700 }}>
-                        6. CUSTOS COMPROMETIDOS
+                        CUSTOS COMPROMETIDOS
                       </div>
                       <div style={{ fontSize: 15, fontWeight: 800, color: '#F59E0B', marginTop: 3 }}>
                         {formatEuro(sp.committedCosts, true)}
@@ -3367,7 +2788,7 @@ export function FinancialPage({
 
                     <div style={{ padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-card-subtle)' }}>
                       <div style={{ fontSize: 10.5, color: 'var(--text-muted)', fontWeight: 700 }}>
-                        7. CUSTOS AINDA PREVISTOS
+                        CUSTOS AINDA PREVISTOS
                       </div>
                       <div style={{ fontSize: 15, fontWeight: 800, marginTop: 3 }}>
                         {formatEuro(sp.additionalForecastCosts, true)}
@@ -3376,7 +2797,7 @@ export function FinancialPage({
 
                     <div style={{ padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-card-subtle)' }}>
                       <div style={{ fontSize: 10.5, color: '#2563EB', fontWeight: 700 }}>
-                        8. SALDO DE CAIXA DA OBRA
+                        SALDO DE CAIXA DA OBRA
                       </div>
                       <div
                         style={{
@@ -3392,7 +2813,7 @@ export function FinancialPage({
 
                     <div style={{ padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-card-subtle)' }}>
                       <div style={{ fontSize: 10.5, color: 'var(--text-muted)', fontWeight: 700 }}>
-                        9. RESULTADO PREVISTO FINAL
+                        RESULTADO PREVISTO FINAL
                       </div>
                       <div
                         style={{
@@ -3408,7 +2829,7 @@ export function FinancialPage({
 
                     <div style={{ padding: 10, borderRadius: 8, backgroundColor: 'var(--bg-card-subtle)' }}>
                       <div style={{ fontSize: 10.5, color: 'var(--text-muted)', fontWeight: 700 }}>
-                        10. MARGEM PREVISTA (%)
+                        MARGEM PREVISTA (%)
                       </div>
                       <div
                         style={{
@@ -3430,6 +2851,8 @@ export function FinancialPage({
       )}
 
 
+
+      </div>
 
       {/* ==================================================================== */}
       {/* MODAL 1: CRIAR / EDITAR MOVIMENTAÇÃO FINANCEIRA COMPLETA             */}

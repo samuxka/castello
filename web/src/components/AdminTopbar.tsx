@@ -1,6 +1,7 @@
 import { useLanguage } from '../context/LanguageContext';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Bell, ChevronDown, Search, UserRound } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowUpRight, Bell, ChevronDown, LogOut, Moon, Search, Sun, UserRound } from 'lucide-react';
+import type { ThemeMode } from '../types';
 import { searchCompany, indexSearch, SearchResult } from '../lib/globalSearch';
 import { supabase } from '../lib/supabase';
 import { toSafeExternalUrl } from '../lib/urlSafety';
@@ -68,9 +69,16 @@ interface AdminTopbarProps {
   loading?: boolean;
   onOpenProfile?: () => void;
   onOpenNotifications?: () => void;
+  theme: ThemeMode;
+  onTheme: () => void;
+  onLogout: () => void;
+  navigationToggle?: ReactNode;
 }
 
-export function AdminTopbar({ title, identity, results, onSearchOpen, loading, onOpenProfile, onOpenNotifications }: AdminTopbarProps) {
+export function AdminTopbar({
+  title, identity, results, onSearchOpen, loading, onOpenProfile, onOpenNotifications,
+  theme, onTheme, onLogout, navigationToggle,
+}: AdminTopbarProps) {
   const { t } = useLanguage();
   const search = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -86,7 +94,7 @@ export function AdminTopbar({ title, identity, results, onSearchOpen, loading, o
   const index = useMemo(() => indexSearch(results), [results]);
   const matches = useMemo(() => searchCompany(index, query), [index, query]);
   const active = matches[highlight];
-  const hasAccountMenu = Boolean(onOpenProfile || onOpenNotifications);
+  const ThemeIcon = theme === 'dark' ? Sun : Moon;
 
   function openAccountPage(openPage: () => void) {
     setProfileOpen(false);
@@ -109,7 +117,7 @@ export function AdminTopbar({ title, identity, results, onSearchOpen, loading, o
       if (event.defaultPrevented || event.isComposing || event.repeat || event.key.toLowerCase() !== 'k'
         || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
         || target?.closest('input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox]')
-        || document.querySelector('[aria-modal=true], .flat-modal-backdrop')) return;
+        || document.querySelector('dialog[open], [aria-modal=true], .flat-modal-backdrop')) return;
       event.preventDefault();
       input.current?.focus();
     }
@@ -139,7 +147,10 @@ export function AdminTopbar({ title, identity, results, onSearchOpen, loading, o
   }
 
   return <header className="admin-topbar" aria-label={t("Barra do painel")}>
-    <h1 className="admin-topbar-title" title={title}>{title}</h1>
+    <div className="admin-topbar-leading">
+      {navigationToggle}
+      <h1 className="admin-topbar-title" title={title}>{title}</h1>
+    </div>
     <div className="admin-topbar-search" ref={search} role="search">
       <div className="admin-search-input">
         <Search size={17} aria-hidden="true" />
@@ -183,8 +194,13 @@ export function AdminTopbar({ title, identity, results, onSearchOpen, loading, o
         </div>
       </div>}
     </div>
-    <div className="admin-profile-menu" ref={profileMenu}
-      onPointerEnter={event => { if (hasAccountMenu && event.pointerType === 'mouse') setProfileOpen(true); }}
+    <div className="admin-topbar-actions">
+      <button type="button" className="admin-topbar-theme" onClick={onTheme} aria-label={t('Alternar tema')}
+        aria-pressed={theme === 'dark'} title={t(theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro')}>
+        <ThemeIcon size={18} aria-hidden="true" />
+      </button>
+      <div className="admin-profile-menu" ref={profileMenu}
+      onPointerEnter={event => { if (event.pointerType === 'mouse') setProfileOpen(true); }}
       onPointerLeave={event => {
         if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) setProfileOpen(false);
       }}
@@ -198,23 +214,29 @@ export function AdminTopbar({ title, identity, results, onSearchOpen, loading, o
       }}>
       <button type="button" className="admin-topbar-user" ref={profileTrigger}
         aria-label={identity.name + ' · ' + t('Menu da conta')} aria-expanded={profileOpen} aria-controls={profileOpen ? profileMenuId : undefined}
-        disabled={!hasAccountMenu} onClick={event => setProfileOpen(event.detail && window.matchMedia('(hover: hover)').matches ? true : !profileOpen)}>
+        onClick={event => setProfileOpen(event.detail && window.matchMedia('(hover: hover)').matches ? true : !profileOpen)}>
         <span className="admin-topbar-avatar" aria-hidden="true">
           {identity.avatar && brokenAvatar !== identity.avatar
             ? <img src={identity.avatar} alt="" referrerPolicy="no-referrer" onError={() => setBrokenAvatar(identity.avatar)} />
             : identity.name.slice(0, 1).toUpperCase()}
         </span>
         <span className="admin-topbar-user-name" title={identity.name}>{identity.name}</span>
-        {hasAccountMenu && <ChevronDown className="admin-profile-chevron" size={14} aria-hidden="true" />}
+        <ChevronDown className="admin-profile-chevron" size={14} aria-hidden="true" />
       </button>
-      {profileOpen && hasAccountMenu && <div className="admin-profile-dropdown" id={profileMenuId}>
+      {profileOpen && <div className="admin-profile-dropdown" id={profileMenuId}>
         {onOpenProfile && <button type="button" onClick={() => openAccountPage(onOpenProfile)}>
           <UserRound size={16} aria-hidden="true" /> {t("Meu perfil")}
         </button>}
         {onOpenNotifications && <button type="button" onClick={() => openAccountPage(onOpenNotifications)}>
           <Bell size={16} aria-hidden="true" /> {t("Notificações")}
         </button>}
+        <div className="admin-profile-session">
+          <button type="button" onClick={() => openAccountPage(onLogout)}>
+            <LogOut size={16} aria-hidden="true" /> {t('Encerrar sessão')}
+          </button>
+        </div>
       </div>}
+      </div>
     </div>
   </header>;
 }

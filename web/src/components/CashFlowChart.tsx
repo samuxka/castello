@@ -1,13 +1,10 @@
 import { useLanguage } from '../context/LanguageContext';
-import React, { useId, useMemo, useState } from 'react';
-import { FinancialRecord } from '../types';
+import { useId, useMemo, useState, type PointerEvent } from 'react';
+import type { FinancialRecord } from '../types';
 import { ArrowUpRight, TrendingUp } from 'lucide-react';
-import {
-  formatEuro as formatEuroForLocale,
-  getEffectivePaidAmount,
-  getEffectiveRemainingAmount,
-  roundCents,
-} from '../lib/financialCalculations';
+import { formatEuro as formatEuroForLocale } from '../lib/financialCalculations';
+import { getDailyCashFlow } from '../lib/cashFlow';
+import { localDateKey } from '../lib/localeFormat';
 
 interface CashFlowChartProps {
   records: FinancialRecord[];
@@ -30,101 +27,26 @@ export function CashFlowChart({
   const [includePendingForecast, setIncludePendingForecast] = useState<boolean>(false);
   const gradientId = useId();
 
-  const monthsData = useMemo(() => {
-    const now = new Date();
-    const activeRecords = records.filter((r) => r.status !== 'cancelado');
-
-    // Calcula o saldo acumulado anterior à janela de meses exibida
-    const firstMonthDate = new Date(now.getFullYear(), now.getMonth() - (monthsCount - 1), 1);
-    const firstMonthKey = `${firstMonthDate.getFullYear()}-${String(firstMonthDate.getMonth() + 1).padStart(2, '0')}`;
-
-    let runningBalance = 0;
-    activeRecords.forEach((r) => {
-      const refD = (r.payment_date || r.due_date || '').slice(0, 7);
-      if (refD && refD < firstMonthKey) {
-        const val = includePendingForecast
-          ? r.amount
-          : getEffectivePaidAmount(r);
-        if (r.type === 'receita') runningBalance = roundCents(runningBalance + val);
-        else runningBalance = roundCents(runningBalance - val);
-      }
-    });
-
-    const list: {
-      key: string;
-      label: string;
-      entradas: number;
-      saidas: number;
-      saldoMes: number;
-      saldoAcumulado: number;
-    }[] = [];
-
-    for (let i = monthsCount - 1; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const mStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const mLabel = d.toLocaleDateString(language, { month: 'short' });
-
-      const monthRecords = activeRecords.filter((r) => {
-        const refDate =
-          !includePendingForecast && (r.status === 'pago' || r.status === 'parcial')
-            ? r.payment_date || r.due_date
-            : r.due_date;
-        return refDate && refDate.startsWith(mStr);
-      });
-
-      const entradas = roundCents(
-        monthRecords
-          .filter((r) => r.type === 'receita')
-          .reduce(
-            (acc, r) =>
-              acc +
-              (includePendingForecast
-                ? getEffectivePaidAmount(r) + getEffectiveRemainingAmount(r)
-                : getEffectivePaidAmount(r)),
-            0
-          )
-      );
-
-      const saidas = roundCents(
-        monthRecords
-          .filter((r) => r.type === 'despesa')
-          .reduce(
-            (acc, r) =>
-              acc +
-              (includePendingForecast
-                ? getEffectivePaidAmount(r) + getEffectiveRemainingAmount(r)
-                : getEffectivePaidAmount(r)),
-            0
-          )
-      );
-
-      const saldoMes = roundCents(entradas - saidas);
-      runningBalance = roundCents(runningBalance + saldoMes);
-
-      list.push({
-        key: mStr,
-        label: `${mLabel.charAt(0).toUpperCase() + mLabel.slice(1).replace('.', '')}/${String(d.getFullYear()).slice(2)}`,
-        entradas,
-        saidas,
-        saldoMes,
-        saldoAcumulado: runningBalance,
-      });
-    }
-
-    return list;
-  }, [records, monthsCount, includePendingForecast, language]);
-
-  const currentMonth = monthsData[monthsData.length - 1] || {
-    entradas: 0,
-    saidas: 0,
-    saldoAcumulado: 0,
-  };
+  const todayKey = localDateKey(new Date());
+  const daysData = useMemo(() => getDailyCashFlow(
+    records, new Date(todayKey + 'T12:00:00'), monthsCount, includePendingForecast,
+  ), [records, todayKey, monthsCount, includePendingForecast]);
+  const today = daysData.find(day => day.key === todayKey);
+  const lastIndex = daysData.length - 1;
+  const activeIdx = hoveredIdx == null ? null : Math.min(hoveredIdx, lastIndex);
+  const activeDay = activeIdx == null ? undefined : daysData[activeIdx];
+  const sliderDay = activeDay ?? daysData[lastIndex];
+  const shortDate = new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short' });
+  const fullDate = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
+  const tickStep = Math.max(1, Math.ceil(lastIndex / 6));
+  const xTicks = daysData.filter((_, index) => index % tickStep === 0 && lastIndex - index >= tickStep * 0.6);
+  if (lastIndex >= 0) xTicks.push(daysData[lastIndex]);
 
   const { minVal, maxVal } = useMemo(() => {
-    const allVals = monthsData.flatMap((m) => [
-      m.entradas,
-      m.saidas,
-      m.saldoAcumulado,
+    const allVals = daysData.flatMap((m) => [
+      m.income,
+      m.expense,
+      m.balance,
     ]);
     const min = Math.min(0, ...allVals);
     const max = Math.max(1000, ...allVals);
@@ -133,7 +55,7 @@ export function CashFlowChart({
       minVal: min < 0 ? min - pad * 0.5 : 0,
       maxVal: max + pad,
     };
-  }, [monthsData]);
+  }, [daysData]);
 
   const svgWidth = 680;
   const svgHeight = 195;
@@ -146,8 +68,8 @@ export function CashFlowChart({
   const range = Math.max(maxVal - minVal, 1000);
 
   const getX = (idx: number) => {
-    if (monthsData.length <= 1) return padLeft + plotW / 2;
-    return padLeft + (idx / (monthsData.length - 1)) * plotW;
+    if (daysData.length <= 1) return padLeft + plotW / 2;
+    return padLeft + (idx / (daysData.length - 1)) * plotW;
   };
 
   const getY = (val: number) => {
@@ -155,27 +77,34 @@ export function CashFlowChart({
     return padTop + plotH - ratio * plotH;
   };
 
-  const entradasPolyline = monthsData
-    .map((d, i) => `${getX(i).toFixed(1)},${getY(d.entradas).toFixed(1)}`)
+  const entradasPolyline = daysData
+    .map((d, i) => `${getX(i).toFixed(1)},${getY(d.income).toFixed(1)}`)
     .join(' ');
 
-  const saidasPolyline = monthsData
-    .map((d, i) => `${getX(i).toFixed(1)},${getY(d.saidas).toFixed(1)}`)
+  const saidasPolyline = daysData
+    .map((d, i) => `${getX(i).toFixed(1)},${getY(d.expense).toFixed(1)}`)
     .join(' ');
 
-  const saldoPolyline = monthsData
-    .map((d, i) => `${getX(i).toFixed(1)},${getY(d.saldoAcumulado).toFixed(1)}`)
+  const saldoPolyline = daysData
+    .map((d, i) => `${getX(i).toFixed(1)},${getY(d.balance).toFixed(1)}`)
     .join(' ');
 
   const zeroY = getY(0);
   const saldoAreaPoints =
-    monthsData.length > 1
+    daysData.length > 1
       ? `${getX(0).toFixed(1)},${zeroY.toFixed(1)} ${saldoPolyline} ${getX(
-          monthsData.length - 1
+          daysData.length - 1
         ).toFixed(1)},${zeroY.toFixed(1)}`
       : '';
 
   const yTicks = [0, 0.33, 0.66, 1].map((t) => minVal + range * t);
+
+  function selectDay(event: PointerEvent<SVGRectElement>) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (!bounds.width) return;
+    const ratio = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+    setHoveredIdx(Math.round(ratio * lastIndex));
+  }
 
   return (
     <div
@@ -201,7 +130,7 @@ export function CashFlowChart({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <TrendingUp size={18} color="var(--primary)" />
             <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-              {dashboard ? t('Fluxo de caixa') : t('Fluxo de Caixa & Evolução do Saldo ({count} Meses)', { count: monthsCount })}
+              {t('Fluxo de caixa diário')}
             </h3>
             {selectedSiteName && (
               <span className="badge-flat primary" style={{ fontSize: 10 }}>
@@ -209,7 +138,7 @@ export function CashFlowChart({
               </span>
             )}
           </div>
-          <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0' }}>{dashboard ? t('Últimos {count} meses', { count: monthsCount }) : t("Gráfico de linhas comparando entradas, saídas e evolução do saldo acumulado de tesouraria")}
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0' }}>{t('Movimentos diários · últimos {count} meses', { count: monthsCount })}
           </p>
         </div>
 
@@ -239,18 +168,18 @@ export function CashFlowChart({
           </label>
 
           <div style={{ textAlign: 'right' }}>
-            <span style={{ fontSize: 10, color: 'var(--text-muted)', display: 'block' }}>{t("Entradas Mês Atual")}
+            <span style={{ fontSize: 10, color: 'var(--text-muted)', display: 'block' }}>{t('Entradas hoje')}
             </span>
             <span style={{ fontSize: 13, fontWeight: 800, color: '#10B981' }}>
-              +{formatEuro(currentMonth.entradas)}
+              +{formatEuro(today?.income ?? 0)}
             </span>
           </div>
 
           <div style={{ textAlign: 'right' }}>
-            <span style={{ fontSize: 10, color: 'var(--text-muted)', display: 'block' }}>{t("Saídas Mês Atual")}
+            <span style={{ fontSize: 10, color: 'var(--text-muted)', display: 'block' }}>{t('Saídas hoje')}
             </span>
             <span style={{ fontSize: 13, fontWeight: 800, color: '#EF4444' }}>
-              -{formatEuro(currentMonth.saidas)}
+              -{formatEuro(today?.expense ?? 0)}
             </span>
           </div>
         </div>}
@@ -302,7 +231,7 @@ export function CashFlowChart({
           )}
 
           {/* Linha de Entradas (Verde) */}
-          {monthsData.length > 1 && (
+          {daysData.length > 1 && (
             <polyline
               fill="none"
               stroke="#10B981"
@@ -315,7 +244,7 @@ export function CashFlowChart({
           )}
 
           {/* Linha de Saídas (Vermelho) */}
-          {monthsData.length > 1 && (
+          {daysData.length > 1 && (
             <polyline
               fill="none"
               stroke="#EF4444"
@@ -328,7 +257,7 @@ export function CashFlowChart({
           )}
 
           {/* Linha Principal de Evolução do Saldo de Caixa (Azul) */}
-          {monthsData.length > 1 && (
+          {daysData.length > 1 && (
             <polyline
               fill="none"
               stroke="var(--primary)"
@@ -339,91 +268,58 @@ export function CashFlowChart({
             />
           )}
 
-          {/* Pontos interativos e rótulos do eixo X */}
-          {monthsData.map((d, i) => {
-            const x = getX(i);
-            const yEnt = getY(d.entradas);
-            const ySai = getY(d.saidas);
-            const ySal = getY(d.saldoAcumulado);
-            const isHovered = hoveredIdx === i;
-
-            return (
-              <g
-                key={d.key}
-                onMouseEnter={() => setHoveredIdx(i)}
-                onMouseLeave={() => setHoveredIdx(null)}
-                style={{ cursor: 'pointer' }}
-              >
-                {/* Guia vertical no hover */}
-                {isHovered && (
-                  <line
-                    x1={x}
-                    y1={padTop}
-                    x2={x}
-                    y2={padTop + plotH}
-                    stroke="var(--primary)"
-                    strokeDasharray="3 3"
-                    strokeWidth="1"
-                    opacity="0.6"
-                  />
-                )}
-
-                {/* Ponto Entradas */}
-                <circle
-                  cx={x}
-                  cy={yEnt}
-                  r={isHovered ? 4.5 : 3}
-                  fill="#10B981"
-                  stroke="var(--bg-card)"
-                  strokeWidth="1.2"
-                />
-
-                {/* Ponto Saídas */}
-                <circle
-                  cx={x}
-                  cy={ySai}
-                  r={isHovered ? 4.5 : 3}
-                  fill="#EF4444"
-                  stroke="var(--bg-card)"
-                  strokeWidth="1.2"
-                />
-
-                {/* Ponto Saldo Acumulado */}
-                <circle
-                  cx={x}
-                  cy={ySal}
-                  r={isHovered ? 5.5 : 3.8}
-                  fill={d.saldoAcumulado >= 0 ? 'var(--primary)' : '#EF4444'}
-                  stroke="var(--bg-card)"
-                  strokeWidth="1.5"
-                />
-
-                {/* Área invisível mais larga para facilitar o hover */}
-                <rect
-                  x={x - plotW / monthsData.length / 2}
-                  y={padTop}
-                  width={plotW / monthsData.length}
-                  height={plotH + 22}
-                  fill="transparent"
-                />
-
-                {/* Rótulo do Mês */}
-                <text
-                  x={x}
-                  y={svgHeight - 8}
-                  textAnchor="middle"
-                  fill={isHovered ? 'var(--primary)' : 'var(--text-muted)'}
-                  fontSize="10"
-                  fontWeight={isHovered ? '700' : '600'}
-                >
-                  {d.label}
-                </text>
-              </g>
-            );
+          {xTicks.map(day => {
+            const x = getX(daysData.indexOf(day));
+            return <text key={day.key} x={x} y={svgHeight - 8} textAnchor="middle"
+              fill="var(--text-muted)" fontSize="10" fontWeight="600">{shortDate.format(day.date)}</text>;
           })}
+
+          {activeDay && activeIdx != null && (
+            <g pointerEvents="none">
+              <line x1={getX(activeIdx)} y1={padTop} x2={getX(activeIdx)} y2={padTop + plotH}
+                stroke="var(--primary)" strokeDasharray="3 3" opacity="0.6" />
+              {[{ value: activeDay.income, color: '#10B981' }, { value: activeDay.expense, color: '#EF4444' },
+                { value: activeDay.balance, color: 'var(--primary)' }].map(({ value, color }) =>
+                  <circle key={color} cx={getX(activeIdx)} cy={getY(value)} r="4.5" fill={color}
+                    stroke="var(--bg-card)" strokeWidth="1.2" />)}
+            </g>
+          )}
+
+          {sliderDay && (
+            <rect x={padLeft} y={padTop} width={plotW} height={plotH} fill="transparent" tabIndex={0} role="slider"
+              aria-label={t('Dia do fluxo de caixa')} aria-valuemin={1} aria-valuemax={lastIndex + 1}
+              aria-valuenow={(activeIdx ?? lastIndex) + 1}
+              aria-valuetext={[
+                fullDate.format(sliderDay.date),
+                t('Entradas: +') + formatEuro(sliderDay.income, true),
+                t('Saídas: -') + formatEuro(sliderDay.expense, true),
+                t('Saldo Acumulado:') + ' ' + formatEuro(sliderDay.balance, true),
+              ].join(' · ')}
+              onPointerMove={selectDay}
+              onPointerDown={selectDay}
+              onPointerLeave={() => setHoveredIdx(null)}
+              onFocus={() => setHoveredIdx(index => index ?? lastIndex)}
+              onBlur={() => setHoveredIdx(null)}
+              onKeyDown={event => {
+                let next = activeIdx ?? lastIndex;
+                switch (event.key) {
+                  case 'ArrowLeft':
+                  case 'ArrowDown': next = Math.max(0, next - 1); break;
+                  case 'ArrowRight':
+                  case 'ArrowUp': next = Math.min(lastIndex, next + 1); break;
+                  case 'Home': next = 0; break;
+                  case 'End': next = lastIndex; break;
+                  default: return;
+                }
+                event.preventDefault();
+                setHoveredIdx(next);
+              }}
+              style={{ cursor: 'crosshair' }}
+            />
+          )}
         </svg>
 
-        {hoveredIdx !== null && monthsData[hoveredIdx] && (
+        {activeDay && (
           <div
             style={{
               position: 'absolute',
@@ -443,20 +339,20 @@ export function CashFlowChart({
             }}
           >
             <strong style={{ color: 'var(--text-main)', fontSize: 12 }}>
-              {monthsData[hoveredIdx].label}
+              {fullDate.format(activeDay.date)}
             </strong>
-            <span style={{ color: '#10B981', fontWeight: 700 }}>{t("Entradas: +")}{formatEuro(monthsData[hoveredIdx].entradas, true)}
+            <span style={{ color: '#10B981', fontWeight: 700 }}>{t("Entradas: +")}{formatEuro(activeDay.income, true)}
             </span>
-            <span style={{ color: '#EF4444', fontWeight: 700 }}>{t("Saídas: -")}{formatEuro(monthsData[hoveredIdx].saidas, true)}
+            <span style={{ color: '#EF4444', fontWeight: 700 }}>{t("Saídas: -")}{formatEuro(activeDay.expense, true)}
             </span>
             <span
               style={{
-                color: monthsData[hoveredIdx].saldoAcumulado >= 0 ? 'var(--primary)' : '#EF4444',
+                color: activeDay.balance >= 0 ? 'var(--primary)' : '#EF4444',
                 fontWeight: 800,
                 borderTop: '1px solid var(--border-color)',
                 paddingTop: 3,
               }}
-            >{t("Saldo Acumulado:")}{' '}{formatEuro(monthsData[hoveredIdx].saldoAcumulado, true)}
+            >{t("Saldo Acumulado:")}{' '}{formatEuro(activeDay.balance, true)}
             </span>
           </div>
         )}

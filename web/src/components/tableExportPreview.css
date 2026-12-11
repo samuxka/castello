@@ -1,0 +1,56 @@
+.export-preview {
+  box-sizing: border-box;
+  width: min(1120px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  box-shadow: 0 20px 60px rgb(1 1 6 / 24%);
+}
+.export-preview::backdrop { background: rgb(1 1 6 / 52%); }
+.export-preview-header, .export-preview-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: clamp(14px, 2.5vw, 24px);
+}
+.export-preview-header h2 { margin: 0; font-size: clamp(1.05rem, 3vw, 1.45rem); }
+.export-preview-header p { margin: 5px 0 0; color: var(--text-muted); font-size: .88rem; }
+.export-preview-footer { justify-content: flex-end; flex-wrap: wrap; }
+.export-preview-table {
+  max-height: min(56dvh, 550px);
+  overflow: auto;
+  border-block: 1px solid var(--border-color);
+}
+.export-preview-table .flat-table { min-width: 930px; }
+.export-preview-table .flat-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px 8px;
+  white-space: nowrap;
+  background: var(--bg-card-subtle);
+}
+.export-preview-table .flat-table td { padding: 7px 8px; }
+.export-preview-table :is(input, select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 76px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font: inherit;
+}
+.export-preview-table .export-preview-wide :is(input, textarea) { min-width: 145px; }
+.export-preview-table textarea { resize: vertical; }
+.export-preview-close.btn-flat-secondary { flex: none; min-width: 40px; padding: 0; }
+.export-preview :focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
