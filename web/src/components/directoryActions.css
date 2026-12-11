@@ -1,0 +1,48 @@
+.directory-actions-trigger {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.directory-actions-trigger:hover, .directory-actions-trigger[aria-expanded='true'] { background: var(--bg-card-subtle); color: var(--primary); }
+.directory-actions-menu {
+  position: fixed;
+  z-index: 90;
+  width: min(205px, calc(100vw - 16px));
+  padding: 5px;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--bg-card);
+  box-shadow: 0 8px 24px rgb(1 1 6 / 16%);
+}
+.directory-actions-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  font-size: .85rem;
+  text-align: start;
+  cursor: pointer;
+}
+.directory-actions-menu button:hover { background: var(--bg-card-subtle); }
+.directory-actions-menu .directory-actions-danger {
+  margin-top: 3px;
+  border-top: 1px solid var(--border-color);
+  color: var(--danger);
+}
+.directory-actions-menu :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.directory-actions-trigger:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }

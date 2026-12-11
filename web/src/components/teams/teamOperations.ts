@@ -146,13 +146,63 @@ export function getOperationalStatusBadgeMeta(status: TeamOperationalStatus): {
  * Calcula as horas reais trabalhadas por um colaborador a partir dos registos de ponto (TimeEntry),
  * descontando pausas de almoço (1h padrão quando há picagem de almoço ou jornada > 5h com almoço registado).
  */
-export function calculateEmployeeHoursFromEntries(params: {
+type EmployeeHoursParams = {
   entries: TimeEntry[];
   employeeId: string;
   startDate?: string;
   endDate?: string;
   siteId?: string;
-}): number {
+};
+
+export function calculateEmployeeHoursFromEntries(params: EmployeeHoursParams): number {
+  return Math.round(sumEmployeeHours(params, true) * 10) / 10;
+}
+
+export function calculateApprovedEmployeeHours(params: EmployeeHoursParams): number {
+  return sumEmployeeHours({ ...params, entries: params.entries.filter(entry => entry.status === 'aprovado') }, false);
+}
+
+export function calculateTeamPay({ team, leaderId, employees, entries, startDate, endDate }: {
+  team: Team;
+  leaderId?: string;
+  employees: EmployeeProfile[];
+  entries: TimeEntry[];
+  startDate?: string;
+  endDate?: string;
+}) {
+  const memberIds = new Set(team.member_ids.filter(Boolean));
+  if (team.leader_id) memberIds.add(team.leader_id);
+  else if (leaderId) memberIds.add(leaderId);
+
+  const rates = new Map(employees.map(employee => [employee.id, employee.hourly_rate]));
+  const entriesByMember = new Map<string, TimeEntry[]>();
+  for (const entry of entries) {
+    if (!memberIds.has(entry.employee_id) || entry.status !== 'aprovado') continue;
+    const memberEntries = entriesByMember.get(entry.employee_id) ?? [];
+    memberEntries.push(entry);
+    entriesByMember.set(entry.employee_id, memberEntries);
+  }
+
+  const byMember = new Map<string, { hours: number; pay: number | null }>();
+  let totalHours = 0;
+  let totalPay = 0;
+  let missingRates = 0;
+  for (const id of memberIds) {
+    const joined = team.member_joined_at?.[id]?.slice(0, 10) || team.created_at?.slice(0, 10);
+    const since = joined && (!startDate || joined > startDate) ? joined : startDate;
+    const hours = sumEmployeeHours({ entries: entriesByMember.get(id) ?? [], employeeId: id, startDate: since, endDate }, false);
+    const rate = rates.get(id);
+    const pay = hours === 0 ? 0 : rate != null && Number.isFinite(rate) ? hours * rate : null;
+    byMember.set(id, { hours, pay });
+    totalHours += hours;
+    if (pay === null) missingRates++;
+    else totalPay += pay;
+  }
+
+  return { byMember, totalHours, estimatedPay: missingRates ? null : totalPay };
+}
+
+function sumEmployeeHours(params: EmployeeHoursParams, includeOpenShift: boolean): number {
   const { entries, employeeId, startDate, endDate, siteId } = params;
   const filtered = entries.filter((e) => {
     if (e.employee_id !== employeeId) return false;
@@ -186,8 +236,8 @@ export function calculateEmployeeHoursFromEntries(params: {
         hrs = Math.max(0.5, hrs - 1);
       }
       totalHours += Math.min(16, hrs);
-    } else if (entrada) {
-      // Se só tem entrada registada num dia anterior, contabiliza meio turno ou 0 se hoje ainda em curso
+    } else if (entrada && includeOpenShift) {
+      // Nas equipas, contabiliza o turno em curso do dia atual.
       const isToday = entrada.work_date === new Date().toISOString().slice(0, 10);
       if (isToday) {
         const diffMs = Date.now() - new Date(entrada.recorded_at).getTime();
@@ -197,7 +247,7 @@ export function calculateEmployeeHoursFromEntries(params: {
     }
   }
 
-  return Math.round(totalHours * 10) / 10;
+  return totalHours;
 }
 
 /**

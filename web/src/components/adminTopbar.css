@@ -3,7 +3,7 @@
   top: 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(min(11rem, 34%), 1fr);
   align-items: center;
   gap: 20px;
   min-height: 70px;
@@ -16,7 +16,6 @@
 }
 
 .admin-topbar-title,
-.admin-topbar-user>span:first-child,
 .admin-search-result-text>* {
   overflow: hidden;
   white-space: nowrap;
@@ -151,13 +150,13 @@
   cursor: pointer;
 }
 
-.admin-topbar-user:hover,
-.admin-topbar-user[aria-expanded=true] {
-  background: var(--bg-card-subtle);
-}
-
 .admin-topbar-user:disabled {
   cursor: default;
+}
+
+.admin-topbar-user-name {
+  text-overflow: ellipsis;
+  text-align: start;
 }
 
 .admin-profile-chevron {
@@ -303,7 +302,7 @@
 
 @media (max-width: 760px) {
   .admin-topbar {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) fit-content(66%);
     gap: 7px 12px;
   }
 
@@ -316,10 +315,6 @@
   .admin-profile-menu {
     grid-row: 1;
     grid-column: 2;
-  }
-
-  .admin-topbar-user > span:first-child {
-    max-width: 16ch;
   }
 
   .main-view.main-view--with-topbar {

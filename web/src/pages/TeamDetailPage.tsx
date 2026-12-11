@@ -1,3 +1,4 @@
+import './teamsLayout.css';
 import { useLanguage } from '../context/LanguageContext';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
@@ -1221,116 +1222,42 @@ export function TeamDetailPage({
     showNotice?.(nextArchive ? 'Equipa arquivada com sucesso.' : 'Equipa restaurada e ativa.');
   };
 
+  const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
+  const overviewMetrics = [
+    { label: 'Integrantes', value: number.format(totalMembersCount), Icon: Users },
+    { label: 'Horas no Período', value: number.format(hoursMetrics.sessionHours) + ' h', detail: periodRange.label, Icon: Clock },
+    { label: 'Tarefas concluídas', value: number.format(taskStats.concluidas),
+      detail: t('Pendentes ({count})', { count: number.format(taskStats.pendentes) }), Icon: CheckSquare },
+    { label: 'Obra Atual', value: team.current_site_name || t('Sem Obra Alocada'), Icon: Building2 },
+  ];
+  const sections = [
+    { id: 'visao_geral', label: 'Visão Geral', count: undefined, Icon: Layers },
+    { id: 'colaboradores', label: 'Colaboradores', count: totalMembersCount, Icon: Users },
+    { id: 'tarefas', label: 'Tarefas', count: teamTasks.length, Icon: CheckSquare },
+    { id: 'desempenho', label: 'Desempenho', count: undefined, Icon: TrendingUp },
+    { id: 'historico', label: 'Histórico', count: sessions.length + (team.allocation_history?.length || 0), Icon: Calendar },
+  ] as const;
+
   return (
-    <div style={{ maxWidth: 1220, margin: '0 auto', width: '100%', paddingBottom: 60 }}>
-      {/* ================================================================== */}
-      {/* CABEÇALHO DA EQUIPA E AÇÕES RÁPIDAS                                */}
-      {/* ================================================================== */}
-      <div style={{ marginBottom: 20 }}>
-        <button
-          type="button"
-          onClick={onBack}
-          className="btn-flat-secondary"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '8px 14px',
-            fontSize: 13,
-            fontWeight: 600,
-            marginBottom: 14,
-            borderRadius: 8,
-            cursor: 'pointer',
-          }}
-        >
-          <ArrowLeft size={16} />
-          {t("Voltar à Gestão de Equipas")}
-        </button>
-
-        <div
-          className="content-panel"
-          style={{
-            padding: 20,
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            flexWrap: 'wrap',
-            gap: 16,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
-            <div
-              style={{
-                width: 56,
-                height: 56,
-                borderRadius: 14,
-                backgroundColor: 'var(--primary-subtle)',
-                color: 'var(--primary)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 24,
-                fontWeight: 800,
-                border: '1px solid var(--border-color)',
-                flexShrink: 0,
-              }}
-            >
-              <Users size={28} />
-            </div>
-
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '4px 10px',
-                    borderRadius: 20,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    backgroundColor: statusMeta.bg,
-                    color: statusMeta.color,
-                    border: `1px solid ${statusMeta.border}`,
-                  }}
-                >
-                  <span
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: '50%',
-                      backgroundColor: statusMeta.dotColor,
-                    }}
-                  />
-                  {statusMeta.label}
-                </span>
-              </div>
-
-              <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
-                Líder responsável: <strong style={{ color: 'var(--text-main)' }}>{team.leader_name}</strong> •{' '}
-                {totalMembersCount} elemento(s) ({memberEmployees.length}{' '}{t("integrante")}{memberEmployees.length === 1 ? '' : 's'})
-                {team.current_site_name ? (
-                  <>
-                    {' '}
-                    • Obra: <strong style={{ color: 'var(--primary)' }}>{team.current_site_name}</strong>
-                  </>
-                ) : null}
-              </div>
-
-              {team.specialties && team.specialties.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                  {team.specialties.map((spec) => (
-                    <span key={spec} className="badge-flat primary" style={{ fontSize: 10 }}>
-                      {spec}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
+    <div className="team-detail-layout">
+      <button type="button" onClick={onBack} className="btn-flat-secondary">
+        <ArrowLeft size={16} aria-hidden="true" />{t('Voltar à Gestão de Equipas')}
+      </button>
+      <header className="content-panel team-detail-hero">
+        <div className="team-detail-identity">
+          <span className="team-detail-avatar"><Users size={25} aria-hidden="true" /></span>
+          <div>
+            <h2>{team.name}</h2>
+            <span className="teams-directory-status" style={{ background: statusMeta.bg, color: statusMeta.color, borderColor: statusMeta.border }}>
+              {t(statusMeta.label)}
+            </span>
+            {team.leader_name && <p>{t('Líder Responsável')} · {team.leader_name}</p>}
+            {!!team.specialties?.length && <p>{team.specialties.join(' · ')}</p>}
           </div>
+        </div>
 
           {/* Botões de Ação Rápida do Cabeçalho */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <div className="team-detail-actions">
             {onEditTeamRequest && (
               <button
                 type="button"
@@ -1407,8 +1334,7 @@ export function TeamDetailPage({
               {team.is_archived ? t("Restaurar") : t("Arquivar")}
             </button>
           </div>
-        </div>
-      </div>
+      </header>
 
       {loadError && (
         <div
@@ -1425,140 +1351,24 @@ export function TeamDetailPage({
         </div>
       )}
 
-      {/* ================================================================== */}
-      {/* BARRA DE 5 ABAS DE NAVEGAÇÃO (Secção 2)                            */}
-      {/* ================================================================== */}
-      <div
-        className="responsive-tabs-bar"
-        role="tablist"
-        aria-label="Secções de detalhes da equipa"
-        style={{
-          display: 'flex',
-          gap: 6,
-          borderBottom: '1px solid var(--border-color)',
-          marginBottom: 22,
-          overflowX: 'auto',
-        }}
-      >
-        {(
-          [
-            { id: 'visao_geral', label: '1. Visão Geral', icon: Layers },
-            { id: 'colaboradores', label: `2. Colaboradores (${totalMembersCount})`, icon: Users },
-            { id: 'tarefas', label: `3. Tarefas (${teamTasks.length})`, icon: CheckSquare },
-            { id: 'desempenho', label: '4. Desempenho', icon: TrendingUp },
-            { id: 'historico', label: `5. Histórico (${sessions.length + (team.allocation_history?.length || 0)})`, icon: Calendar },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => setActiveTab(tab.id)}
-              style={{
-                padding: '11px 16px',
-                fontSize: 13,
-                fontWeight: 700,
-                background: 'none',
-                border: 'none',
-                borderBottom: isActive ? '3px solid var(--primary)' : '3px solid transparent',
-                color: isActive ? 'var(--primary)' : 'var(--text-muted)',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 7,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              <Icon size={15} />
-              {tab.label}
-            </button>
-          );
-        })}
+      <dl className="team-detail-metrics">
+        {overviewMetrics.map(({ label, value, detail, Icon }) => (
+          <div className="content-panel" key={label}>
+            <dt><Icon size={16} aria-hidden="true" />{t(label)}</dt>
+            <dd>{value}{detail && <small>{detail}</small>}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="content-panel team-detail-sections" role="group" aria-label={t('Secções da ficha')}>
+        {sections.map(({ id, label, Icon, count }) => (
+          <button key={id} type="button" aria-pressed={activeTab === id} onClick={() => setActiveTab(id)}>
+            <Icon size={16} aria-hidden="true" />{t(label)}{count !== undefined ? ' (' + number.format(count) + ')' : ''}
+          </button>
+        ))}
       </div>
 
-      {/* ================================================================== */}
-      {/* ABA 1: VISÃO GERAL (Secção 2.1)                                    */}
-      {/* ================================================================== */}
       {activeTab === 'visao_geral' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {/* Indicadores Principais */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14 }}>
-            <div className="content-panel" style={{ padding: 16, borderLeft: '4px solid var(--primary)' }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                Membros Integrados
-              </div>
-              <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--text-main)', marginTop: 6 }}>
-                {totalMembersCount}
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                Líder: {team.leader_name}
-              </div>
-            </div>
-
-            <div className="content-panel" style={{ padding: 16, borderLeft: '4px solid #10B981' }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                Horas no Período ({periodRange.label})
-              </div>
-              <div style={{ fontSize: 24, fontWeight: 800, color: '#10B981', marginTop: 6 }}>
-                {hoursMetrics.sessionHours.toFixed(1)}h{' '}
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted)' }}>
-                  ({hoursMetrics.manHours.toFixed(1)} h-homem)
-                </span>
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                {hoursMetrics.sessionCount} sessão(ões) de trabalho
-              </div>
-            </div>
-
-            <div className="content-panel" style={{ padding: 16, borderLeft: '4px solid #3B82F6' }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                Estado das Tarefas
-              </div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-main)', marginTop: 6 }}>
-                {taskStats.concluidas} concluídas
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                {taskStats.emExecucao} em execução • {taskStats.pendentes} pendentes
-                {taskStats.atrasadas > 0 ? (
-                  <span style={{ color: 'var(--danger)', fontWeight: 700 }}> • {taskStats.atrasadas} atrasada(s)</span>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="content-panel" style={{ padding: 16, borderLeft: '4px solid #F59E0B' }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                Obra Atual / Alocação
-              </div>
-              <div
-                style={{
-                  fontSize: 16,
-                  fontWeight: 800,
-                  color: 'var(--text-main)',
-                  marginTop: 8,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {team.current_site_name || 'Sem Alocação Ativa'}
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-                {team.allocated_at ? (
-                  <>
-                    {t("Início:")}{' '}{new Date(team.allocated_at).toLocaleDateString(language)}
-                    {team.allocation_start_time ? ` às ${team.allocation_start_time}` : ''}
-                  </>
-                ) : (
-                  'Equipa disponível para alocação'
-                )}
-              </div>
-            </div>
-          </div>
-
           {/* Acompanhamento da Obra Atual + Resumo da Equipa */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: 18 }}>
             {/* Card Acompanhamento da Obra */}

@@ -337,7 +337,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 Aplicação
               </Text>
               <Text style={{ fontSize: 13, color: colors.textMuted, fontWeight: '600' }}>
-                castello mobile
+                Castelo Mobile
               </Text>
             </View>
 

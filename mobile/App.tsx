@@ -99,7 +99,7 @@ export default function App() {
 }
 
 function MainApp() {
-  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const isDark = theme === 'dark';
 
   const [activeTab, setActiveTab] = useState<TabKey>('inicio');
@@ -107,6 +107,24 @@ function MainApp() {
   const [loading, setLoading] = useState<boolean>(true);
   const [sites, setSites] = useState<ConstructionSite[]>([]);
   const [currentEmployee, setCurrentEmployee] = useState<EmployeeProfile | null>(null);
+  const themeKey = currentEmployee ? `@castello:theme_${currentEmployee.id}` : null;
+  useEffect(() => {
+    let active = true;
+    setTheme('light');
+    if (themeKey) {
+      void AsyncStorage.getItem(themeKey).then(saved => {
+        if (active && saved === 'dark') setTheme('dark');
+      }).catch(() => {});
+    }
+    return () => { active = false; };
+  }, [themeKey]);
+
+  const toggleTheme = () => {
+    if (!themeKey) return;
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    void AsyncStorage.setItem(themeKey, next).catch(() => {});
+  };
   const [company, setCompany] = useState<Company | null>(null);
   const [assignedVehicle, setAssignedVehicle] = useState<Vehicle | null>(null);
   const [entries, setEntries] = useState<TimeEntry[]>([]);
@@ -281,9 +299,6 @@ function MainApp() {
         setAssignedVehicle(veh);
         if (comp) {
           setCompany(comp);
-          if (comp.theme_mode) {
-            setTheme(comp.theme_mode === 'light' ? 'light' : 'dark');
-          }
         }
         checkUnexcusedAbsences(activeEmp, empEntries).catch(() => {});
       } else {
@@ -319,9 +334,6 @@ function MainApp() {
     setAssignedVehicle(veh);
     if (comp) {
       setCompany(comp);
-      if (comp.theme_mode) {
-        setTheme(comp.theme_mode === 'light' ? 'light' : 'dark');
-      }
     }
     return true;
   };
@@ -410,9 +422,6 @@ function MainApp() {
       setAssignedVehicle(veh);
       if (comp) {
         setCompany(comp);
-        if (comp.theme_mode) {
-          setTheme(comp.theme_mode === 'light' ? 'light' : 'dark');
-        }
       }
       return true;
     } catch (err: any) {
@@ -538,7 +547,7 @@ function MainApp() {
             }}
           >
             <Image
-              source={company?.logo_url ? { uri: company.logo_url } : require('./assets/icon.png')}
+              source={company?.logo_url ? { uri: company.logo_url } : require('./assets/brand-icon.png')}
               style={{ width: '100%', height: '100%' }}
               resizeMode={company?.logo_url ? 'cover' : 'contain'}
             />
@@ -611,7 +620,7 @@ function MainApp() {
             currentSite={currentSite}
             entries={entries}
             theme={theme}
-            onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            onToggleTheme={toggleTheme}
             onLogout={handleLogout}
             onUpdateAvatar={handleUpdateAvatar}
             onOpenSettings={() => setSettingsOpen(true)}
@@ -735,7 +744,7 @@ function MainApp() {
         onClose={() => setSettingsOpen(false)}
         employee={currentEmployee}
         theme={theme}
-        onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+        onToggleTheme={toggleTheme}
         onRefreshData={loadData}
         onLogout={handleLogout}
         onUpdateAvatar={handleUpdateAvatar}

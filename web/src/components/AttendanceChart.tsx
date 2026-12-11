@@ -1,232 +1,46 @@
-import { useLanguage } from '../context/LanguageContext';
-import { weekdayLabels } from '../lib/localeFormat';
-import React, { useMemo } from 'react';
-import { EmployeeProfile, TimeEntry } from '../types';
+import { useMemo } from 'react';
 import { UserCheck } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
+import { localDateKey } from '../lib/localeFormat';
+import type { EmployeeProfile, TimeEntry } from '../types';
 
-interface AttendanceChartProps {
-  employees: EmployeeProfile[];
-  entries: TimeEntry[];
-}
-
-function AttendanceChartBase({ employees, entries }: AttendanceChartProps) {
+export function AttendanceChart({ employees, entries }: { employees: EmployeeProfile[]; entries: TimeEntry[] }) {
   const { t, language } = useLanguage();
-  const totalEmployees = Math.max(1, employees.length);
-
-  // Calcula a assiduidade REAL por dia da semana nos últimos 30 dias
-  const weeklyAttendance = useMemo(() => {
-    const now = new Date();
-    const thirtyDaysAgoIso = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const todayIso = now.toISOString().slice(0, 10);
-
-    // Filtrar entradas dos últimos 30 dias
-    const recentEntries = entries.filter((e) => {
-      const wDate = e.work_date || (e.recorded_at ? e.recorded_at.slice(0, 10) : '');
-      return wDate >= thirtyDaysAgoIso && wDate <= todayIso;
-    });
-
-    return weekdayLabels(language).slice(0, 6).map((day, index) => {
-      const dayIdx = index + 1;
-      // Entradas que caíram neste dia da semana
-      const matchingEntries = recentEntries.filter((e) => {
-        const wDate = e.work_date || (e.recorded_at ? e.recorded_at.slice(0, 10) : '');
-        if (!wDate) return false;
-        const d = new Date(wDate + 'T12:00:00');
-        return d.getDay() === dayIdx;
-      });
-
-      // Contar ocorrências distintas de datas (ex: quantas segundas-feiras houve no período)
-      const uniqueDates = new Set<string>();
-      matchingEntries.forEach((e) => {
-        const wDate = e.work_date || (e.recorded_at ? e.recorded_at.slice(0, 10) : '');
-        if (wDate) uniqueDates.add(wDate);
-      });
-      const daysCount = Math.max(1, uniqueDates.size);
-
-      // Quantos colaboradores distintos registraram ponto em média por dia
-      const uniqueEmployeesInDay = new Set<string>();
-      matchingEntries.forEach((e) => {
-        if (e.employee_id) uniqueEmployeesInDay.add(e.employee_id);
-      });
-
-      // Taxa real: se houve presenças, calcula a proporção em relação ao quadro da empresa
-      let rate = 0;
-      if (matchingEntries.length > 0) {
-        const avgPresentPerDay = uniqueEmployeesInDay.size / daysCount;
-        rate = Math.min(100, Math.round((avgPresentPerDay / totalEmployees) * 100));
-      }
-
-      return {
-        day,
-        rate,
-        entriesCount: matchingEntries.length,
-      };
-    });
-  }, [entries, totalEmployees, language]);
-
-  // Ranking individual dos funcionários com cálculo de horas e taxa de assiduidade real
-  const employeeAttendance = useMemo(() => {
-    const currentMonthPrefix = new Date().toISOString().slice(0, 7); // YYYY-MM
-
-    return employees.slice(0, 5).map((emp) => {
-      // Pontos do colaborador neste mês
-      const empEntries = entries.filter((e) => {
-        const wDate = e.work_date || (e.recorded_at ? e.recorded_at.slice(0, 10) : '');
-        return e.employee_id === emp.id && wDate.startsWith(currentMonthPrefix);
-      });
-
-      // Dias distintos em que o colaborador trabalhou no mês
-      const distinctWorkDays = new Set<string>();
-      empEntries.forEach((e) => {
-        const wDate = e.work_date || (e.recorded_at ? e.recorded_at.slice(0, 10) : '');
-        if (wDate) distinctWorkDays.add(wDate);
-      });
-
-      // Cada dia trabalhado equivale a 8h de jornada
-      const totalHours = distinctWorkDays.size * 8;
-      const targetHours = emp.monthly_target_hours || 176;
-      const rate = Math.min(100, Math.round((totalHours / targetHours) * 100));
-
-      return {
-        id: emp.id,
-        name: emp.full_name,
-        jobTitle: emp.job_title || 'Colaborador',
-        rate,
-        hours: totalHours,
-        daysCount: distinctWorkDays.size,
-      };
-    });
-  }, [employees, entries]);
-
-  // Média de assiduidade da firma
-  const averageRate = useMemo(() => {
-    if (employeeAttendance.length === 0) return 0;
-    const sum = employeeAttendance.reduce((acc, curr) => acc + curr.rate, 0);
-    return Math.round(sum / employeeAttendance.length);
-  }, [employeeAttendance]);
+  const active = useMemo(() => new Set(employees.filter(person => person.is_active !== false).map(person => person.id)), [employees]);
+  const today = new Date();
+  const dates = Array.from({ length: 7 }, (_, index) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6 + index));
+  const presentByDay = new Map(dates.map(date => [localDateKey(date), new Set<string>()]));
+  for (const entry of entries) {
+    if (entry.entry_type !== 'entrada' || entry.status === 'rejeitado' || !active.has(entry.employee_id)) continue;
+    const date = new Date(entry.recorded_at);
+    const dateKey = entry.work_date || (Number.isNaN(date.getTime()) ? '' : localDateKey(date));
+    presentByDay.get(dateKey)?.add(entry.employee_id);
+  }
 
   return (
-    <div
-      className="content-panel"
-      style={{
-        margin: 0,
-        height: 275,
-        maxHeight: 275,
-        padding: '16px 20px',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        boxSizing: 'border-box',
-        overflow: 'hidden',
-        border: '1px solid var(--border-color)',
-        borderRadius: 12,
-        backgroundColor: 'var(--bg-card)',
-      }}
-    >
-      {/* Topo */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <UserCheck size={16} color="var(--primary)" />
-            <h3 style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>{t("Assiduidade da Equipa")}
-            </h3>
-          </div>
-          <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '1px 0 0' }}>{t("Frequência nos canteiros de obras e horas do mês")}
-          </p>
-        </div>
-
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 4,
-            padding: '2px 8px',
-            borderRadius: 6,
-            backgroundColor: 'var(--primary-subtle)',
-            border: '1px solid var(--border-color)',
-          }}
-        >
-          <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--primary)' }}>{t("Média:")}{' '}{averageRate}%
-          </span>
-        </div>
+    <section className="content-panel dashboard-card dashboard-attendance">
+      <div className="dashboard-card-heading">
+        <h2><UserCheck size={18} aria-hidden="true" />{t('Assiduidade')}</h2>
+        <span>{t('Últimos 7 dias')}</span>
       </div>
-
-      {/* Grid com barras por dia da semana e ranking individual */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', gap: 14, alignItems: 'flex-start', flex: 1, minHeight: 0, marginTop: 8 }}>
-        {/* Barras semanais Seg - Sab */}
-        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%' }}>
-          <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>{t("Presença por Dia da Semana")}
-          </span>
-
-          <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', height: 110, padding: '0 2px', borderBottom: '1px solid var(--border-color)' }}>
-            {weeklyAttendance.map((item) => (
-              <div key={item.day} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                <span style={{ fontSize: 9, fontWeight: 600, color: item.rate > 0 ? 'var(--primary)' : 'var(--text-muted)' }}>
-                  {item.rate}%
-                </span>
-                <div
-                  style={{
-                    width: 14,
-                    height: `${Math.max(4, (item.rate / 100) * 70)}px`,
-                    borderRadius: '2px 2px 0 0',
-                    backgroundColor: item.rate > 0 ? 'var(--primary)' : 'var(--border-color)',
-                    opacity: item.rate > 0 ? 0.9 : 0.4,
-                    transition: 'height 0.2s ease',
-                  }}
-                  title={`${item.day}: ${item.rate}% de presença (${item.entriesCount} picagens)`}
-                />
-                <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 600 }}>
-                  {item.day}
-                </span>
+      <p>{t('Percentagem de funcionários ativos com picagem de entrada')}</p>
+      <div className="dashboard-attendance-chart">
+        <div className="dashboard-attendance-axis" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div>
+        <ul className="dashboard-attendance-bars">
+          {dates.map(date => {
+            const key = localDateKey(date);
+            const count = presentByDay.get(key)?.size ?? 0;
+            const rate = active.size ? Math.round(count / active.size * 100) : 0;
+            return <li key={key} title={`${date.toLocaleDateString(language)} · ${count}/${active.size} · ${rate}%`}>
+              <div className="dashboard-attendance-track">
+                <span className="dashboard-attendance-bar" style={{ height: rate + '%' }} aria-hidden="true" />
               </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Lista dos Colaboradores com barra de progresso */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%', overflowY: 'auto' }}>
-          <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>{t("Desempenho no Mês")}
-          </span>
-          {employeeAttendance.length === 0 ? (
-            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t("Sem colaboradores")}</span>
-          ) : (
-            employeeAttendance.map((emp) => (
-              <div key={emp.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11 }}>
-                  <span
-                    style={{
-                      fontWeight: 600,
-                      color: 'var(--text-main)',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      maxWidth: 100,
-                    }}
-                    title={emp.name}
-                  >
-                    {emp.name}
-                  </span>
-                  <span style={{ fontWeight: 700, fontSize: 10, color: emp.rate >= 75 ? 'var(--success)' : 'var(--warning)' }}>
-                    {emp.rate}% ({emp.hours}h)
-                  </span>
-                </div>
-                <div style={{ height: 4, width: '100%', borderRadius: 2, backgroundColor: 'var(--bg-card-subtle)', overflow: 'hidden' }}>
-                  <div
-                    style={{
-                      height: '100%',
-                      width: `${emp.rate}%`,
-                      backgroundColor: emp.rate >= 75 ? 'var(--primary)' : 'var(--warning)',
-                      borderRadius: 2,
-                    }}
-                  />
-                </div>
-              </div>
-            ))
-          )}
-        </div>
+              <span className="dashboard-attendance-value">{rate}%</span>
+              <time dateTime={key}>{date.toLocaleDateString(language, { weekday: 'short' }).replace('.', '')}</time>
+            </li>;
+          })}
+        </ul>
       </div>
-    </div>
+    </section>
   );
 }
-
-export const AttendanceChart = React.memo(AttendanceChartBase);

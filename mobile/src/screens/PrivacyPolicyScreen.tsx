@@ -53,7 +53,7 @@ export const PrivacyPolicyScreen: React.FC<PrivacyPolicyScreenProps> = ({
           <View style={styles.brandRow}>
             <View style={styles.logoWrap}>
               <Image
-                source={require('../../assets/icon.png')}
+                source={require('../../assets/brand-icon.png')}
                 style={styles.logoImg}
                 resizeMode="contain"
               />

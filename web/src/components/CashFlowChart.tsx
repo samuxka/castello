@@ -1,7 +1,7 @@
 import { useLanguage } from '../context/LanguageContext';
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { FinancialRecord } from '../types';
-import { TrendingUp } from 'lucide-react';
+import { ArrowUpRight, TrendingUp } from 'lucide-react';
 import {
   formatEuro as formatEuroForLocale,
   getEffectivePaidAmount,
@@ -13,17 +13,22 @@ interface CashFlowChartProps {
   records: FinancialRecord[];
   monthsCount?: number;
   selectedSiteName?: string | null;
+  dashboard?: boolean;
+  onOpenDetails?: () => void;
 }
 
 export function CashFlowChart({
   records,
   monthsCount = 6,
   selectedSiteName,
+  dashboard = false,
+  onOpenDetails,
 }: CashFlowChartProps) {
   const { t, language } = useLanguage();
   const formatEuro = (value: number, detailed?: boolean) => formatEuroForLocale(value, detailed, language);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [includePendingForecast, setIncludePendingForecast] = useState<boolean>(false);
+  const gradientId = useId();
 
   const monthsData = useMemo(() => {
     const now = new Date();
@@ -174,7 +179,7 @@ export function CashFlowChart({
 
   return (
     <div
-      className="content-panel"
+      className={dashboard ? 'content-panel dashboard-card dashboard-cash-flow' : 'content-panel'}
       style={{
         padding: '18px 20px',
         margin: 0,
@@ -196,7 +201,7 @@ export function CashFlowChart({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <TrendingUp size={18} color="var(--primary)" />
             <h3 style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-              {t('Fluxo de Caixa & Evolução do Saldo ({count} Meses)', { count: monthsCount })}
+              {dashboard ? t('Fluxo de caixa') : t('Fluxo de Caixa & Evolução do Saldo ({count} Meses)', { count: monthsCount })}
             </h3>
             {selectedSiteName && (
               <span className="badge-flat primary" style={{ fontSize: 10 }}>
@@ -204,11 +209,12 @@ export function CashFlowChart({
               </span>
             )}
           </div>
-          <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0' }}>{t("Gráfico de linhas comparando entradas, saídas e evolução do saldo acumulado de tesouraria")}
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0' }}>{dashboard ? t('Últimos {count} meses', { count: monthsCount }) : t("Gráfico de linhas comparando entradas, saídas e evolução do saldo acumulado de tesouraria")}
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+        {dashboard ? <button type="button" className="dashboard-icon-button" onClick={onOpenDetails}
+          aria-label={t('Abrir financeiro')} title={t('Abrir financeiro')}><ArrowUpRight size={17} /></button> : <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
           <label
             style={{
               display: 'inline-flex',
@@ -247,19 +253,19 @@ export function CashFlowChart({
               -{formatEuro(currentMonth.saidas)}
             </span>
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* SVG Line Chart Puro */}
-      <div style={{ position: 'relative', marginTop: 4 }}>
+      <div className={dashboard ? 'dashboard-cash-plot' : undefined} style={{ position: 'relative', marginTop: 4 }}>
         <svg
           viewBox={`0 0 ${svgWidth} ${svgHeight}`}
           style={{ width: '100%', height: 'auto', maxHeight: 220, overflow: 'visible', display: 'block' }}
         >
           <defs>
-            <linearGradient id="cashflowSaldoGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="#3B82F6" stopOpacity="0.0" />
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="var(--primary)" stopOpacity="0.0" />
             </linearGradient>
           </defs>
 
@@ -292,7 +298,7 @@ export function CashFlowChart({
 
           {/* Área suave sob a linha do Saldo Acumulado */}
           {saldoAreaPoints && (
-            <polygon points={saldoAreaPoints} fill="url(#cashflowSaldoGrad)" />
+            <polygon points={saldoAreaPoints} fill={`url(#${gradientId})`} />
           )}
 
           {/* Linha de Entradas (Verde) */}
@@ -325,7 +331,7 @@ export function CashFlowChart({
           {monthsData.length > 1 && (
             <polyline
               fill="none"
-              stroke="#3B82F6"
+              stroke="var(--primary)"
               strokeWidth="2.4"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -387,7 +393,7 @@ export function CashFlowChart({
                   cx={x}
                   cy={ySal}
                   r={isHovered ? 5.5 : 3.8}
-                  fill={d.saldoAcumulado >= 0 ? '#3B82F6' : '#EF4444'}
+                  fill={d.saldoAcumulado >= 0 ? 'var(--primary)' : '#EF4444'}
                   stroke="var(--bg-card)"
                   strokeWidth="1.5"
                 />
@@ -445,7 +451,7 @@ export function CashFlowChart({
             </span>
             <span
               style={{
-                color: monthsData[hoveredIdx].saldoAcumulado >= 0 ? '#3B82F6' : '#EF4444',
+                color: monthsData[hoveredIdx].saldoAcumulado >= 0 ? 'var(--primary)' : '#EF4444',
                 fontWeight: 800,
                 borderTop: '1px solid var(--border-color)',
                 paddingTop: 3,
@@ -470,7 +476,7 @@ export function CashFlowChart({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ width: 14, height: 3, borderRadius: 2, backgroundColor: '#3B82F6' }} />
+          <span style={{ width: 14, height: 3, borderRadius: 2, backgroundColor: 'var(--primary)' }} />
           <span>{t("Evolução do Saldo de Caixa")}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

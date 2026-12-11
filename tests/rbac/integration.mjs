@@ -22,11 +22,13 @@ async function login(uid) {
 try {
   await db.exec(`create role anon; create role authenticated; create role service_role;
     create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
-    create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text);
+    create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text,owner uuid,owner_id text);
     alter table storage.objects enable row level security; grant usage on schema storage to anon,authenticated;
     grant select,insert,update,delete on storage.objects to anon,authenticated;
     create schema auth; create schema extensions; create extension pgcrypto schema extensions;
-    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,encrypted_password text,created_at timestamptz default now());
+    create table auth.users(id uuid primary key,email text unique,email_confirmed_at timestamptz,encrypted_password text,created_at timestamptz default now(),deleted_at timestamptz);
+    create table auth.identities(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users on delete cascade);
+    create table auth.sessions(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users on delete cascade);
     create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
     grant usage on schema auth to authenticated,anon;`);
   const migrations=(await readdir(new URL('migrations/',root))).filter(x=>x.endsWith('.sql'));
@@ -44,6 +46,8 @@ try {
     await script('migrations/20261204_remove_company_member.sql');
     await script('migrations/'+migrations.find(file=>file.endsWith('_restore_removed_member_from_invitation.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_delete_owned_company_account.sql')));
+    await script('migrations/'+migrations.find(file=>file.endsWith('_delete_owner_auth_with_company.sql')));
+    await script('migrations/'+migrations.find(file=>file.endsWith('_light_theme_and_superadmin_overview.sql')));
   } else for(const file of migrations.filter(x=>x>='20261202')) await script('migrations/'+file);
   await login(oldOwner);assert.equal((await scalar('select member_context()')).company_id,oldCompany);
   const oldFinance=await scalar("select module_rows('finance')");
@@ -237,6 +241,15 @@ try {
   await assert.rejects(scalar('select delete_company_account($1)',[company]), /foreign key/);
   assert.equal(await scalar('select count(*)::int from profiles where company_id=$1',[company]),memberCount);
   await db.exec('reset role; delete from public.test_company_dependency');
+  await db.query("insert into storage.objects(name,owner_id) values('owner-file',$1)",[owner]);
+  await login(owner);
+  await assert.rejects(scalar('select delete_company_account($1)',[company]), /arquivos do proprietário/);
+  await db.exec('reset role');
+  assert.equal(await scalar('select count(*)::int from companies where id=$1',[company]),1);
+  assert.equal(await scalar('select count(*)::int from auth.users where id=$1',[owner]),1);
+  await db.exec("delete from storage.objects where name='owner-file'");
+  await db.query('insert into auth.identities(user_id) values($1)',[owner]);
+  await db.query('insert into auth.sessions(user_id) values($1)',[owner]);
   await login(owner);
   assert.equal(await scalar('select delete_company_account($1)',[company]),true);
   await db.exec('reset role');
@@ -245,6 +258,39 @@ try {
   }
   assert.equal(await scalar('select count(*)::int from companies where id=$1',[company]),0);
   assert.equal(await scalar('select count(*)::int from companies where id=$1',[foreignCompany]),1);
-  assert.equal(await scalar('select count(*)::int from auth.users where id in ($1,$2)',[owner,member]),2);
+  for (const [table,column] of [['users','id'],['identities','user_id'],['sessions','user_id']]) {
+    assert.equal(await scalar('select count(*)::int from auth.'+table+' where '+column+'=$1',[owner]),0);
+  }
+  assert.equal(await scalar('select count(*)::int from auth.users where id=$1',[member]),1);
+  const replacementOwner=randomUUID();
+  await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,'owner@test.invalid',now())",[replacementOwner]);
+  const replacementCompany=await createCompany(replacementOwner,'owner');
+  assert.notEqual(replacementCompany,company);
+
+  await db.query("insert into profiles(company_id,full_name,email) values($1,'Vínculo legado','owner@test.invalid')",[foreignCompany]);
+  await login(replacementOwner);
+  assert.equal(await scalar('select delete_company_account($1)',[replacementCompany]),true);
+  await db.exec('reset role');
+  assert.equal(await scalar('select count(*)::int from auth.users where id=$1',[replacementOwner]),1);
+  assert.equal(await scalar('select theme_mode from companies where id=$1',[foreignCompany]),'light');
+  const foreignOwnerProfile = await scalar('select id from profiles where auth_user_id=$1',[stranger]);
+  assert.equal(await scalar('insert into user_preferences(profile_id) values($1) returning theme',[foreignOwnerProfile]),'light');
+  await login(stranger);
+  await assert.rejects(scalar('select platform_overview()'), /administração da plataforma/);
+  await assert.rejects(db.query('insert into private.platform_administrators(user_id) values($1)',[stranger]), /permission denied/);
+  await db.exec('reset role; set role anon');
+  await assert.rejects(scalar('select platform_overview()'), /permission denied/);
+  await db.exec('reset role');
+  await db.query('insert into private.platform_administrators(user_id) values($1)',[stranger]);
+  const companyCount = await scalar('select count(*)::int from companies');
+  const accountCount = await scalar('select count(*)::int from auth.users where deleted_at is null');
+  await login(stranger);
+  const overview = await scalar('select platform_overview()');
+  assert.deepEqual(Object.keys(overview).sort(), ['accounts','active_members','companies','onboarded_companies']);
+  assert.equal(overview.companies, companyCount);
+  assert.equal(overview.accounts, accountCount);
+  await db.exec('reset role; delete from private.platform_administrators');
+  await login(stranger);
+  await assert.rejects(scalar('select platform_overview()'), /administração da plataforma/);
   console.log('OK: RBAC, convites, isolamento, rollback e exclusão restrita de empresa de teste.');
 } finally { await db.close(); }

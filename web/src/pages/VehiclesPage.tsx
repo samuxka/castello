@@ -1108,7 +1108,7 @@ export function VehiclesPage({ companyId, sites, employees, onSelectVehicle, sho
                     onChange={(e) => setAssignedSiteId(e.target.value)}
                     style={{ padding: '10px 12px' }}
                   >
-                    <option value="">{t("Apoio Geral / Sede da Firma")}</option>
+                    <option value="">{t("Apoio Geral / Sede da empresa")}</option>
                     {sites.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}

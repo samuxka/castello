@@ -374,7 +374,7 @@ export const ClientPortalPage: React.FC<ClientPortalPageProps> = ({ shareCode })
               }}
             >
               <img
-                src={company?.logo_url || '/logo.webp'}
+                src={company?.logo_url || '/brand/castelo-icon-blue.webp'}
                 alt={company?.name || 'Castello'}
                 width={48}
                 height={48}

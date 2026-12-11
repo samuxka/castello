@@ -1,34 +1,13 @@
-import { weekdayLabels } from '../lib/localeFormat';
+import { localDateKey, weekdayLabels } from '../lib/localeFormat';
+import { toSafeExternalUrl } from '../lib/urlSafety';
 import { useLanguage } from '../context/LanguageContext';
-import React, { useState, useEffect } from 'react';
+import { calculateApprovedEmployeeHours } from '../components/teams/teamOperations';
+import React, { useEffect, useId, useState } from 'react';
 import {
-  ArrowLeft,
-  User,
-  Mail,
-  Phone,
-  KeyRound,
-  Briefcase,
-  Calendar,
-  Clock,
-  Euro,
-  Save,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  Building2,
-  ChevronLeft,
-  ChevronRight,
-  FileText,
-  Image as ImageIcon,
-  Check,
-  X,
-  Eye,
-  Plus,
-  AlertCircle,
-  Camera,
-  Upload,
+  AlertCircle, AlertTriangle, ArrowLeft, Briefcase, Building2, Calendar, Check,
+  CheckCircle2, ChevronLeft, ChevronRight, Clock, Euro, Eye, EyeOff, FileText,
+  Image as ImageIcon, Pencil, Plus, User, X, XCircle,
 } from 'lucide-react';
-import { uploadImageToCloudinary } from '../lib/cloudinary';
 import {
   EmployeeProfile,
   TimeEntry,
@@ -37,19 +16,18 @@ import {
   EntryType,
 } from '../types';
 import {
-  saveEmployee,
   getAbsenceJustifications,
   updateAbsenceJustificationStatus,
   createManualTimeEntry,
 } from '../lib/supabase';
-import { JobTitleAutocompleteSelect } from '../components/JobTitleAutocompleteSelect';
+import './employeeDetail.css';
 
 interface EmployeeDetailPageProps {
   employee: EmployeeProfile;
   sites: ConstructionSite[];
   entries: TimeEntry[];
   onBack: () => void;
-  onEmployeeUpdated: (updated: EmployeeProfile) => void;
+  onEdit: () => void;
   showNotice: (msg: string) => void;
   onEntryAdded?: (entry: TimeEntry) => void;
 }
@@ -60,50 +38,14 @@ export function EmployeeDetailPage({
   sites,
   entries,
   onBack,
-  onEmployeeUpdated,
+  onEdit,
   showNotice,
   onEntryAdded,
 }: EmployeeDetailPageProps) {
   const { t, language } = useLanguage();
-  // Form de edição
-  const [fullName, setFullName] = useState(employee.full_name);
-  const [email, setEmail] = useState(employee.email);
-  const [jobTitle, setJobTitle] = useState(employee.job_title);
-  const [phone, setPhone] = useState(employee.phone || '');
-  const [hourlyRate, setHourlyRate] = useState(String(employee.hourly_rate));
-  const [monthlyTargetHours, setMonthlyTargetHours] = useState(String(employee.monthly_target_hours));
-  const [admissionDate, setAdmissionDate] = useState(employee.admission_date || '');
-  const [isActive, setIsActive] = useState(employee.is_active);
-  const [avatarUrl, setAvatarUrl] = useState(employee.avatar_url || '');
-  const [saving, setSaving] = useState(false);
-  const [uploadingAvatar, setUploadingAvatar] = useState(false);
-
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingAvatar(true);
-    try {
-      const reader = new FileReader();
-      reader.onload = async () => {
-        try {
-          const base64 = reader.result as string;
-          const url = await uploadImageToCloudinary(base64, 'castello_profiles');
-          setAvatarUrl(url);
-          const updated = await saveEmployee({ ...employee, avatar_url: url });
-          onEmployeeUpdated(updated);
-          showNotice(`Foto de perfil de ${employee.full_name} atualizada com sucesso!`);
-        } catch (err: any) {
-          alert('Erro ao enviar imagem: ' + (err.message || 'Tente novamente.'));
-        } finally {
-          setUploadingAvatar(false);
-        }
-      };
-      reader.readAsDataURL(file);
-    } catch {
-      setUploadingAvatar(false);
-      alert('Erro ao ler ficheiro de imagem.');
-    }
-  };
+  const panelId = useId();
+  const [section, setSection] = useState<'overview' | 'attendance' | 'entries' | 'justifications'>('overview');
+  const [pinVisible, setPinVisible] = useState(false);
 
   // Registos de ponto locais e sincronizados
   const [localEntries, setLocalEntries] = useState<TimeEntry[]>(entries);
@@ -123,7 +65,6 @@ export function EmployeeDetailPage({
   // Filtra picagens apenas deste colaborador
   const empEntries = localEntries.filter((e) => e.employee_id === employee.id);
   const pendingCount = empEntries.filter((e) => e.status === 'pendente').length;
-  const approvedCount = empEntries.filter((e) => e.status === 'aprovado').length;
 
   const handleCreateManualPresence = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -182,378 +123,119 @@ export function EmployeeDetailPage({
     showNotice(`Justificativa ${status === 'aprovada' ? 'aprovada' : 'rejeitada'} com sucesso!`);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!fullName.trim() || !email.trim()) {
-      alert('Preencha os campos obrigatórios (Nome e E-mail).');
-      return;
-    }
-
-    setSaving(true);
-    try {
-      const updated = await saveEmployee({
-        id: employee.id,
-        company_id: employee.company_id,
-        full_name: fullName.trim(),
-        email: email.trim().toLowerCase(),
-        access_code: employee.access_code,
-        role: employee.role || 'funcionario',
-        job_title: jobTitle.trim(),
-        phone: phone.trim() || null,
-        hourly_rate: parseFloat(hourlyRate.replace(',', '.')) || 0,
-        monthly_target_hours: parseInt(monthlyTargetHours, 10) || 176,
-        admission_date: admissionDate || null,
-        is_active: isActive,
-        avatar_url: employee.avatar_url || null,
-      });
-
-      onEmployeeUpdated(updated);
-      showNotice(`Dados de ${updated.full_name} atualizados com sucesso!`);
-    } catch (err: any) {
-      alert('Erro ao salvar colaborador: ' + (err.message || 'Tente novamente.'));
-    } finally {
-      setSaving(false);
-    }
-  };
+  const avatar = toSafeExternalUrl(employee.avatar_url);
+  const number = new Intl.NumberFormat(language);
+  const currency = new Intl.NumberFormat(language, { style: 'currency', currency: 'EUR' });
+  const admissionKey = employee.admission_date || employee.created_at?.slice(0, 10);
+  const admissionDate = admissionKey ? new Date(admissionKey + 'T12:00:00') : null;
+  const admissionLabel = admissionDate && Number.isFinite(admissionDate.getTime())
+    ? new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(admissionDate) : '—';
+  const monthStart = new Date(selectedYear, selectedMonth, 1);
+  const monthLabel = new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' }).format(monthStart);
+  const workedHours = calculateApprovedEmployeeHours({
+    entries: empEntries, employeeId: employee.id,
+    startDate: localDateKey(monthStart),
+    endDate: localDateKey(new Date(selectedYear, selectedMonth + 1, 0)),
+  });
+  const hourlyRate = employee.hourly_rate ?? 0;
+  const payrollPeriod = t('Picagens aprovadas · {month}', { month: monthLabel });
+  const sections = [
+    { key: 'overview', label: 'Dados do funcionário', Icon: User },
+    { key: 'attendance', label: 'Assiduidade', Icon: Calendar },
+    { key: 'entries', label: 'Picagens', Icon: Clock },
+    { key: 'justifications', label: 'Justificações de falta', Icon: FileText },
+  ] as const;
+  const metrics = [
+    { label: 'Horas trabalhadas', value: number.format(workedHours), unit: 'h', detail: payrollPeriod, Icon: Clock },
+    { label: 'Previsão salarial', value: currency.format(hourlyRate * workedHours), detail: payrollPeriod, Icon: Euro },
+    { label: 'Taxa Horária', value: currency.format(hourlyRate), unit: '/h', Icon: Euro },
+    { label: 'Meta Mensal', value: number.format(employee.monthly_target_hours ?? 0), unit: 'h', Icon: Briefcase },
+    { label: 'Total de Picagens', value: number.format(empEntries.length), Icon: Clock },
+    { label: 'Pontos Pendentes', value: number.format(pendingCount), Icon: AlertCircle },
+  ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 960, margin: '0 auto', width: '100%' }}>
-      {/* Botão Voltar e Cabeçalho do Perfil */}
-      <div>
-        <button
-          onClick={onBack}
-          className="btn-flat-secondary"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            fontSize: 13,
-            padding: '8px 14px',
-            marginBottom: 16,
-          }}
-        >
-          <ArrowLeft size={16} />{' '}{t("Voltar para Lista de Funcionários")}
-        </button>
+    <div className="employee-detail">
+      <button type="button" className="btn-flat-secondary employee-detail-back" onClick={onBack}>
+        <ArrowLeft size={16} aria-hidden="true" />{t('Voltar')}
+      </button>
 
-        <div
-          className="content-panel"
-          style={{
-            padding: '20px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 16,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', minWidth: 0, flex: '1 1 250px' }}>
-            <div style={{ position: 'relative', width: 64, height: 64, flexShrink: 0 }}>
-              {avatarUrl || employee.avatar_url ? (
-                <img
-                  src={avatarUrl || employee.avatar_url || ''}
-                  alt={employee.full_name}
-                  style={{
-                    width: 64,
-                    height: 64,
-                    borderRadius: '50%',
-                    objectFit: 'cover',
-                    border: '3px solid var(--primary)',
-                  }}
-                />
-              ) : (
-                <div
-                  style={{
-                    width: 64,
-                    height: 64,
-                    borderRadius: '50%',
-                    backgroundColor: 'var(--primary)',
-                    color: '#ffffff',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 24,
-                    fontWeight: 800,
-                    border: '3px solid var(--border-color)',
-                  }}
-                >
-                  {employee.full_name.charAt(0)}
-                </div>
-              )}
-              <label
-                style={{
-                  position: 'absolute',
-                  bottom: -2,
-                  right: -2,
-                  backgroundColor: 'var(--primary)',
-                  color: '#ffffff',
-                  width: 26,
-                  height: 26,
-                  borderRadius: '50%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: uploadingAvatar ? 'not-allowed' : 'pointer',
-                  boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
-                  border: '2px solid var(--bg-card)',
-                }}
-                title={uploadingAvatar ? t("A carregar...") : t("Carregar nova foto")}
-              >
-                {uploadingAvatar ? (
-                  <div style={{ width: 12, height: 12, border: '2px solid #ffffff', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-                ) : (
-                  <Camera size={13} />
-                )}
-                <input
-                  type="file"
-                  accept="image/*"
-                  style={{ display: 'none' }}
-                  disabled={uploadingAvatar}
-                  onChange={handleAvatarUpload}
-                />
-              </label>
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span
-                  style={{
-                    fontSize: 10,
-                    fontWeight: 700,
-                    padding: '2px 8px',
-                    borderRadius: 6,
-                    backgroundColor: employee.is_active ? 'var(--success-subtle)' : 'var(--danger-subtle)',
-                    color: employee.is_active ? 'var(--success)' : 'var(--danger)',
-                    border: `1px solid ${employee.is_active ? 'var(--success-border)' : 'var(--danger-border)'}`,
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  {employee.is_active ? t("Ativo") : t("Inativo")}
-                </span>
-              </div>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: '4px 10px',
-                  marginTop: 6,
-                  color: 'var(--text-muted)',
-                  fontSize: 12,
-                }}
-              >
-                <span style={{ color: 'var(--primary)', fontWeight: 700 }}>{employee.job_title}</span>
-                <span>•</span>
-                <span>PIN: <strong style={{ color: 'var(--text-main)' }}>{employee.access_code}</strong></span>
-                <span>•</span>
-                <span style={{ wordBreak: 'break-all' }}>{employee.email}</span>
-              </div>
+      <header className="content-panel employee-detail-hero" aria-label={t('Dados do funcionário')}>
+        <div className="employee-detail-identity">
+          <span className="employee-detail-avatar" aria-hidden="true">
+            {avatar ? <img src={avatar} alt="" /> : employee.full_name.trim()[0]?.toUpperCase() || <User size={30} />}
+          </span>
+          <div className="employee-detail-identity-text">
+            <h2>{employee.full_name}</h2>
+            <div className="employee-detail-role">
+              {employee.job_title && <span>{employee.job_title}</span>}
+              <span className={`badge-flat ${employee.is_active ? 'success' : 'danger'}`}>{t(employee.is_active ? 'Ativo' : 'Inativo')}</span>
             </div>
           </div>
-
-          <button
-            type="button"
-            className="btn-flat-primary"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              padding: '10px 18px',
-              fontSize: 13,
-              fontWeight: 700,
-              flex: '0 1 auto',
-            }}
-            onClick={() => setAddPresenceModalOpen(true)}
-          >
-            <Plus size={16} />{' '}{t("Registar Presença Manual")}
+        </div>
+        <div className="employee-detail-actions">
+          <button type="button" className="btn-flat-secondary" onClick={onEdit}>
+            <Pencil size={16} aria-hidden="true" />{t('Editar dados')}
+          </button>
+          <button type="button" className="btn-flat-primary" onClick={() => setAddPresenceModalOpen(true)}>
+            <Plus size={16} aria-hidden="true" />{t('Registar Presença Manual')}
           </button>
         </div>
+      </header>
+
+      <dl className="employee-detail-metrics">
+        {metrics.map(({ label, value, unit, detail, Icon }) => (
+          <div className="content-panel employee-detail-metric" key={label}>
+            <dt><Icon size={16} aria-hidden="true" />{t(label)}</dt>
+            <dd>{value}{unit && <span> {unit}</span>}{detail && <small>{detail}</small>}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="content-panel employee-detail-sections" role="group" aria-label={t('Secções da ficha')}>
+        {sections.map(({ key, label, Icon }) => (
+          <button key={key} type="button" aria-pressed={section === key} aria-controls={panelId}
+            onClick={() => { setSection(key); setPinVisible(false); }}>
+            <Icon size={16} aria-hidden="true" />{t(label)}
+          </button>
+        ))}
       </div>
 
-      {/* KPIs do Colaborador */}
-      <div className="kpi-row">
-        <div className="kpi-box">
-          <div className="kpi-label">{t("Taxa Horária")}</div>
-          <div className="kpi-value" style={{ color: 'var(--primary)' }}>
-            € {Number(employee.hourly_rate).toFixed(2)}/h
-          </div>
-          <div className="kpi-detail">Custo base da hora de trabalho</div>
+      <div id={panelId} role="region" aria-label={t(sections.find(item => item.key === section)?.label ?? 'Dados do funcionário')}>
+      {section === 'overview' && (
+        <div className="employee-detail-overview">
+          <section className="content-panel employee-detail-info">
+            <h3>{t('Identificação')}</h3>
+            <dl>
+              <div><dt>{t('Nome')}</dt><dd>{employee.full_name}</dd></div>
+              <div><dt>{t('Cargo')}</dt><dd>{employee.job_title || '—'}</dd></div>
+              <div><dt>{t('Contacto')}</dt><dd>{employee.phone || '—'}</dd></div>
+              <div><dt>{t('Data de Admissão')}</dt><dd>{admissionLabel}</dd></div>
+            </dl>
+          </section>
+          <section className="content-panel employee-detail-info">
+            <h3>{t('Acesso à app')}</h3>
+            <dl>
+              <div><dt>{t('E-mail')}</dt><dd>{employee.email || '—'}</dd></div>
+              <div>
+                <dt>{t('PIN de acesso')}</dt>
+                <dd className="employee-detail-pin">
+                  {employee.access_code ? <>
+                    <span>{pinVisible ? employee.access_code : '••••••'}</span>
+                    <button type="button" className="btn-flat-secondary"
+                      aria-label={t(pinVisible ? 'Ocultar PIN' : 'Mostrar PIN')} aria-pressed={pinVisible}
+                      onClick={() => setPinVisible(visible => !visible)}>
+                      {pinVisible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                    </button>
+                  </> : '—'}
+                </dd>
+              </div>
+            </dl>
+          </section>
         </div>
-
-        <div className="kpi-box">
-          <div className="kpi-label">{t("Meta Mensal")}</div>
-          <div className="kpi-value">
-            {employee.monthly_target_hours}h
-          </div>
-          <div className="kpi-detail">Horas contratuais no mês</div>
-        </div>
-
-        <div className="kpi-box">
-          <div className="kpi-label">{t("Total de Picagens")}</div>
-          <div className="kpi-value" style={{ color: 'var(--text-main)' }}>
-            {empEntries.length}
-          </div>
-          <div className="kpi-detail">{approvedCount} aprovadas no histórico</div>
-        </div>
-
-        <div className="kpi-box">
-          <div className="kpi-label">{t("Pontos Pendentes")}</div>
-          <div
-            className="kpi-value"
-            style={{ color: pendingCount > 0 ? 'var(--warning)' : 'var(--success)' }}
-          >
-            {pendingCount}
-          </div>
-          <div className="kpi-detail">Aguardando validação</div>
-        </div>
-      </div>
-
-      {/* Formulário de Edição de Dados */}
-      <div
-        className="content-panel"
-        style={{
-          padding: 24,
-          borderRadius: 12,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20 }}>
-          <User size={20} color="var(--primary)" />
-          <h2 style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-            {t("Editar Ficha Cadastral do Colaborador")}
-          </h2>
-        </div>
-
-        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div className="responsive-form-grid-2">
-            <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Nome Completo *")}</label>
-              <input
-                type="text"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                style={{ padding: '10px 14px' }}
-              />
-            </div>
-
-            <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Cargo / Função *")}</label>
-              <JobTitleAutocompleteSelect
-                value={jobTitle}
-                onChange={(val) => setJobTitle(val)}
-              />
-            </div>
-          </div>
-
-          <div className="responsive-form-grid-3">
-            <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("E-mail de Acesso ao App *")}</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                style={{ padding: '10px 14px' }}
-              />
-            </div>
-
-            <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("PIN de Acesso (Bloqueado)")}</label>
-              <input
-                type="text"
-                readOnly
-                disabled
-                value={employee.access_code}
-                style={{
-                  padding: '10px 14px',
-                  fontFamily: 'monospace',
-                  fontWeight: 700,
-                  cursor: 'not-allowed',
-                  opacity: 0.75,
-                  backgroundColor: 'var(--bg-card-subtle)',
-                }}
-              />
-            </div>
-
-            <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Telefone / Contacto")}</label>
-              <input
-                type="text"
-                placeholder="+351 900 000 000"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                style={{ padding: '10px 14px' }}
-              />
-            </div>
-          </div>
-
-          <div className="responsive-form-grid-4">
-            <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Taxa Horária (€/h)")}</label>
-              <input
-                type="text"
-                value={hourlyRate}
-                onChange={(e) => setHourlyRate(e.target.value)}
-                style={{ padding: '10px 14px' }}
-              />
-            </div>
-
-            <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Meta Mensal (Horas)")}</label>
-              <input
-                type="number"
-                value={monthlyTargetHours}
-                onChange={(e) => setMonthlyTargetHours(e.target.value)}
-                style={{ padding: '10px 14px' }}
-              />
-            </div>
-
-            <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Data de Admissão")}</label>
-              <input
-                type="date"
-                value={admissionDate}
-                onChange={(e) => setAdmissionDate(e.target.value)}
-                style={{ padding: '10px 14px' }}
-              />
-            </div>
-
-            <div className="flat-form-group">
-              <label style={{ fontSize: 13, fontWeight: 700 }}>{t("Status do Colaborador")}</label>
-              <select
-                value={isActive ? 'ativo' : 'inativo'}
-                onChange={(e) => setIsActive(e.target.value === 'ativo')}
-                style={{ padding: '10px 14px' }}
-              >
-                <option value="ativo">{t("Ativo (Pode picar)")}</option>
-                <option value="inativo">{t("Inativo / Bloqueado")}</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="flat-modal-actions" style={{ marginTop: 10 }}>
-            <button
-              type="submit"
-              disabled={saving}
-              className="btn-flat-primary"
-              style={{
-                padding: '12px 24px',
-                fontSize: 14,
-                fontWeight: 700,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 8,
-              }}
-            >
-              <Save size={16} />
-              {saving ? t("Gravando Alterações...") : t("Salvar Alterações")}
-            </button>
-          </div>
-        </form>
-      </div>
-
+      )}
       {/* CALENDÁRIO DE ASSIDUIDADE: DIAS QUE FOI E DIAS QUE FALTOU */}
-      {(() => {
+      {section === 'attendance' && (() => {
         const todayStr = new Date().toISOString().slice(0, 10);
         const admissionStr =
           employee.admission_date ||
@@ -645,9 +327,10 @@ export function EmployeeDetailPage({
               </div>
 
               {/* Navegação entre Meses */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div className="employee-detail-calendar-controls">
                 <button
                   type="button"
+                  aria-label={t('Mês anterior')}
                   className="btn-flat-secondary"
                   style={{ padding: '6px 10px' }}
                   onClick={() => {
@@ -663,11 +346,12 @@ export function EmployeeDetailPage({
                 </button>
 
                 <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-main)', minWidth: 140, textAlign: 'center' }}>
-                  {new Date(selectedYear, selectedMonth, 1).toLocaleDateString(language, { month: 'long', year: 'numeric' })}
+                  {monthLabel}
                 </span>
 
                 <button
                   type="button"
+                  aria-label={t('Próximo mês')}
                   className="btn-flat-secondary"
                   style={{ padding: '6px 10px' }}
                   onClick={() => {
@@ -1063,70 +747,17 @@ export function EmployeeDetailPage({
               </div>
             )}
 
-            {/* Modal Lightbox de Foto do Comprovativo */}
-            {previewPhoto && (
-              <div
-                className="flat-modal-backdrop"
-                style={{ zIndex: 1100 }}
-                onClick={() => setPreviewPhoto(null)}
-              >
-                <div
-                  style={{
-                    position: 'relative',
-                    maxWidth: '90vw',
-                    maxHeight: '90vh',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <img
-                    src={previewPhoto}
-                    alt={t("Comprovativo Ampliado")}
-                    style={{
-                      maxWidth: '100%',
-                      maxHeight: '85vh',
-                      borderRadius: 8,
-                      border: '2px solid var(--border-color)',
-                      objectFit: 'contain',
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setPreviewPhoto(null)}
-                    style={{
-                      position: 'absolute',
-                      top: 12,
-                      right: 12,
-                      backgroundColor: 'rgba(0,0,0,0.7)',
-                      color: '#ffffff',
-                      border: 'none',
-                      borderRadius: '50%',
-                      width: 32,
-                      height: 32,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
         );
       })()}
 
-      {/* Justificativas de Falta Submetidas pelo Colaborador */}
+      {section === 'justifications' && (
       <div className="content-panel" style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
           <div>
             <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-main)', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
               <AlertCircle size={18} color="var(--primary)" />
-              Justificativas de Falta ({justifications.length})
+              {t('Justificações de falta')} ({number.format(justifications.length)})
             </h2>
             <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0' }}>
               Justificativas e atestados médicos enviados por {employee.full_name} para aprovação
@@ -1139,7 +770,7 @@ export function EmployeeDetailPage({
 
         {justifications.length === 0 ? (
           <div style={{ padding: '36px 24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
-            Nenhuma justificativa de falta enviada por este colaborador até o momento.
+            {t('Nenhuma justificação de falta registada.')}
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -1161,7 +792,7 @@ export function EmployeeDetailPage({
                       backgroundColor: isPending ? 'var(--primary-subtle)' : 'transparent',
                     }}
                   >
-                    <div style={{ flex: 1, minWidth: 260 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
                         <span style={{ fontWeight: 800, fontSize: 14, color: 'var(--text-main)' }}>{t("Falta no dia")}{' '}{justif.date.split('-').reverse().join('/')}
                         </span>
@@ -1253,7 +884,8 @@ export function EmployeeDetailPage({
         )}
       </div>
 
-      {/* Histórico Recente de Pontos / Picagens deste Colaborador */}
+      )}
+      {section === 'entries' && (
       <div className="content-panel" style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
@@ -1338,6 +970,63 @@ export function EmployeeDetailPage({
           </table>
         </div>
       </div>
+
+      )}
+      </div>
+
+      {/* Modal Lightbox de Foto do Comprovativo */}
+      {previewPhoto && (
+        <div
+          className="flat-modal-backdrop"
+          style={{ zIndex: 1100 }}
+          onClick={() => setPreviewPhoto(null)}
+        >
+          <div
+            style={{
+              position: 'relative',
+              maxWidth: '90vw',
+              maxHeight: '90vh',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={previewPhoto}
+              alt={t("Comprovativo Ampliado")}
+              style={{
+                maxWidth: '100%',
+                maxHeight: '85vh',
+                borderRadius: 8,
+                border: '2px solid var(--border-color)',
+                objectFit: 'contain',
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => setPreviewPhoto(null)}
+              style={{
+                position: 'absolute',
+                top: 12,
+                right: 12,
+                backgroundColor: 'rgba(0,0,0,0.7)',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '50%',
+                width: 32,
+                height: 32,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* MODAL PARA O PATRÃO ADICIONAR PRESENÇA / PONTO MANUAL */}
       {addPresenceModalOpen && (

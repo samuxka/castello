@@ -1,5 +1,8 @@
 import { useLanguage } from '../context/LanguageContext';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { DirectoryActions } from '../components/DirectoryActions';
+import { toSafeExternalUrl } from '../lib/urlSafety';
+import './teamsLayout.css';
 import { CardsGridSkeleton } from '../components/Skeletons';
 import {
   Users,
@@ -28,6 +31,9 @@ import {
   Layers,
   RotateCw,
   AlertTriangle,
+  Eye,
+  Flag,
+  ChevronsUpDown,
 } from 'lucide-react';
 import {
   Team,
@@ -121,11 +127,7 @@ export function TeamsPage({
     }
   }, [searchTeam]);
 
-  const [viewMode, setViewMode] = useState<'cards' | 'list' | 'planner'>('cards');
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth <= 900 : false
-  );
-
+  const [viewMode, setViewMode] = useState<'cards' | 'list' | 'planner'>('list');
   // Filtros e ordenação (Secção 1.2)
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilterOption>('todas');
@@ -157,12 +159,6 @@ export function TeamsPage({
 
   const memberInputRef = useRef<HTMLInputElement>(null);
   const suggestionsBoxRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth <= 900);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
 
   const loadTeamsData = async () => {
     setLoading(true);
@@ -202,7 +198,8 @@ export function TeamsPage({
   }, []);
 
   const handleSafeCloseModal = async () => {
-    if (isFormDirty && !saving) {
+    if (saving) return;
+    if (isFormDirty) {
       const discard = await customConfirm({
         title: 'Descartar Alterações',
         message: 'Existem dados preenchidos não guardados. Deseja fechar o formulário mesmo assim?',
@@ -721,6 +718,19 @@ export function TeamsPage({
     return uniqueEmpIds.size;
   }, [activeNonArchivedTeams]);
 
+  const number = new Intl.NumberFormat(language);
+  const metrics = [
+    { label: 'Total de Equipas', value: totalTeamsKpi, detail: archivedTeamsCount ? t('Arquivadas ({count})', { count: number.format(archivedTeamsCount) }) : '', Icon: Users },
+    { label: 'Equipas em Obra', value: allocatedTeamsKpi, detail: t('Em atividade hoje ({count})', { count: number.format(inActivityTeamsKpi) }), Icon: Building2 },
+    { label: 'Equipas Disponíveis', value: availableTeamsKpi, Icon: Flag },
+    { label: 'Colaboradores Integrados', value: uniqueCollaboratorsKpi, Icon: UserCheck },
+  ];
+
+  function openTeam(team: Team) {
+    setDetailInitialTab('visao_geral');
+    setSelectedTeamForDetail(team);
+  }
+
   // Se uma equipa foi selecionada para ver detalhes, renderiza TeamDetailPage
   if (selectedTeamForDetail) {
     return (
@@ -769,17 +779,15 @@ export function TeamsPage({
         }}
       >
         <div
-          className="flat-modal-box"
-          style={{ maxWidth: 600, width: '100%', position: 'relative', maxHeight: '90vh', overflowY: 'auto' }}
+          className="flat-modal-box team-editor"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flat-modal-header">
             <h3
               id="team-dialog-title"
               className="flat-modal-title"
-              style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}
             >
-              <Users size={18} color="var(--primary)" />
+              <span><Users size={21} aria-hidden="true" /></span>
               {editingTeam ? t("Editar Equipa") : t("Criar Nova Equipa")}
             </h3>
             <button
@@ -787,17 +795,23 @@ export function TeamsPage({
               onClick={handleSafeCloseModal}
               className="btn-icon"
               style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--text-muted)' }}
-              aria-label="Fechar diálogo"
+              aria-label={t("Fechar")}
+              disabled={saving}
             >
               <X size={18} />
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <form onSubmit={handleSubmit}>
+            <div className="team-editor-body">
+            <fieldset>
+              <legend>{t('Identificação')}</legend>
+              <div className="team-editor-fields">
             {/* Nome da Equipa */}
             <div className="flat-form-group">
-              <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Nome da Equipa *")}</label>
+              <label htmlFor="team-editor-name">{t("Nome da Equipa *")}</label>
               <input
+                id="team-editor-name"
                 type="text"
                 required
                 placeholder="Ex: Equipa 1, Equipa de Alvenaria, Equipa Elétrica..."
@@ -812,8 +826,9 @@ export function TeamsPage({
 
             {/* Líder da Equipa */}
             <div className="flat-form-group">
-              <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Líder da Equipa *")}</label>
+              <label htmlFor="team-editor-leader">{t("Líder da Equipa *")}</label>
               <select
+                id="team-editor-leader"
                 value={leaderId}
                 onChange={(e) => handleLeaderChange(e.target.value)}
                 style={{ padding: '9px 12px' }}
@@ -828,17 +843,13 @@ export function TeamsPage({
                   </option>
                 ))}
               </select>
-              <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                O líder coordena a equipa e regista turnos e alocações em obra. O líder é contabilizado automaticamente e não é duplicado nos membros comuns.
-              </span>
             </div>
+              </div>
+            </fieldset>
 
-            {/* Especialidades da Equipa (Secção 1.3) */}
+            <fieldset>
+              <legend>{t('Especialidades da Equipa')}</legend>
             <div className="flat-form-group">
-              <label style={{ fontSize: 12, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Layers size={13} color="var(--primary)" />
-                Especialidades da Equipa ({selectedSpecialties.length})
-              </label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
                 {allAvailableSpecialties.map((spec) => {
                   const active = selectedSpecialties.includes(spec);
@@ -847,6 +858,7 @@ export function TeamsPage({
                       key={spec}
                       type="button"
                       onClick={() => toggleSpecialty(spec)}
+                      aria-pressed={active}
                       style={{
                         padding: '5px 10px',
                         borderRadius: 6,
@@ -871,7 +883,8 @@ export function TeamsPage({
               <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                 <input
                   type="text"
-                  placeholder="Outra especialidade personalizada..."
+                  placeholder={t("Outra especialidade personalizada...")}
+                  aria-label={t("Outra especialidade personalizada...")}
                   value={customSpecialtyInput}
                   onChange={(e) => setCustomSpecialtyInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -893,11 +906,10 @@ export function TeamsPage({
               </div>
             </div>
 
-            {/* Integrantes com Autocomplete Dinâmico */}
-            <div className="flat-form-group" style={{ position: 'relative' }}>
-              <label style={{ fontSize: 12, fontWeight: 700 }}>
-                Integrantes Adicionais ({selectedMembers.length})
-              </label>
+            </fieldset>
+            <fieldset>
+              <legend>{t('Integrantes')} ({number.format(selectedMembers.length)})</legend>
+            <div className="flat-form-group">
 
               {/* Pills dos membros já adicionados */}
               {selectedMembers.length > 0 && (
@@ -964,7 +976,8 @@ export function TeamsPage({
                 <input
                   ref={memberInputRef}
                   type="text"
-                  placeholder="Digite o nome do colaborador para adicionar..."
+                  placeholder={t("Pesquisar colaborador")}
+                  aria-label={t("Pesquisar colaborador")}
                   value={memberSearchQuery}
                   onChange={(e) => {
                     setMemberSearchQuery(e.target.value);
@@ -981,20 +994,7 @@ export function TeamsPage({
               {showMemberSuggestions && filteredEmployeeSuggestions.length > 0 && (
                 <div
                   ref={suggestionsBoxRef}
-                  style={{
-                    position: 'absolute',
-                    top: '100%',
-                    left: 0,
-                    right: 0,
-                    marginTop: 4,
-                    backgroundColor: 'var(--bg-card)',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: 8,
-                    boxShadow: '0 8px 24px rgba(0,0,0,0.3)',
-                    maxHeight: 190,
-                    overflowY: 'auto',
-                    zIndex: 100,
-                  }}
+                  className="team-editor-suggestions"
                 >
                   {filteredEmployeeSuggestions.map((emp) => {
                     const otherActiveTeam = teams.find(
@@ -1006,7 +1006,7 @@ export function TeamsPage({
                     );
 
                     return (
-                      <div
+                      <button type="button"
                         key={emp.id}
                         onClick={() => {
                           if (emp.is_active === false) {
@@ -1081,21 +1081,19 @@ export function TeamsPage({
                         <span style={{ fontSize: 11, color: 'var(--primary)', fontWeight: 700 }}>
                           {emp.is_active === false ? t("Inativo") : t("+ Adicionar")}
                         </span>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
               )}
-
-              <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                Comece a digitar e clique no colaborador ativo para incluí-lo na equipa.
-              </span>
             </div>
+            </fieldset>
 
             {/* Observações */}
             <div className="flat-form-group">
-              <label style={{ fontSize: 12, fontWeight: 700 }}>{t("Notas / Observações")}</label>
+              <label htmlFor="team-editor-notes">{t("Notas / Observações")}</label>
               <textarea
+                id="team-editor-notes"
                 rows={2}
                 placeholder="Informações operacionais, viatura atribuída ou observações..."
                 value={notes}
@@ -1107,8 +1105,8 @@ export function TeamsPage({
               />
             </div>
 
-            {/* Ações do Dialog */}
-            <div className="flat-modal-actions" style={{ marginTop: 12 }}>
+            </div>
+            <div className="flat-modal-actions">
               <button
                 type="button"
                 onClick={handleSafeCloseModal}
@@ -1140,235 +1138,16 @@ export function TeamsPage({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* ================================================================== */}
-      {/* CABEÇALHO & BOTÕES DE AÇÃO                                         */}
-      {/* ================================================================== */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'flex-end',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 16,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={() =>
-              setViewMode((prev) => (prev === 'planner' ? 'cards' : 'planner'))
-            }
-            className={viewMode === 'planner' ? 'btn-flat-primary' : 'btn-flat-secondary'}
-            style={{
-              padding: '9px 14px',
-              fontSize: 12,
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 7,
-            }}
-          >
-            <Calendar size={15} />
-            {viewMode === 'planner' ? t("Voltar às Equipas") : t("Planeamento Semanal")}
-          </button>
-
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="btn-flat-primary"
-            style={{
-              padding: '9px 18px',
-              fontSize: 13,
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-            }}
-          >
-            <Plus size={16} />
-            {t("Criar Nova Equipa")}
-          </button>
-        </div>
-      </div>
-
-      {/* ================================================================== */}
-      {/* 1.1 INDICADORES GERAIS (4 CARTÕES KPI)                             */}
-      {/* ================================================================== */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-          gap: 14,
-        }}
-      >
-        {/* 1. Total de Equipas */}
-        <div
-          className="content-panel"
-          style={{ padding: '16px 18px', display: 'flex', alignItems: 'center', gap: 14 }}
-        >
-          <div
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 10,
-              backgroundColor: 'var(--primary-subtle)',
-              color: 'var(--primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <Users size={22} />
+    <section className="teams-directory" aria-label={t('Equipas')}>
+      <dl className="content-panel teams-directory-stats">
+        {metrics.map(({ label, value, detail, Icon }) => (
+          <div key={label}>
+            <dt><Icon size={16} aria-hidden="true" />{t(label)}</dt>
+            <dd>{number.format(value)}</dd>
+            {detail && <dd className="teams-directory-stat-detail">{detail}</dd>}
           </div>
-          <div>
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                color: 'var(--text-muted)',
-                textTransform: 'uppercase',
-              }}
-            >
-              {t("Total de Equipas")}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 2 }}>
-              <span style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-main)' }}>
-                {totalTeamsKpi}
-              </span>
-              {archivedTeamsCount > 0 && (
-                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                  (+{archivedTeamsCount} arquiv.)
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* 2. Equipas em Obra */}
-        <div
-          className="content-panel"
-          style={{ padding: '16px 18px', display: 'flex', alignItems: 'center', gap: 14 }}
-        >
-          <div
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 10,
-              backgroundColor: 'var(--success-subtle)',
-              color: 'var(--success)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <Building2 size={22} />
-          </div>
-          <div>
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                color: 'var(--text-muted)',
-                textTransform: 'uppercase',
-              }}
-            >
-              {t("Equipas em Obra")}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 2 }}>
-              <span style={{ fontSize: 22, fontWeight: 800, color: 'var(--success)' }}>
-                {allocatedTeamsKpi}
-              </span>
-              {inActivityTeamsKpi > 0 && (
-                <span style={{ fontSize: 11, color: 'var(--success)', fontWeight: 600 }}>
-                  • {inActivityTeamsKpi} em atividade
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* 3. Equipas Disponíveis */}
-        <div
-          className="content-panel"
-          style={{ padding: '16px 18px', display: 'flex', alignItems: 'center', gap: 14 }}
-        >
-          <div
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 10,
-              backgroundColor: 'rgba(245, 158, 11, 0.14)',
-              color: '#F59E0B',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <CheckCircle2 size={22} />
-          </div>
-          <div>
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                color: 'var(--text-muted)',
-                textTransform: 'uppercase',
-              }}
-            >
-              {t("Equipas Disponíveis")}
-            </div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: '#F59E0B', marginTop: 2 }}>
-              {availableTeamsKpi}
-            </div>
-          </div>
-        </div>
-
-        {/* 4. Colaboradores Integrados */}
-        <div
-          className="content-panel"
-          style={{ padding: '16px 18px', display: 'flex', alignItems: 'center', gap: 14 }}
-        >
-          <div
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 10,
-              backgroundColor: 'var(--bg-card-subtle)',
-              color: 'var(--text-main)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: '1px solid var(--border-color)',
-              flexShrink: 0,
-            }}
-          >
-            <UserCheck size={22} />
-          </div>
-          <div>
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                color: 'var(--text-muted)',
-                textTransform: 'uppercase',
-              }}
-            >
-              {t("Colaboradores Integrados")}
-            </div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-main)', marginTop: 2 }}>
-              {uniqueCollaboratorsKpi}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ================================================================== */}
-      {/* 1.6 ALERTAS OPERACIONAIS EM TEMPO REAL                             */}
-      {/* ================================================================== */}
+        ))}
+      </dl>
       <TeamOperationalAlerts
         alerts={operationalAlerts}
         onNavigateToTeam={(teamId, targetTab) => {
@@ -1380,18 +1159,24 @@ export function TeamsPage({
         }}
       />
 
-      {/* ================================================================== */}
-      {/* 1.2 BARRA DE PESQUISA, FILTROS COMBINADOS E ORDENAÇÃO              */}
-      {/* ================================================================== */}
-      <div
-        className="content-panel"
-        style={{
-          padding: '14px 16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 12,
-        }}
-      >
+      <div className="content-panel teams-directory-toolbar">
+        <p><Users size={16} aria-hidden="true" />{t('Equipas apresentadas')} <strong>{number.format(filteredAndSortedTeams.length)}</strong></p>
+        <div className="teams-directory-controls">
+          {hasActiveFilters && <button type="button" className="btn-flat-secondary" onClick={clearAllFilters}>
+            <RotateCw size={14} aria-hidden="true" />{t('Limpar Filtros')}
+          </button>}
+          <button type="button" className="btn-flat-secondary"
+            onClick={() => setViewMode(previous => previous === 'planner' ? 'list' : 'planner')}>
+            <Calendar size={16} aria-hidden="true" />{t(viewMode === 'planner' ? 'Voltar às Equipas' : 'Planeamento Semanal')}
+          </button>
+          <button type="button" className="btn-flat-primary" onClick={openCreateModal}>
+            <Plus size={16} aria-hidden="true" />{t('Criar Nova Equipa')}
+          </button>
+        </div>
+      </div>
+      <details className="content-panel teams-directory-filters">
+        <summary><Filter size={15} aria-hidden="true" />{t('Filtros')}<ChevronsUpDown size={15} aria-hidden="true" /></summary>
+        <div className="teams-directory-filter-body">
         <div
           style={{
             display: 'flex',
@@ -1415,7 +1200,8 @@ export function TeamsPage({
             />
             <input
               type="text"
-              placeholder="Pesquisar por equipa, líder, membro, obra ou especialidade..."
+              placeholder={t("Pesquisar por equipa, líder, membro, obra ou especialidade...")}
+              aria-label={t("Pesquisar por equipa, líder, membro, obra ou especialidade...")}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               style={{
@@ -1431,106 +1217,13 @@ export function TeamsPage({
             />
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={clearAllFilters}
-                className="btn-flat-secondary"
-                style={{
-                  padding: '6px 10px',
-                  fontSize: 11,
-                  fontWeight: 700,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                }}
-              >
-                <RotateCw size={12} />
-                {t("Limpar Filtros")}
-              </button>
-            )}
-
-            {/* Toggle Cards / Lista / Planeamento */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                borderLeft: '1px solid var(--border-color)',
-                paddingLeft: 10,
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setViewMode('cards')}
-                className={`btn-icon ${viewMode === 'cards' ? 'active' : ''}`}
-                style={{
-                  padding: '6px 10px',
-                  borderRadius: 6,
-                  backgroundColor: viewMode === 'cards' ? 'var(--primary-subtle)' : 'transparent',
-                  color: viewMode === 'cards' ? 'var(--primary)' : 'var(--text-muted)',
-                  border: 'none',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
-                title="Visualização em Cartões"
-              >
-                <LayoutGrid size={15} />{t("Cards")}
-              </button>
-
-              {!isMobile && (
-                <button
-                  type="button"
-                  onClick={() => setViewMode('list')}
-                  className={`btn-icon ${viewMode === 'list' ? 'active' : ''}`}
-                  style={{
-                    padding: '6px 10px',
-                    borderRadius: 6,
-                    backgroundColor: viewMode === 'list' ? 'var(--primary-subtle)' : 'transparent',
-                    color: viewMode === 'list' ? 'var(--primary)' : 'var(--text-muted)',
-                    border: 'none',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    fontSize: 12,
-                    fontWeight: 600,
-                  }}
-                  title="Visualização em Lista"
-                >
-                  <List size={15} />{t("Lista")}
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setViewMode('planner')}
-                className={`btn-icon ${viewMode === 'planner' ? 'active' : ''}`}
-                style={{
-                  padding: '6px 10px',
-                  borderRadius: 6,
-                  backgroundColor:
-                    viewMode === 'planner' ? 'var(--primary-subtle)' : 'transparent',
-                  color: viewMode === 'planner' ? 'var(--primary)' : 'var(--text-muted)',
-                  border: 'none',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
-                title={t("Planeamento Semanal")}
-              >
-                <Calendar size={15} />
-                {t("Semana")}
-              </button>
-            </div>
+          <div className="teams-directory-view" role="group" aria-label={t('Modo de visualização')}>
+            <button type="button" className="btn-flat-secondary" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')}>
+              <List size={15} aria-hidden="true" />{t('Lista')}
+            </button>
+            <button type="button" className="btn-flat-secondary" aria-pressed={viewMode === 'cards'} onClick={() => setViewMode('cards')}>
+              <LayoutGrid size={15} aria-hidden="true" />{t('Cards')}
+            </button>
           </div>
         </div>
 
@@ -1702,7 +1395,8 @@ export function TeamsPage({
             </select>
           </div>
         </div>
-      </div>
+        </div>
+      </details>
 
       {/* ================================================================== */}
       {/* 1.5 PLANEAMENTO SEMANAL                                            */}
@@ -1785,7 +1479,7 @@ export function TeamsPage({
               </button>
             </div>
           </div>
-        ) : viewMode === 'cards' || isMobile ? (
+        ) : viewMode === 'cards' ? (
           /* 1.4 VISUALIZAÇÃO EM GRELHA (CARTÕES MELHORADOS) */
           <div
             style={{
@@ -2325,289 +2019,73 @@ export function TeamsPage({
             })}
           </div>
         ) : (
-          /* VISUALIZAÇÃO EM LISTA / TABELA */
-          <div className="content-panel" style={{ padding: 0, overflowX: 'auto' }}>
-            <table
-              className="flat-table"
-              style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}
-            >
-              <thead>
-                <tr
-                  style={{
-                    borderBottom: '1px solid var(--border-color)',
-                    textAlign: 'left',
-                    color: 'var(--text-muted)',
-                    fontSize: 11,
-                  }}
-                >
-                  <th style={{ padding: '12px 16px' }}>{t("Equipa & Especialidades")}</th>
-                  <th style={{ padding: '12px 16px' }}>{t("Líder Responsável")}</th>
-                  <th style={{ padding: '12px 16px' }}>{t("Integrantes")}</th>
-                  <th style={{ padding: '12px 16px' }}>{t("Obra Atual")}</th>
-                  <th style={{ padding: '12px 16px' }}>{t("Tarefas")}</th>
-                  <th style={{ padding: '12px 16px', textAlign: 'center' }}>{t("Estado")}</th>
-                  <th style={{ padding: '12px 16px', textAlign: 'right' }}>{t("Ações Rápidas")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredAndSortedTeams.map((team) => {
-                  const isAllocated = Boolean(team.current_site_id || team.current_site_name);
-                  const opStatus = getTeamOperationalStatus({ team, entries });
-                  const badgeMeta = getOperationalStatusBadgeMeta(opStatus);
-                  const leaderEmp = employees.find((e) => e.id === team.leader_id);
-                  const totalIntegrantes = getTeamTotalPeople(team);
-                  const taskSummary = teamTasksSummaryMap.get(team.id) || {
-                    pendingCount: 0,
-                    inExecutionCount: 0,
-                    completedCount: 0,
-                    totalCount: 0,
-                  };
-
-                  return (
-                    <tr
-                      key={team.id}
-                      onClick={() => {
-                        setDetailInitialTab('visao_geral');
-                        setSelectedTeamForDetail(team);
-                      }}
-                      style={{
-                        borderBottom: '1px solid var(--border-color)',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <td style={{ padding: '12px 16px' }}>
-                        <strong style={{ color: 'var(--text-main)', fontSize: 14 }}>
-                          {team.name}
-                        </strong>
-                        {team.specialties && team.specialties.length > 0 && (
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
-                            {team.specialties.map((s) => (
-                              <span
-                                key={s}
-                                style={{
-                                  fontSize: 10,
-                                  fontWeight: 700,
-                                  padding: '1px 6px',
-                                  borderRadius: 999,
-                                  backgroundColor: 'var(--primary-subtle)',
-                                  color: 'var(--primary)',
-                                }}
-                              >
-                                {s}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-
-                      <td style={{ padding: '12px 16px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          {leaderEmp?.avatar_url ? (
-                            <img
-                              src={leaderEmp.avatar_url}
-                              alt={team.leader_name}
-                              width={28}
-                              height={28}
-                              loading="lazy"
-                              decoding="async"
-                              style={{
-                                width: 28,
-                                height: 28,
-                                borderRadius: '50%',
-                                objectFit: 'cover',
-                              }}
-                            />
-                          ) : (
-                            <div
-                              style={{
-                                width: 28,
-                                height: 28,
-                                borderRadius: '50%',
-                                backgroundColor: 'var(--primary-subtle)',
-                                color: 'var(--primary)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: 12,
-                                fontWeight: 800,
-                              }}
-                            >
-                              {(team.leader_name || 'L').charAt(0)}
-                            </div>
-                          )}
-                          <div>
-                            <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>
-                              {team.leader_name}
-                            </div>
-                            {team.leader_phone && (
-                              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                                {team.leader_phone}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-
-                      <td style={{ padding: '12px 16px' }}>
-                        <span style={{ fontWeight: 700, color: 'var(--text-main)' }}>
-                          {totalIntegrantes}
-                        </span>{' '}
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                          (1 líder + {team.member_names?.length || 0})
-                        </span>
-                      </td>
-
-                      <td style={{ padding: '12px 16px' }}>
-                        {team.current_site_name ? (
-                          <div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <Building2 size={14} color="var(--primary)" />
-                              <strong style={{ color: 'var(--text-main)' }}>
-                                {team.current_site_name}
-                              </strong>
-                            </div>
-                            {team.allocated_at && (
-                              <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>
-                                Desde {new Date(team.allocated_at).toLocaleDateString(language)}
-                                {team.allocation_start_time
-                                  ? ` às ${team.allocation_start_time}`
-                                  : ''}
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-                            Sem Obra Alocada
-                          </span>
-                        )}
-                      </td>
-
-                      <td style={{ padding: '12px 16px', fontSize: 11 }}>
-                        <span style={{ color: '#F59E0B', fontWeight: 700 }}>
-                          {taskSummary.pendingCount} pend.
-                        </span>{' '}
-                        •{' '}
-                        <span style={{ color: '#3B82F6', fontWeight: 700 }}>
-                          {taskSummary.inExecutionCount} exec.
-                        </span>
-                      </td>
-
-                      <td style={{ padding: '12px 16px', textAlign: 'center' }}>
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 5,
-                            padding: '3px 8px',
-                            borderRadius: 999,
-                            fontSize: 10,
-                            fontWeight: 700,
-                            backgroundColor: badgeMeta.bg,
-                            color: badgeMeta.color,
-                            border: `1px solid ${badgeMeta.border}`,
-                          }}
-                        >
-                          <span
-                            style={{
-                              width: 6,
-                              height: 6,
-                              borderRadius: '50%',
-                              backgroundColor: badgeMeta.dotColor,
-                            }}
-                          />
-                          {badgeMeta.label}
-                        </span>
-                      </td>
-
-                      <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                        <div
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {!team.is_archived && !isAllocated && (
-                            <button
-                              type="button"
-                              onClick={() => openQuickAllocationModal(team, 'allocate')}
-                              className="btn-flat-primary"
-                              style={{ padding: '4px 8px', fontSize: 11, fontWeight: 700 }}
-                              title={t("Alocar a uma Obra")}
-                            >
-                              {t("Alocar")}
-                            </button>
-                          )}
-                          {!team.is_archived && isAllocated && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => openQuickAllocationModal(team, 'transfer')}
-                                className="btn-flat-secondary"
-                                style={{ padding: '4px 8px', fontSize: 11, fontWeight: 700 }}
-                                title="Transferir de Obra"
-                              >
-                                {t("Transferir")}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openQuickAllocationModal(team, 'finish')}
-                                className="btn-flat-secondary"
-                                style={{
-                                  padding: '4px 8px',
-                                  fontSize: 11,
-                                  fontWeight: 700,
-                                  color: 'var(--danger)',
-                                }}
-                                title={t("Terminar Alocação")}
-                              >
-                                {t("Terminar")}
-                              </button>
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDetailInitialTab('visao_geral');
-                              setSelectedTeamForDetail(team);
-                            }}
-                            className="btn-flat-secondary"
-                            style={{
-                              padding: '4px 10px',
-                              fontSize: 11,
-                              fontWeight: 700,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
-                            }}
-                          >
-                            <BarChart2 size={13} />
-                            {t("Detalhes")}
+          <div className="content-panel teams-directory-table">
+            <div className="flat-table-wrap" role="region" aria-label={t('Lista de equipas')} tabIndex={0}>
+              <table className="flat-table">
+                <thead><tr>{['Equipa & Especialidades', 'Líder Responsável', 'Integrantes', 'Obra Atual', 'Tarefas', 'Estado', 'Ações']
+                  .map(label => <th key={label} scope="col">{t(label)}</th>)}</tr></thead>
+                <tbody>
+                  {filteredAndSortedTeams.map(team => {
+                    const allocated = Boolean(team.current_site_id || team.current_site_name);
+                    const badge = getOperationalStatusBadgeMeta(getTeamOperationalStatus({ team, entries }));
+                    const leader = employees.find(employee => employee.id === team.leader_id);
+                    const avatar = toSafeExternalUrl(leader?.avatar_url);
+                    const tasks = teamTasksSummaryMap.get(team.id);
+                    return (
+                      <tr key={team.id} onClick={event => {
+                        if (event.target instanceof Element && !event.target.closest('button')) openTeam(team);
+                      }}>
+                        <td>
+                          <button type="button" className="teams-directory-name" onClick={() => openTeam(team)}>
+                            <span className="teams-directory-avatar"><Users size={17} aria-hidden="true" /></span>
+                            <strong>{team.name}</strong>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(team)}
-                            className="btn-flat-secondary"
-                            style={{ padding: '6px 8px' }}
-                            title={t("Editar Equipa")}
-                            aria-label={`Editar ${team.name}`}
-                          >
-                            <Edit2 size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleArchive(team)}
-                            className={team.is_archived ? 'btn-flat-primary' : 'btn-flat-secondary'}
-                            style={{ padding: '6px 8px' }}
-                            title={team.is_archived ? t("Restaurar Equipa") : t("Arquivar Equipa")}
-                            aria-label={team.is_archived ? `Restaurar ${team.name}` : `Arquivar ${team.name}`}
-                          >
-                            {team.is_archived ? <RotateCcw size={13} /> : <Archive size={13} />}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                          {!!team.specialties?.length && <small className="teams-directory-specialties">{team.specialties.join(' · ')}</small>}
+                        </td>
+                        <td>
+                          <div className="teams-directory-leader">
+                            <span className="teams-directory-avatar" aria-hidden="true">
+                              {avatar ? <img src={avatar} alt="" loading="lazy" decoding="async" /> : team.leader_name?.slice(0, 1) || '—'}
+                            </span>
+                            <div><strong>{team.leader_name || '—'}</strong>{team.leader_phone && <small>{team.leader_phone}</small>}</div>
+                          </div>
+                        </td>
+                        <td>{number.format(getTeamTotalPeople(team))}</td>
+                        <td>
+                          {team.current_site_name || t('Sem Obra Alocada')}
+                          {team.allocated_at && <small>{t('Início:')} {new Date(team.allocated_at).toLocaleDateString(language)}
+                            {team.allocation_start_time ? ' · ' + team.allocation_start_time : ''}</small>}
+                        </td>
+                        <td>{number.format(tasks?.totalCount ?? 0)}
+                          <small>{t('Pendentes ({count})', { count: number.format(tasks?.pendingCount ?? 0) })}</small>
+                        </td>
+                        <td><span className="teams-directory-status" style={{ background: badge.bg, color: badge.color, borderColor: badge.border }}>
+                          {t(badge.label)}
+                        </span></td>
+                        <td>
+                          <DirectoryActions label={t('Ações de {name}', { name: team.name })} actions={[
+                            { label: t('Detalhes'), icon: <Eye size={16} aria-hidden="true" />, onSelect: () => openTeam(team) },
+                            { label: t('Editar Equipa'), icon: <Edit2 size={16} aria-hidden="true" />, onSelect: () => openEditModal(team) },
+                            ...(!team.is_archived && !allocated
+                              ? [{ label: t('Alocar a uma Obra'), icon: <Building2 size={16} aria-hidden="true" />, onSelect: () => openQuickAllocationModal(team, 'allocate') }]
+                              : []),
+                            ...(!team.is_archived && allocated ? [
+                              { label: t('Transferir Obra'), icon: <ArrowRightLeft size={16} aria-hidden="true" />, onSelect: () => openQuickAllocationModal(team, 'transfer') },
+                              { label: t('Terminar Alocação'), icon: <X size={16} aria-hidden="true" />, onSelect: () => openQuickAllocationModal(team, 'finish') },
+                            ] : []),
+                            { label: t(team.is_archived ? 'Restaurar Equipa' : 'Arquivar Equipa'),
+                              icon: team.is_archived ? <RotateCcw size={16} aria-hidden="true" /> : <Archive size={16} aria-hidden="true" />,
+                              onSelect: () => handleToggleArchive(team) },
+                            ...(team.is_archived ? [{ label: t('Eliminar Equipa'), icon: <Trash2 size={16} aria-hidden="true" />,
+                              danger: true, onSelect: () => handlePermanentDelete(team) }] : []),
+                          ]}/>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         ))}
 
@@ -2638,6 +2116,6 @@ export function TeamsPage({
           if (showNotice) showNotice(msg);
         }}
       />
-    </div>
+    </section>
   );
 }

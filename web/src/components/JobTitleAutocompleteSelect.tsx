@@ -1,8 +1,10 @@
-import React, { useEffect, useMemo, useState, useRef } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { useDebounce } from '../hooks/useDebounce';
+import { useLanguage } from '../context/LanguageContext';
+import './jobTitleAutocomplete.css';
 
 interface JobTitleSelectProps {
+  inputId?: string;
   value: string;
   onChange: (jobTitle: string) => void;
   existingJobs?: string[];
@@ -13,17 +15,15 @@ const DEFAULT_JOBS = [
   'Mestre de Obra',
   'Encarregado Geral',
   'Pedreiro',
-  'Pedreiro de Primeira',
   'Servente de Obra',
-  'Ajudante de Obra',
   'Carpinteiro de Cofragem',
-  'Carpinteiro de Limpos',
   'Ferreiro Armador',
   'Eletricista de Obras',
-  'Canalizador / Picheleiro',
-  'Pintor de Construção Civil',
-  'Ladrilhador / Azulejista',
-  'Estucador / Gesseiro',
+  'Canalizador',
+  'Pintor',
+  'Azulejista',
+  'Estucador',
+  'Técnico de Obra',
   'Técnico de Instalações',
   'Operador de Máquinas',
   'Soldador',
@@ -34,163 +34,85 @@ const DEFAULT_JOBS = [
 ];
 
 export const JobTitleAutocompleteSelect: React.FC<JobTitleSelectProps> = ({
+  inputId,
   value,
   onChange,
   existingJobs = [],
   placeholder = 'Digite o cargo (ex: Pedreiro, Eletricista...)',
 }) => {
-  const [query, setQuery] = useState(value);
+  const { t } = useLanguage();
+  const listId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [customJobsList, setCustomJobsList] = useState<string[]>(() => {
-    const saved = localStorage.getItem('castello_custom_job_titles');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {
-        return [];
-      }
+    try {
+      const saved = JSON.parse(localStorage.getItem('castello_custom_job_titles') ?? '[]');
+      return Array.isArray(saved) ? saved.filter((job): job is string => typeof job === 'string') : [];
+    } catch {
+      return [];
     }
-    return [];
   });
 
-  const wrapperRef = useRef<HTMLDivElement>(null);
+  const query = value.trim();
+  const options = new Map<string, string>();
+  for (const job of [...DEFAULT_JOBS, ...existingJobs, ...customJobsList]) {
+    const title = job.trim();
+    if (title) options.set(title.toLowerCase(), title);
+  }
+  const matches = [...options].filter(([key]) => key.includes(query.toLowerCase()));
+  const canAdd = Boolean(query) && !options.has(query.toLowerCase());
+  const showResults = isOpen && (matches.length > 0 || canAdd);
 
-  useEffect(() => {
-    setQuery(value);
-  }, [value]);
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const debouncedQuery = useDebounce(query, 250);
-
-  // Une os cargos padrão, cargos já usados por outros colaboradores e cargos customizados
-  const allJobOptions = useMemo(
-    () => Array.from(new Set([...DEFAULT_JOBS, ...existingJobs, ...customJobsList])),
-    [existingJobs, customJobsList]
-  );
-
-  const filtered = useMemo(() => {
-    const q = debouncedQuery.toLowerCase();
-    return allJobOptions.filter((job) => job.toLowerCase().includes(q));
-  }, [allJobOptions, debouncedQuery]);
-
-  const exactMatchExists = allJobOptions.some(
-    (j) => j.toLowerCase() === query.trim().toLowerCase()
-  );
-
-  const handleAddNewJob = () => {
-    const newTitle = query.trim();
-    if (!newTitle) return;
-
-    const nextList = Array.from(new Set([newTitle, ...customJobsList]));
-    setCustomJobsList(nextList);
-    localStorage.setItem('castello_custom_job_titles', JSON.stringify(nextList));
-
-    onChange(newTitle);
+  function choose(job: string) {
+    onChange(job);
+    inputRef.current?.focus({ preventScroll: true });
     setIsOpen(false);
-  };
+  }
+
+  function addJob() {
+    const next = [query, ...customJobsList];
+    setCustomJobsList(next);
+    try {
+      localStorage.setItem('castello_custom_job_titles', JSON.stringify(next));
+    } catch {
+      // The title can still be saved with the employee if browser storage is unavailable.
+    }
+    choose(query);
+  }
 
   return (
-    <div ref={wrapperRef} style={{ position: 'relative', width: '100%' }}>
+    <div className="job-title-autocomplete" onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
+    }} onKeyDown={event => {
+      if (event.key === 'Escape' && showResults) {
+        event.preventDefault();
+        event.stopPropagation();
+        inputRef.current?.focus({ preventScroll: true });
+        setIsOpen(false);
+      }
+    }}>
       <input
+        ref={inputRef}
+        id={inputId}
         type="text"
         placeholder={placeholder}
-        value={query}
+        autoComplete="off"
+        aria-controls={showResults ? listId : undefined}
+        value={value}
         onFocus={() => setIsOpen(true)}
+        onClick={() => setIsOpen(true)}
         onChange={(e) => {
-          setQuery(e.target.value);
           onChange(e.target.value);
           setIsOpen(true);
         }}
-        style={{ width: '100%' }}
       />
 
-      {isOpen && (
-        <div
-          style={{
-            position: 'absolute',
-            top: '100%',
-            left: 0,
-            right: 0,
-            marginTop: 4,
-            maxHeight: 220,
-            overflowY: 'auto',
-            backgroundColor: 'var(--bg-card)',
-            border: '1px solid var(--border-color)',
-            borderRadius: 6,
-            zIndex: 160,
-            boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
-          }}
-        >
-          {/* Botão para Adicionar Novo Cargo caso não exista combinação exata */}
-          {query.trim().length > 0 && !exactMatchExists && (
-            <div
-              style={{
-                padding: '10px 12px',
-                backgroundColor: 'var(--primary-subtle)',
-                borderBottom: '1px solid var(--primary-border)',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <span style={{ fontSize: 12, color: 'var(--primary)', fontWeight: 600 }}>
-                Cargo não encontrado: "{query.trim()}"
-              </span>
-              <button
-                type="button"
-                className="btn-flat-primary"
-                style={{ padding: '4px 10px', fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  handleAddNewJob();
-                }}
-              >
-                <Plus size={12} />
-                Adicionar Cargo
-              </button>
-            </div>
-          )}
-
-          {filtered.length === 0 && exactMatchExists ? (
-            <div style={{ padding: '10px 12px', fontSize: 12, color: 'var(--text-muted)' }}>
-              Nenhum outro cargo disponível.
-            </div>
-          ) : (
-            filtered.map((job) => (
-              <div
-                key={job}
-                style={{
-                  padding: '9px 12px',
-                  cursor: 'pointer',
-                  borderBottom: '1px solid var(--border-color)',
-                  fontSize: 13,
-                  color: 'var(--text-main)',
-                }}
-                onMouseDown={() => {
-                  setQuery(job);
-                  onChange(job);
-                  setIsOpen(false);
-                }}
-                onMouseEnter={(e) => {
-                  (e.currentTarget as HTMLElement).style.backgroundColor = 'var(--bg-card-subtle)';
-                }}
-                onMouseLeave={(e) => {
-                  (e.currentTarget as HTMLElement).style.backgroundColor = 'transparent';
-                }}
-              >
-                {job}
-              </div>
-            ))
-          )}
+      {showResults && (
+        <div className="job-title-options" id={listId} role="group" aria-label={t('Sugestões de cargo')}>
+          {matches.map(([key, job]) => <button key={key} type="button" onClick={() => choose(job)}>{job}</button>)}
+          {canAdd && <button className="job-title-add" type="button" onClick={addJob}>
+            <Plus size={15} aria-hidden="true" />{t('Adicionar cargo')}
+          </button>}
         </div>
       )}
     </div>

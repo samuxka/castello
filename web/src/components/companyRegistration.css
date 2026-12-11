@@ -16,7 +16,6 @@
   width: min(1120px, 100%);
   min-height: min(674px, calc(100dvh - 112px));
   margin: auto;
-  overflow: hidden;
   border: 1px solid #d5deed;
   border-radius: 24px;
   background: #fff;
@@ -25,6 +24,7 @@
 
 .registration-sidebar {
   padding: 34px 26px;
+  border-radius: 23px 0 0 23px;
   background:
     linear-gradient(180deg, #121f43 56%, #16274c80 100%),
     url('https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=640&q=75&auto=format&fit=crop&fm=webp') center bottom / cover,
@@ -38,14 +38,6 @@
   gap: 10px;
   font-size: 1.3rem;
   font-weight: 650;
-}
-
-.registration-brand img {
-  display: block;
-  padding: 4px;
-  border-radius: 10px;
-  background: #fff;
-  object-fit: contain;
 }
 
 .registration-steps {
@@ -239,8 +231,64 @@
 .registration-field input::placeholder { color: #64728a; }
 .registration-field input[aria-invalid='true'] { border-color: #ba3945; }
 
-.registration-phone { display: flex; }
-.registration-phone select { flex: 0 0 112px; border-end-end-radius: 0; border-start-end-radius: 0; }
+.registration-phone { position: relative; display: flex; }
+.registration-country { flex: 0 0 106px; }
+.registration-country-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 48px;
+  padding: 0 8px;
+  border: 1px solid #c8d3e6;
+  border-radius: 10px 0 0 10px;
+  background: #f3f7fd;
+  color: #17213a;
+  font: inherit;
+  cursor: pointer;
+}
+
+.registration-country :is(button > span:first-child, button > svg) { display: flex; flex-shrink: 0; }
+.registration-country-options {
+  position: absolute;
+  z-index: 3;
+  inset-inline: 0;
+  top: calc(100% + 5px);
+  max-width: 290px;
+  max-height: min(230px, 42dvh);
+  margin: 0;
+  padding: 4px;
+  overflow: auto;
+  border: 1px solid #c8d3e6;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 10px 30px #19325826;
+  list-style: none;
+}
+
+.registration-country-options button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #17213a;
+  font: inherit;
+  font-size: .9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.registration-country-options button:hover,
+.registration-country-options button[aria-current='true'] { background: #eaf0ff; }
+.registration-country-options button:focus-visible { outline-offset: -2px; }
+.registration-country-options small { color: #4a5b79; }
 .registration-phone input { border-inline-start: 0; border-end-start-radius: 0; border-start-start-radius: 0; }
 
 .registration-options {
@@ -343,7 +391,7 @@
 @media (max-width: 820px) {
   .registration-page { padding: 12px; }
   .registration-shell { grid-template-columns: 1fr; min-height: 0; border-radius: 16px; }
-  .registration-sidebar { padding: 14px 20px; background: #121f43; }
+  .registration-sidebar { padding: 14px 20px; border-radius: 15px 15px 0 0; background: #121f43; }
   .registration-steps { display: none; }
   .registration-content { padding: 23px 20px 24px; }
 }
@@ -355,4 +403,169 @@
   .registration-account button { grid-column: 2; justify-self: start; padding-inline: 0; }
   .registration-option { min-height: 0; }
   .registration-actions button { flex: 1 1 112px; }
+}
+
+.email-confirmation {
+  background: radial-gradient(ellipse at 20% 5%, #f8faff 0%, #e8effb 59%, #dce7f8 100%);
+}
+
+.email-confirmation-shell {
+  grid-template-columns: minmax(256px, 30%) minmax(0, 1fr);
+  width: min(940px, 100%);
+  min-height: 0;
+}
+
+.email-confirmation-sidebar {
+  background-position: center, center bottom;
+}
+
+.email-confirmation-content {
+  padding: clamp(26px, 5vw, 58px);
+}
+
+.email-confirmation-header {
+  margin-bottom: 22px;
+}
+
+.email-confirmation-header .registration-icon {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 18px;
+  border: 1px solid #d5e0ff;
+  border-radius: 14px;
+}
+
+.email-confirmation-recipient {
+  margin-bottom: 25px;
+}
+
+.email-confirmation-recipient > svg {
+  color: #3554a5;
+}
+
+.email-confirmation-form > label {
+  display: block;
+  margin-bottom: 9px;
+  font-size: .9rem;
+  font-weight: 600;
+}
+
+.email-confirmation-code {
+  --code-gap: clamp(5px, 1.1vw, 12px);
+  position: relative;
+  container-type: inline-size;
+  border-radius: 12px;
+}
+
+.email-confirmation-cells {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--code-gap);
+  pointer-events: none;
+}
+
+.email-confirmation-cells span {
+  display: grid;
+  min-height: clamp(48px, 9vw, 68px);
+  place-items: center;
+  border: 1px solid #c8d6ed;
+  border-radius: 11px;
+  background: #f7f9fe;
+  color: #62759a;
+  font: 600 clamp(1.25rem, 3vw, 1.7rem) ui-monospace, monospace;
+}
+
+.email-confirmation-cells span[data-filled='true'] {
+  border-color: #1c3ba1;
+  background: #eff4ff;
+  color: #1c3ba1;
+}
+
+.email-confirmation-code input {
+  --slot-width: calc((100cqw + var(--code-gap)) / 6);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0 0 0 calc((var(--slot-width) - var(--code-gap) - 1ch) / 2);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: transparent;
+  caret-color: #2446ce;
+  font: 600 clamp(1.25rem, 3vw, 1.7rem) ui-monospace, monospace;
+  letter-spacing: calc(var(--slot-width) - 1ch);
+  white-space: pre;
+  -webkit-text-fill-color: transparent;
+}
+.email-confirmation-code input:focus-visible { outline: none; }
+
+.email-confirmation-code:focus-within .email-confirmation-cells
+  :is(span:first-child, span[data-filled='true'] + span)[data-filled='false'] {
+  border-color: #1c3ba1;
+}
+
+.email-confirmation-form .registration-error {
+  margin: 14px 0 0;
+}
+
+.email-confirmation-actions {
+  padding-top: 20px;
+}
+
+.email-confirmation-actions .registration-primary {
+  width: 100%;
+  min-height: 49px;
+}
+
+.email-confirmation-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-top: 24px;
+  padding-top: 17px;
+  border-top: 1px solid #dee6f3;
+}
+
+.email-confirmation-footer strong {
+  font-size: .9rem;
+  font-weight: 600;
+}
+
+.email-confirmation-footer p {
+  margin: 3px 0 0;
+  color: #4a5b79;
+  font-size: .83rem;
+}
+
+.email-confirmation-resend {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.email-confirmation-footer .email-confirmation-success {
+  flex-basis: 100%;
+  color: #137650;
+}
+
+@media (max-width: 820px) {
+  .email-confirmation-shell { grid-template-columns: 1fr; }
+  .email-confirmation-content { padding: clamp(18px, 5vw, 36px); }
+}
+
+@media (forced-colors: active) {
+  .email-confirmation-code input {
+    position: static;
+    min-height: 48px;
+    padding: 10px;
+    border: 1px solid ButtonText;
+    color: CanvasText;
+    letter-spacing: .3em;
+    -webkit-text-fill-color: CanvasText;
+  }
+  .email-confirmation-code input:focus-visible { outline: 2px solid Highlight; }
+  .email-confirmation-cells { display: none; }
 }

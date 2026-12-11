@@ -1,7 +1,14 @@
 import { z } from 'zod';
+import { meetsPasswordRequirements, PASSWORD_REQUIREMENTS_MESSAGE } from './passwordPolicy';
 
 // Desativa compilação JIT via new Function() do Zod v4 para compatibilidade total com CSP estrita (sem unsafe-eval)
 z.config({ jitless: true });
+
+export const EMAIL_CONFIRMATION_CODE_LENGTH = 6;
+
+export function isEmailConfirmationCode(code: string): boolean {
+  return code.length === EMAIL_CONFIRMATION_CODE_LENGTH && /^[0-9]+$/.test(code);
+}
 
 // ============================================================================
 // ESQUEMAS DE VALIDAÇÃO ZOD PARA O CASTELLO
@@ -24,16 +31,16 @@ export const registerSchema = z.object({
   companyName: z
     .string()
     .trim()
-    .min(2, 'O nome da firma deve ter pelo menos 2 caracteres')
-    .max(100, 'O nome da firma não pode exceder 100 caracteres'),
+    .min(2, 'O nome da empresa deve ter pelo menos 2 caracteres')
+    .max(100, 'O nome da empresa não pode exceder 100 caracteres'),
   email: z
     .string()
     .trim()
     .min(1, 'O e-mail é obrigatório')
-    .email('Insira um e-mail válido para a firma'),
+    .email('Insira um e-mail válido para a empresa'),
   password: z
     .string()
-    .min(6, 'A senha deve ter pelo menos 6 caracteres'),
+    .refine(meetsPasswordRequirements, PASSWORD_REQUIREMENTS_MESSAGE),
   phone: z
     .string()
     .trim()

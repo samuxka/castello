@@ -1,4 +1,5 @@
 import { useLanguage } from './context/LanguageContext';
+import { hasPendingGoogleConnection } from './components/GoogleConnection';
 import React, { useEffect, useState, useMemo } from 'react';
 import {
   ArrowUpDown,
@@ -15,26 +16,20 @@ import {
   DollarSign,
   Edit2,
   ExternalLink,
-  Eye,
-  EyeOff,
   Filter,
   LayoutDashboard,
   LayoutGrid,
   List,
-  Mail,
-  Phone,
   Plus,
   Search,
   Settings,
   Trash2,
   Truck,
-  Upload,
   User,
   Users,
   X,
   XCircle,
 } from 'lucide-react';
-import { uploadImageToCloudinary } from './lib/cloudinary';
 import {
   applyTheme,
   deleteEmployee,
@@ -92,6 +87,9 @@ const SiteDetailPage = React.lazy(() => import('./pages/SiteDetailPage').then((m
 const TeamsPage = React.lazy(() => import('./pages/TeamsPage').then((m) => ({ default: m.TeamsPage })));
 const ClientPortalPage = React.lazy(() => import('./pages/ClientPortalPage').then((m) => ({ default: m.ClientPortalPage })));
 const FinancialPage = React.lazy(() => import('./pages/FinancialPage').then((m) => ({ default: m.FinancialPage })));
+const EmployeeEditor = React.lazy(() => import('./components/EmployeeEditor').then(m => ({ default: m.EmployeeEditor })));
+const EmployeeDirectory = React.lazy(() => import('./components/EmployeeDirectory').then(m => ({ default: m.EmployeeDirectory })));
+const DashboardOverview = React.lazy(() => import('./components/DashboardOverview').then(m => ({ default: m.DashboardOverview })));
 const SettingsPage = React.lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const InventoryPage = React.lazy(() => import('./pages/InventoryPage').then((m) => ({ default: m.InventoryPage })));
 const VehiclesPage = React.lazy(() => import('./pages/VehiclesPage').then((m) => ({ default: m.VehiclesPage })));
@@ -101,17 +99,12 @@ const EmployeeDetailPage = React.lazy(() => import('./pages/EmployeeDetailPage')
 const PrivacyPolicyPage = React.lazy(() => import('./pages/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage })));
 const TermsOfServicePage = React.lazy(() => import('./pages/TermsOfServicePage').then((m) => ({ default: m.TermsOfServicePage })));
 const ResetPasswordPage = React.lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
-const AttendanceChart = React.lazy(() => import('./components/AttendanceChart').then((m) => ({ default: m.AttendanceChart })));
-const DashboardCalendarCard = React.lazy(() => import('./components/DashboardCalendarCard').then((m) => ({ default: m.DashboardCalendarCard })));
-const SiteProgressLineChart = React.lazy(() => import('./components/SiteProgressLineChart').then((m) => ({ default: m.SiteProgressLineChart })));
-const SiteStatusDonutChart = React.lazy(() => import('./components/SiteStatusDonutChart').then((m) => ({ default: m.SiteStatusDonutChart })));
 
 import { DashboardSkeleton, PageModuleSkeleton } from './components/Skeletons';
 import { useDebounce } from './hooks/useDebounce';
 
 const PageLoadingFallback = () => <PageModuleSkeleton />;
 import { EmployeeAutocompleteSelect } from './components/EmployeeAutocompleteSelect';
-import { JobTitleAutocompleteSelect } from './components/JobTitleAutocompleteSelect';
 import { customConfirm, customAlert } from './context/DialogContext';
 import { getEffectivePaidAmount, roundCents } from './lib/financialCalculations';
 import { AdminTopbar, usePanelIdentity } from './components/AdminTopbar';
@@ -229,7 +222,7 @@ import { resolvePrivateFile } from './lib/privateFiles';
 import { useMember } from './lib/access';
 
 export default function App() {
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
   const [publicLegalPage, setPublicLegalPage] = useState<PublicRoute>(() =>
     resolvePublicLegalRoute()
   );
@@ -271,7 +264,17 @@ export default function App() {
   const identity = usePanelIdentity(member?.name === activeCompany?.name ? undefined : member?.name,
     member?.email || activeCompany?.owner_email, member?.phone);
 
-  const [currentPage, setCurrentPage] = useState<Page>('dashboard');
+  const [currentPage, setCurrentPage] = useState<Page>(() =>
+    hasPendingGoogleConnection() ? 'configuracoes' : 'dashboard'
+  );
+  function navigatePanel(page: Page) {
+    setCurrentPage(page);
+    setSearchTarget(null);
+    setSelectedSiteForDetail(null);
+    setSelectedEmployeeForDetail(null);
+    setSelectedVehicleForDetail(null);
+  }
+
   const [returnFromProfile, setReturnFromProfile] = useState<Page>('dashboard');
   const [teamDetailTitle, setTeamDetailTitle] = useState<string | null>(null);
   const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
@@ -280,7 +283,7 @@ export default function App() {
   const [selectedSiteForDetail, setSelectedSiteForDetail] = useState<ConstructionSite | null>(null);
   const [selectedEmployeeForDetail, setSelectedEmployeeForDetail] = useState<EmployeeProfile | null>(null);
   const [selectedVehicleForDetail, setSelectedVehicleForDetail] = useState<Vehicle | null>(null);
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => getSavedTheme().mode);
+  const [theme, setTheme] = useState<ThemeMode>('light');
   const [themeColor, setThemeColor] = useState<ThemeColor>(() => getSavedTheme().color);
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth <= 900 : false
@@ -308,10 +311,6 @@ export default function App() {
         if (verified.theme_color) {
           setThemeColor(verified.theme_color as ThemeColor);
         }
-        if (verified.theme_mode) {
-          setTheme(verified.theme_mode as ThemeMode);
-        }
-        applyTheme((verified.theme_color as ThemeColor) || 'azul', (verified.theme_mode as ThemeMode) || 'dark');
       } else {
         setActiveCompany(null);
       }
@@ -321,43 +320,43 @@ export default function App() {
     };
   }, []);
 
-  // Atualização em tempo real quando as propriedades da firma mudarem
+  // A cor pertence à empresa e o modo de visualização pertence ao usuário.
   useEffect(() => {
-    if (activeCompany) {
-      if (activeCompany.theme_color && activeCompany.theme_color !== themeColor) {
-        setThemeColor(activeCompany.theme_color as ThemeColor);
-      }
-      if (activeCompany.theme_mode && activeCompany.theme_mode !== theme) {
-        setTheme(activeCompany.theme_mode as ThemeMode);
-      }
-      applyTheme(
-        (activeCompany.theme_color as ThemeColor) || themeColor,
-        (activeCompany.theme_mode as ThemeMode) || theme
-      );
-    }
-  }, [activeCompany?.id, activeCompany?.theme_color, activeCompany?.theme_mode, activeCompany?.logo_url]);
+    if (activeCompany?.theme_color) setThemeColor(activeCompany.theme_color as ThemeColor);
+  }, [activeCompany?.id, activeCompany?.theme_color]);
 
-  useEffect(()=>{
-    if(!member || !activeCompany || !supabase)return;
-    let active=true;
-    void supabase.from('user_preferences').select('theme').eq('profile_id',member.id).maybeSingle().then(({data})=>{
-      if(active && data?.theme)setTheme(data.theme);
+  useEffect(() => {
+    setTheme('light');
+    if (!member || !supabase) return;
+    let active = true;
+    let selected = false;
+    void supabase.from('user_preferences').select('theme').eq('profile_id', member.id).maybeSingle().then(({ data }) => {
+      if (active && !selected && data?.theme === 'dark') setTheme('dark');
     });
-    const onTheme=(e:Event)=>setTheme((e as CustomEvent<ThemeMode>).detail);
-    window.addEventListener('castello-personal-theme',onTheme);
-    return ()=>{active=false;window.removeEventListener('castello-personal-theme',onTheme)};
-  },[member?.id,activeCompany?.id,activeCompany?.theme_mode]);
+    const onTheme = (event: Event) => {
+      selected = true;
+      setTheme((event as CustomEvent<ThemeMode>).detail);
+    };
+    window.addEventListener('castello-personal-theme', onTheme);
+    return () => { active = false; window.removeEventListener('castello-personal-theme', onTheme); };
+  }, [member?.id]);
 
-  const toggleThemeMode = () => {
-    const nextMode = theme === 'dark' ? 'light' : 'dark';
-    setTheme(nextMode);
-    if(member && supabase)void supabase.from('user_preferences').upsert({profile_id:member.id,theme:nextMode}).then(({error})=>{if(error)showNotice(error.message)});
+  const savePersonalTheme = async (mode: ThemeMode) => {
+    if (member && supabase) {
+      const { error } = await supabase.from('user_preferences').upsert({ profile_id: member.id, theme: mode });
+      if (error) { showNotice(error.message); return; }
+      window.dispatchEvent(new CustomEvent('castello-personal-theme', { detail: mode }));
+    } else {
+      setTheme(mode);
+    }
   };
+  const toggleThemeMode = () => void savePersonalTheme(theme === 'dark' ? 'light' : 'dark');
 
   const [sites, setSites] = useState<ConstructionSite[]>([]);
   const [employees, setEmployees] = useState<EmployeeProfile[]>([]);
   const [entries, setEntries] = useState<TimeEntry[]>([]);
   const [justifications, setJustifications] = useState<AbsenceJustification[]>([]);
+  const [showDashboardValidation, setShowDashboardValidation] = useState(false);
   const [validationTab, setValidationTab] = useState<'pontos' | 'faltas' | 'equipas'>('pontos');
   const [companyWorkSessions, setCompanyWorkSessions] = useState<SiteWorkSession[]>([]);
   const [justifPreviewPhoto, setJustifPreviewPhoto] = useState<string | null>(null);
@@ -471,6 +470,10 @@ export default function App() {
     }
   });
 
+  useEffect(() => {
+    try { localStorage.setItem('castello_hide_cash_balance', String(hideCashBalance)); } catch {}
+  }, [hideCashBalance]);
+
   const cashBalance = useMemo(() => {
     const totalPaidIncome = financialRecords
       .filter((r) => ((r.type as string) === 'income' || r.type === 'receita') && r.status !== 'cancelado')
@@ -482,13 +485,6 @@ export default function App() {
   }, [financialRecords]);
 
   const [notification, setNotification] = useState<string | null>(null);
-
-  // Estados de Busca, Filtro, Ordenação e Layout para Funcionários
-  const [empSearch, setEmpSearch] = useState('');
-  const debouncedEmpSearch = useDebounce(empSearch, 250);
-  const [empStatusFilter, setEmpStatusFilter] = useState<string>('all');
-  const [empSortBy, setEmpSortBy] = useState<string>('name-asc');
-  const [empViewMode, setEmpViewMode] = useState<'table' | 'cards'>('table');
 
   // Estados de Busca, Filtro, Ordenação e Layout para Obras
   const [siteSearch, setSiteSearch] = useState('');
@@ -504,45 +500,6 @@ export default function App() {
     () => companyWorkSessions.filter((s) => s.status === 'pendente'),
     [companyWorkSessions]
   );
-  const activeSites = useMemo(() => sites.filter((s) => s.status === 'ativa'), [sites]);
-
-  const filteredAndSortedEmployees = useMemo(() => {
-    const q = debouncedEmpSearch.toLowerCase().trim();
-    return employees
-      .filter((emp) => {
-        const matchesSearch =
-          !q ||
-          emp.full_name.toLowerCase().includes(q) ||
-          emp.email.toLowerCase().includes(q) ||
-          emp.job_title.toLowerCase().includes(q) ||
-          (emp.phone && emp.phone.includes(q));
-
-        const matchesStatus =
-          empStatusFilter === 'all' ||
-          (empStatusFilter === 'active' && emp.is_active) ||
-          (empStatusFilter === 'inactive' && !emp.is_active);
-
-        return matchesSearch && matchesStatus;
-      })
-      .sort((a, b) => {
-        switch (empSortBy) {
-          case 'name-asc':
-            return a.full_name.localeCompare(b.full_name);
-          case 'name-desc':
-            return b.full_name.localeCompare(a.full_name);
-          case 'rate-desc':
-            return (b.hourly_rate || 0) - (a.hourly_rate || 0);
-          case 'rate-asc':
-            return (a.hourly_rate || 0) - (b.hourly_rate || 0);
-          case 'admission-desc':
-            return (b.admission_date || '').localeCompare(a.admission_date || '');
-          case 'admission-asc':
-            return (a.admission_date || '').localeCompare(b.admission_date || '');
-          default:
-            return 0;
-        }
-      });
-  }, [employees, debouncedEmpSearch, empStatusFilter, empSortBy]);
 
   const filteredAndSortedSites = useMemo(() => {
     const q = debouncedSiteSearch.toLowerCase().trim();
@@ -576,47 +533,8 @@ export default function App() {
       });
   }, [sites, debouncedSiteSearch, siteStatusFilter, siteSortBy]);
 
-  // Modal Funcionário (CRUD - Sem alocação fixa de obra)
-  const [empModalOpen, setEmpModalOpen] = useState(false);
-  const [editingEmpId, setEditingEmpId] = useState<string | undefined>();
-  const [empForm, setEmpForm] = useState({
-    full_name: '',
-    email: '',
-    access_code: '123456',
-    job_title: 'Técnico de Instalações',
-    phone: '',
-    hourly_rate: '18.50',
-    monthly_target_hours: '176',
-    admission_date: new Date().toISOString().slice(0, 10),
-    is_active: true,
-    avatar_url: '',
-  });
-  const [uploadingEmpAvatar, setUploadingEmpAvatar] = useState(false);
-
-  const handleEmpAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingEmpAvatar(true);
-    try {
-      const reader = new FileReader();
-      reader.onload = async () => {
-        try {
-          const base64 = reader.result as string;
-          const url = await uploadImageToCloudinary(base64, 'castello_profiles');
-          setEmpForm((prev) => ({ ...prev, avatar_url: url }));
-          showNotice('Foto de perfil carregada com sucesso!');
-        } catch (err: any) {
-          alert('Erro ao enviar imagem: ' + (err.message || 'Tente novamente.'));
-        } finally {
-          setUploadingEmpAvatar(false);
-        }
-      };
-      reader.readAsDataURL(file);
-    } catch {
-      setUploadingEmpAvatar(false);
-      alert('Erro ao processar ficheiro de imagem.');
-    }
-  };
+  const [employeeEditor, setEmployeeEditor] = useState<{ employee?: EmployeeProfile } | null>(null);
+  const employeeJobs = useMemo(() => employees.map(employee => employee.job_title).filter(Boolean), [employees]);
 
   // Modal Obra (CRUD com autocomplete de encarregado)
   const [siteModalOpen, setSiteModalOpen] = useState(false);
@@ -803,76 +721,16 @@ export default function App() {
     }
   };
 
-  // CRUD Funcionários (Sem obra)
-  const [visibleEmployeePins, setVisibleEmployeePins] = useState<Record<string, boolean>>({});
-  const toggleEmployeePinVisibility = (empId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setVisibleEmployeePins((prev) => ({ ...prev, [empId]: !prev[empId] }));
-  };
+  const handleOpenNewEmployee = () => setEmployeeEditor({});
+  const handleOpenEditEmployee = (employee: EmployeeProfile) => setEmployeeEditor({ employee });
 
-  const handleOpenNewEmployee = () => {
-    setEditingEmpId(undefined);
-    setEmpForm({
-      full_name: '',
-      email: '',
-      access_code: String(Math.floor(100000 + Math.random() * 900000)),
-      job_title: 'Técnico de Obra',
-      phone: '+351 ',
-      hourly_rate: '18.50',
-      monthly_target_hours: '176',
-      admission_date: new Date().toISOString().slice(0, 10),
-      is_active: true,
-      avatar_url: '',
-    });
-    setEmpModalOpen(true);
-  };
-
-  const handleOpenEditEmployee = (emp: EmployeeProfile) => {
-    setEditingEmpId(emp.id);
-    setEmpForm({
-      full_name: emp.full_name,
-      email: emp.email,
-      access_code: emp.access_code || '',
-      job_title: emp.job_title,
-      phone: emp.phone || '',
-      hourly_rate: String(emp.hourly_rate),
-      monthly_target_hours: String(emp.monthly_target_hours || 176),
-      admission_date:
-        emp.admission_date ||
-        (emp.created_at ? emp.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10)),
-      is_active: emp.is_active,
-      avatar_url: emp.avatar_url || '',
-    });
-    setEmpModalOpen(true);
-  };
-
-  const handleSaveEmployee = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      await saveEmployee(
-        {
-          id: editingEmpId,
-          full_name: empForm.full_name.trim(),
-          email: empForm.email.trim().toLowerCase(),
-          access_code: empForm.access_code.trim(),
-          role: 'funcionario',
-          job_title: empForm.job_title.trim(),
-          phone: empForm.phone.trim() || null,
-          hourly_rate: parseFloat(empForm.hourly_rate) || 0,
-          monthly_target_hours: parseInt(empForm.monthly_target_hours, 10) || 176,
-          admission_date: empForm.admission_date || null,
-          is_active: empForm.is_active,
-          avatar_url: empForm.avatar_url?.trim() || null,
-        },
-        activeCompany?.id
-      );
-      setEmpModalOpen(false);
-      await loadData(activeCompany?.id);
-      showNotice(editingEmpId ? 'Colaborador atualizado com sucesso.' : 'Colaborador criado com sucesso.');
-    } catch (err: any) {
-      console.error('Erro ao gravar colaborador:', err);
-      alert('Erro ao gravar colaborador: ' + (err.message || 'Verifique os dados preenchidos.'));
-    }
+  const handleSaveEmployee = async (draft: Omit<EmployeeProfile, 'id'> & { id?: string }) => {
+    const saved = await saveEmployee(draft, activeCompany?.id);
+    setEmployees(previous => draft.id
+      ? previous.map(employee => employee.id === saved.id ? saved : employee)
+      : previous.some(employee => employee.id === saved.id) ? previous : [...previous, saved]);
+    setSelectedEmployeeForDetail(previous => previous?.id === saved.id ? saved : previous);
+    showNotice(t(draft.id ? 'Colaborador atualizado com sucesso.' : 'Colaborador criado com sucesso.'));
   };
 
   const handleDeleteEmployee = async (id: string) => {
@@ -1043,10 +901,6 @@ export default function App() {
             if (company.theme_color) {
               setThemeColor(company.theme_color as ThemeColor);
             }
-            if (company.theme_mode) {
-              setTheme(company.theme_mode as ThemeMode);
-            }
-            applyTheme((company.theme_color as ThemeColor) || 'azul', (company.theme_mode as ThemeMode) || 'light');
           }}
         />
       </React.Suspense>
@@ -1058,13 +912,7 @@ export default function App() {
       <AdminNavigation companyName={activeCompany.name} logoUrl={activeCompany.logo_url}
         items={ownerNavigation} active={currentPage === 'perfil' || currentPage === 'notificacoes' ? undefined : selectedSiteForDetail ? 'obras' : currentPage}
         theme={theme} onTheme={toggleThemeMode} onLogout={handleLogout}
-        onNavigate={page => {
-          setCurrentPage(page);
-          setSearchTarget(null);
-          setSelectedSiteForDetail(null);
-          setSelectedEmployeeForDetail(null);
-          setSelectedVehicleForDetail(null);
-        }}
+        onNavigate={navigatePanel}
       />
 
       <main className={currentPage === 'configuracoes' ? 'main-view' : 'main-view main-view--with-topbar'}>
@@ -1127,14 +975,12 @@ export default function App() {
             />
           ) : selectedEmployeeForDetail && currentPage === 'funcionarios' ? (
             <EmployeeDetailPage
+              key={selectedEmployeeForDetail.id}
               employee={selectedEmployeeForDetail}
               sites={sites}
               entries={entries}
               onBack={() => setSelectedEmployeeForDetail(null)}
-              onEmployeeUpdated={(updated) => {
-                setSelectedEmployeeForDetail(updated);
-                setEmployees(employees.map((e) => (e.id === updated.id ? updated : e)));
-              }}
+              onEdit={() => handleOpenEditEmployee(selectedEmployeeForDetail)}
               onEntryAdded={(newEntry) => setEntries((prev) => [newEntry, ...prev])}
               showNotice={showNotice}
             />
@@ -1152,127 +998,28 @@ export default function App() {
             />
           ) : (
             <>
-              {/* 1. DASHBOARD */}
-              {currentPage === 'dashboard' && (
-              <>
-                {isInitialLoading ? (
-                  <DashboardSkeleton />
-                ) : (
-                  <>
-                <div className="kpi-row">
-                  {/* CARD DE VALOR EM CAIXA DA EMPRESA COM BOTÃO DE OCULTAR */}
-                  <div className="kpi-box" style={{ position: 'relative' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div className="kpi-label">{t("Valor em Caixa (Tesouraria)")}</div>
-                      <button
-                        type="button"
-                        onClick={() => setHideCashBalance((prev) => !prev)}
-                        className="btn-icon"
-                        style={{
-                          padding: 2,
-                          color: 'var(--text-muted)',
-                          border: 'none',
-                          background: 'none',
-                          cursor: 'pointer',
-                        }}
-                        title={hideCashBalance ? t("Mostrar valor em caixa") : t("Ocultar valor em caixa")}
-                      >
-                        {hideCashBalance ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
-                    </div>
-                    <div
-                      className="kpi-value"
-                      style={{
-                        color: cashBalance >= 0 ? '#10B981' : '#EF4444',
-                        letterSpacing: hideCashBalance ? 3 : 'normal',
-                      }}
-                    >
-                      {hideCashBalance
-                        ? '•••••••• €'
-                        : cashBalance.toLocaleString(language, { style: 'currency', currency: 'EUR' })}
-                    </div>
-                    <div className="kpi-detail">
-                      {hideCashBalance ? t("Saldo protegido") : t("Receitas pagas menos despesas quitadas")}
-                    </div>
-                  </div>
-
-                  <div className="kpi-box">
-                    <div className="kpi-label">{t("Pendências por Validar")}</div>
-                    <div
-                      className="kpi-value"
-                      style={{
-                        color:
-                          (pendingEntries.length + pendingJustifs.length + pendingWorkSessions.length) > 0 ? 'var(--warning)' : 'var(--text-main)',
-                      }}
-                    >
-                      {pendingEntries.length + pendingJustifs.length + pendingWorkSessions.length}
-                    </div>
-                    <div className="kpi-detail">
-                      {t('Pontos: {points} · Faltas: {absences} · Equipas: {teams}', { points: pendingEntries.length, absences: pendingJustifs.length, teams: pendingWorkSessions.length })}
-                    </div>
-                  </div>
-
-                  <div className="kpi-box">
-                    <div className="kpi-label">{t("Obras Ativas")}</div>
-                    <div className="kpi-value" style={{ color: 'var(--primary)' }}>
-                      {activeSites.length}
-                    </div>
-                    <div className="kpi-detail">{t('De {count} obras cadastradas', { count: sites.length })}</div>
-                  </div>
-
-                  <div className="kpi-box">
-                    <div className="kpi-label">{t("Equipa Ativa")}</div>
-                    <div className="kpi-value">{employees.length}</div>
-                    <div className="kpi-detail">{t("Colaboradores registados")}</div>
-                  </div>
-                </div>
-
-                {/* ================================================================== */}
-                {/* 3 NOVOS GRÁFICOS DO DASHBOARD CONFORME HIERARQUIA SOLICITADA       */}
-                {/* ================================================================== */}
-                <React.Suspense fallback={<div className="content-panel" style={{ minHeight: 260 }} />}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 20, marginBottom: 24 }}>
-                    {/* 1. GRÁFICO PRINCIPAL EM DESTAQUE: EVOLUÇÃO DAS OBRAS (LINE CHART) */}
-                    <SiteProgressLineChart sites={sites} tasks={dashboardTasks} />
-
-                    {/* 2. GRÁFICO SECUNDÁRIO: DISTRIBUIÇÃO DAS OBRAS POR ESTADO */}
-                    <SiteStatusDonutChart
-                      sites={sites}
-                      onSelectSite={(site) => {
-                        setSelectedSiteForDetail(site);
-                        setCurrentPage('obras');
-                      }}
-                    />
-                  </div>
-                </React.Suspense>
-
-                {/* PAINEL OPERACIONAL: ASSIDUIDADE + VALIDAÇÃO DE PONTOS + AGENDA (SEM BURACOS) */}
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
-                    gap: 20,
-                    alignItems: 'stretch',
+              {currentPage === 'dashboard' && (isInitialLoading ? <DashboardSkeleton /> :
+                <DashboardOverview
+                  companyId={activeCompany.id}
+                  cashBalance={cashBalance}
+                  hideCashBalance={hideCashBalance}
+                  onToggleCash={() => setHideCashBalance(previous => !previous)}
+                  financialRecords={financialRecords}
+                  sites={sites}
+                  employees={employees}
+                  entries={entries}
+                  pending={{ points: pendingEntries.length, absences: pendingJustifs.length, teams: pendingWorkSessions.length }}
+                  onToggleValidation={() => setShowDashboardValidation(previous => !previous)}
+                  onValidateEntry={handleValidateEntry}
+                  onOpenEmployee={employee => { navigatePanel('funcionarios'); setSelectedEmployeeForDetail(employee); }}
+                  onOpenSite={site => { navigatePanel('obras'); setSelectedSiteForDetail(site); }}
+                  onOpenSection={navigatePanel}
+                  onOpenCalendar={eventId => {
+                    navigatePanel('calendario');
+                    if (eventId) setSearchTarget({ page: 'calendario', eventId });
                   }}
-                >
-                  {/* 1. Assiduidade da Equipa */}
-                  <React.Suspense fallback={<div className="content-panel" style={{ margin: 0, height: 275 }} />}>
-                    <AttendanceChart employees={employees} entries={entries} />
-                  </React.Suspense>
-
-                  {/* 2. Card Compacto de Validação de Pontos & Justificativas de Falta */}
-                  <div
-                    className="content-panel"
-                    style={{
-                      margin: 0,
-                      height: 275,
-                      maxHeight: 275,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      overflow: 'hidden',
-                      boxSizing: 'border-box',
-                    }}
-                  >
+                  validationPanel={showDashboardValidation ? (
+                    <div className="dashboard-validation">
                       <div
                         className="panel-header-inline"
                         style={{
@@ -1814,476 +1561,19 @@ export default function App() {
                         </div>
                       )}
                     </div>
-
-                    {/* 3. Card do Calendário de Próximos Eventos */}
-                    <React.Suspense fallback={<div className="content-panel skeleton-block" style={{ margin: 0, height: 275 }} />}>
-                      <DashboardCalendarCard
-                        companyId={activeCompany.id}
-                        sites={sites}
-                        employees={employees}
-                        onOpenCalendar={() => setCurrentPage('calendario')}
-                      />
-                    </React.Suspense>
-                </div>
-                  </>
-                )}
-              </>
-            )}
+                  ) : undefined}
+                />)}
 
             {/* 2. PÁGINA DOS FUNCIONÁRIOS (SEM OBRA FIXA) */}
             {currentPage === 'funcionarios' && (
-              <>
-                <div className="view-header view-header--actions">
-                  <button className="btn-flat-primary" onClick={handleOpenNewEmployee}>
-                    <Plus size={16} />
-                    {t("Novo Funcionário")}
-                  </button>
-                </div>
-
-                {/* Barra de Pesquisa, Filtro, Ordenação e Layout de Funcionários */}
-                <div
-                  className="content-panel"
-                  style={{
-                    padding: '12px 16px',
-                    marginBottom: 16,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 12,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 240 }}>
-                    <div style={{ position: 'relative', width: '100%', maxWidth: 360, display: 'flex', alignItems: 'center' }}>
-                      <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 12 }} />
-                      <input
-                        type="text"
-                        placeholder={t("Pesquisar por nome, cargo, e-mail...")}
-                        value={empSearch}
-                        onChange={(e) => setEmpSearch(e.target.value)}
-                        style={{
-                          width: '100%',
-                          padding: '8px 12px 8px 36px',
-                          borderRadius: 8,
-                          backgroundColor: 'var(--bg-card-subtle)',
-                          border: '1px solid var(--border-color)',
-                          color: 'var(--text-main)',
-                          fontSize: 13,
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    {/* Filtro de Estado */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <Filter size={15} color="var(--text-muted)" />
-                      <select
-                        value={empStatusFilter}
-                        onChange={(e) => setEmpStatusFilter(e.target.value)}
-                        style={{
-                          padding: '8px 12px',
-                          borderRadius: 8,
-                          backgroundColor: 'var(--bg-card-subtle)',
-                          border: '1px solid var(--border-color)',
-                          color: 'var(--text-main)',
-                          fontSize: 13,
-                        }}
-                      >
-                        <option value="all">{t("Todos os Estados")}</option>
-                        <option value="active">{t("Apenas Ativos")}</option>
-                        <option value="inactive">{t("Apenas Inativos")}</option>
-                      </select>
-                    </div>
-
-                    {/* Ordenação (Sort By) */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <ArrowUpDown size={15} color="var(--text-muted)" />
-                      <select
-                        value={empSortBy}
-                        onChange={(e) => setEmpSortBy(e.target.value)}
-                        style={{
-                          padding: '8px 12px',
-                          borderRadius: 8,
-                          backgroundColor: 'var(--bg-card-subtle)',
-                          border: '1px solid var(--border-color)',
-                          color: 'var(--text-main)',
-                          fontSize: 13,
-                        }}
-                      >
-                        <option value="name-asc">{t("Nome (A - Z)")}</option>
-                        <option value="name-desc">{t("Nome (Z - A)")}</option>
-                        <option value="rate-desc">{t("Taxa Horária (€ Maior)")}</option>
-                        <option value="rate-asc">{t("Taxa Horária (€ Menor)")}</option>
-                        <option value="admission-desc">{t("Admissão (Mais Recente)")}</option>
-                        <option value="admission-asc">{t("Admissão (Mais Antiga)")}</option>
-                      </select>
-                    </div>
-
-                    {/* Alternância de Visualização: Cards vs Lista (Oculto no Mobile) */}
-                    <div
-                      className="view-mode-toggle-desktop"
-                      style={{
-                        display: 'flex',
-                        border: '1px solid var(--border-color)',
-                        borderRadius: 8,
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setEmpViewMode('table')}
-                        style={{
-                          padding: '8px 12px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          fontSize: 12,
-                          fontWeight: 600,
-                          backgroundColor: empViewMode === 'table' ? 'var(--primary)' : 'transparent',
-                          color: empViewMode === 'table' ? '#ffffff' : 'var(--text-muted)',
-                          border: 'none',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <List size={14} />{t("Lista")}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEmpViewMode('cards')}
-                        style={{
-                          padding: '8px 12px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          fontSize: 12,
-                          fontWeight: 600,
-                          backgroundColor: empViewMode === 'cards' ? 'var(--primary)' : 'transparent',
-                          color: empViewMode === 'cards' ? '#ffffff' : 'var(--text-muted)',
-                          border: 'none',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <LayoutGrid size={14} />{t("Cards")}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Exibição em Tabela ou em Cards */}
-                {empViewMode === 'table' && !isMobileViewport ? (
-                  <div className="content-panel">
-                    <div className="flat-table-wrap">
-                      <table className="flat-table">
-                        <thead>
-                          <tr>
-                            <th>{t("Nome")}</th>
-                            <th>{t("Cargo")}</th>
-                            <th>{t("Acesso App (Email / PIN)")}</th>
-                            <th>{t("Contacto")}</th>
-                            <th>{t("Taxa Horária (€)")}</th>
-                            <th style={{ textAlign: 'right' }}>{t("Ações")}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {filteredAndSortedEmployees.length === 0 ? (
-                            <tr>
-                              <td colSpan={6} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>{t("Nenhum colaborador encontrado com os filtros selecionados.")}
-                              </td>
-                            </tr>
-                          ) : (
-                            filteredAndSortedEmployees.map((emp) => (
-                              <tr
-                                key={emp.id}
-                                onClick={() => setSelectedEmployeeForDetail(emp)}
-                                style={{ cursor: 'pointer' }}
-                                title={t("Clique para ver ficha completa e histórico")}
-                              >
-                                <td>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                    {emp.avatar_url ? (
-                                      <img
-                                        src={emp.avatar_url}
-                                        alt={emp.full_name}
-                                        width={36}
-                                        height={36}
-                                        loading="lazy"
-                                        decoding="async"
-                                        style={{
-                                          width: 36,
-                                          height: 36,
-                                          borderRadius: '50%',
-                                          objectFit: 'cover',
-                                          border: '2px solid var(--border-color)',
-                                          flexShrink: 0,
-                                        }}
-                                      />
-                                    ) : (
-                                      <div
-                                        style={{
-                                          width: 36,
-                                          height: 36,
-                                          borderRadius: '50%',
-                                          backgroundColor: 'var(--primary-subtle)',
-                                          color: 'var(--primary)',
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          fontSize: 14,
-                                          fontWeight: 700,
-                                          flexShrink: 0,
-                                        }}
-                                      >
-                                        {emp.full_name.charAt(0)}
-                                      </div>
-                                    )}
-                                    <div>
-                                      <div style={{ fontWeight: 600 }}>{emp.full_name}</div>
-                                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t("Admissão:")}{' '}{emp.admission_date ? emp.admission_date.split('-').reverse().join('/') : (emp.created_at ? emp.created_at.slice(0, 10).split('-').reverse().join('/') : '-')}{t("• Meta:")}{' '}{emp.monthly_target_hours}{t("h/mês")}
-                                      </div>
-                                    </div>
-                                  </div>
-                                </td>
-                                <td>
-                                  <span className="badge-flat primary">
-                                    {emp.job_title}
-                                  </span>
-                                </td>
-                                <td>
-                                  <div>{emp.email}</div>
-                                  <div
-                                    style={{
-                                      fontSize: 11,
-                                      color: 'var(--text-muted)',
-                                      marginTop: 2,
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: 6,
-                                    }}
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    <span>
-                                      PIN:{' '}
-                                      <strong style={{ color: 'var(--primary)', fontFamily: 'monospace', letterSpacing: 0.5 }}>
-                                        {visibleEmployeePins[emp.id] ? emp.access_code : '••••••'}
-                                      </strong>
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={(e) => toggleEmployeePinVisibility(emp.id, e)}
-                                      title={visibleEmployeePins[emp.id] ? t("Ocultar PIN") : t("Mostrar PIN")}
-                                      style={{
-                                        background: 'transparent',
-                                        border: 'none',
-                                        padding: 2,
-                                        cursor: 'pointer',
-                                        color: 'var(--text-muted)',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                      }}
-                                    >
-                                      {visibleEmployeePins[emp.id] ? <EyeOff size={13} /> : <Eye size={13} />}
-                                    </button>
-                                  </div>
-                                </td>
-                                <td>{emp.phone || 'Sem registo'}</td>
-                                <td style={{ fontWeight: 600 }}>
-                                  {Number(emp.hourly_rate).toFixed(2)} €/h
-                                </td>
-                                <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-                                  <div style={{ display: 'inline-flex', gap: 6, justifyContent: 'flex-end' }}>
-                                    <button
-                                      className="btn-flat-primary"
-                                      style={{ padding: '4px 8px', fontSize: 11 }}
-                                      onClick={() => setSelectedEmployeeForDetail(emp)}
-                                    >{t("Ver Ficha")}
-                                    </button>
-                                    <button
-                                      className="btn-flat-secondary"
-                                      onClick={() => handleOpenEditEmployee(emp)}
-                                      title={t("Editar rápido")}
-                                    >
-                                      <Edit2 size={13} />
-                                    </button>
-                                    <button
-                                      className="btn-flat-danger"
-                                      onClick={() => handleDeleteEmployee(emp.id)}
-                                      title={t("Excluir")}
-                                    >
-                                      <Trash2 size={13} />
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                ) : (
-                  /* Modo Cards para Funcionários */
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
-                    {filteredAndSortedEmployees.length === 0 ? (
-                      <div className="content-panel" style={{ padding: 32, textAlign: 'center', color: 'var(--text-muted)', gridColumn: '1 / -1' }}>{t("Nenhum colaborador encontrado com os filtros selecionados.")}
-                      </div>
-                    ) : (
-                      filteredAndSortedEmployees.map((emp) => (
-                        <div
-                          key={emp.id}
-                          className="content-panel"
-                          style={{
-                            padding: 20,
-                            borderRadius: 10,
-                            display: 'flex',
-                            flexDirection: 'column',
-                            justifyContent: 'space-between',
-                            gap: 14,
-                            cursor: 'pointer',
-                            transition: 'border-color 0.15s, transform 0.15s',
-                          }}
-                          onClick={() => setSelectedEmployeeForDetail(emp)}
-                        >
-                          <div>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                              {emp.avatar_url ? (
-                                <img
-                                  src={emp.avatar_url}
-                                  alt={emp.full_name}
-                                  width={48}
-                                  height={48}
-                                  loading="lazy"
-                                  decoding="async"
-                                  style={{
-                                    width: 48,
-                                    height: 48,
-                                    borderRadius: '50%',
-                                    objectFit: 'cover',
-                                    border: '2px solid var(--border-color)',
-                                    flexShrink: 0,
-                                  }}
-                                />
-                              ) : (
-                                <div
-                                  style={{
-                                    width: 48,
-                                    height: 48,
-                                    borderRadius: '50%',
-                                    backgroundColor: 'var(--primary)',
-                                    color: '#FFFFFF',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    fontSize: 18,
-                                    fontWeight: 800,
-                                    flexShrink: 0,
-                                  }}
-                                >
-                                  {emp.full_name.charAt(0)}
-                                </div>
-                              )}
-                              <span
-                                className={`badge-flat ${emp.is_active ? 'success' : 'danger'}`}
-                                style={{ fontSize: 10, fontWeight: 700 }}
-                              >
-                                {emp.is_active ? t("ATIVO") : t("INATIVO")}
-                              </span>
-                            </div>
-
-                            <h3 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 4px', color: 'var(--text-main)' }}>
-                              {emp.full_name}
-                            </h3>
-                            <span className="badge-flat primary" style={{ fontSize: 11, display: 'inline-block', marginBottom: 12 }}>
-                              {emp.job_title}
-                            </span>
-
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, color: 'var(--text-muted)' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <Mail size={13} color="var(--primary)" />
-                                <span style={{ color: 'var(--text-main)' }}>{emp.email}</span>
-                              </div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <Phone size={13} color="var(--primary)" />
-                                <span>{emp.phone || 'Sem telefone'}</span>
-                              </div>
-                              <div
-                                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>{t("PIN App:")}{' '}
-                                  <strong style={{ color: 'var(--primary)', fontFamily: 'monospace', letterSpacing: 0.5 }}>
-                                    {visibleEmployeePins[emp.id] ? emp.access_code : '••••••'}
-                                  </strong>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => toggleEmployeePinVisibility(emp.id, e)}
-                                    title={visibleEmployeePins[emp.id] ? t("Ocultar PIN") : t("Mostrar PIN")}
-                                    style={{
-                                      background: 'transparent',
-                                      border: 'none',
-                                      padding: 2,
-                                      cursor: 'pointer',
-                                      color: 'var(--text-muted)',
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                    }}
-                                  >
-                                    {visibleEmployeePins[emp.id] ? <EyeOff size={13} /> : <Eye size={13} />}
-                                  </button>
-                                </span>
-                                <span>•</span>
-                                <span>{t("Taxa:")}{' '}<strong style={{ color: 'var(--text-main)' }}>{Number(emp.hourly_rate).toFixed(2)} €/h</strong></span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              borderTop: '1px solid var(--border-color)',
-                              paddingTop: 12,
-                              marginTop: 4,
-                            }}
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <button
-                              type="button"
-                              className="btn-flat-primary"
-                              style={{ padding: '6px 12px', fontSize: 12, fontWeight: 600 }}
-                              onClick={() => setSelectedEmployeeForDetail(emp)}
-                            >{t("Ver Ficha")}
-                            </button>
-                            <div style={{ display: 'flex', gap: 6 }}>
-                              <button
-                                type="button"
-                                className="btn-flat-secondary"
-                                style={{ padding: '6px 8px' }}
-                                onClick={() => handleOpenEditEmployee(emp)}
-                                title={t("Editar")}
-                              >
-                                <Edit2 size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                className="btn-flat-danger"
-                                style={{ padding: '6px 8px' }}
-                                onClick={() => handleDeleteEmployee(emp.id)}
-                                title={t("Excluir")}
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                )}
-              </>
+              <EmployeeDirectory
+                employees={employees}
+                entries={entries}
+                onCreate={handleOpenNewEmployee}
+                onOpen={setSelectedEmployeeForDetail}
+                onEdit={handleOpenEditEmployee}
+                onDelete={handleDeleteEmployee}
+              />
             )}
 
             {/* PÁGINA DE EQUIPAS */}
@@ -2711,6 +2001,8 @@ export default function App() {
             {currentPage === 'configuracoes' && (
               <SettingsPage
                 company={activeCompany}
+                themeMode={theme}
+                onThemeModeChange={savePersonalTheme}
                 onCompanyUpdated={(updated) => {
                   setActiveCompany(updated);
                 }}
@@ -2729,206 +2021,11 @@ export default function App() {
         </footer>
       </main>
 
-      {/* MODAL: CRIAR / EDITAR FUNCIONÁRIO (SEM OBRA) */}
-      {empModalOpen && (
-        <div className="flat-modal-backdrop">
-          <div className="flat-modal-box">
-            <div className="flat-modal-header">
-              <h3 className="flat-modal-title">
-                {editingEmpId ? t("Editar Colaborador") : t("Novo Colaborador")}
-              </h3>
-              <button className="btn-flat-secondary" onClick={() => setEmpModalOpen(false)}>
-                <X size={15} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveEmployee}>
-              <div className="flat-form-grid">
-                <div className="flat-form-group full">
-                  <label>{t("Nome Completo *")}</label>
-                  <input
-                    required
-                    value={empForm.full_name}
-                    onChange={(e) => setEmpForm({ ...empForm, full_name: e.target.value })}
-                  />
-                </div>
-
-                <div className="flat-form-group">
-                  <label>{t("E-mail (Login App) *")}</label>
-                  <input
-                    required
-                    type="email"
-                    value={empForm.email}
-                    onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })}
-                  />
-                </div>
-
-                <div className="flat-form-group">
-                  <label>
-                    {editingEmpId ? t("PIN / Código de Acesso (Bloqueado)") : t("PIN / Código de Acesso *")}
-                  </label>
-                  <input
-                    required
-                    value={empForm.access_code}
-                    readOnly={Boolean(editingEmpId)}
-                    disabled={Boolean(editingEmpId)}
-                    onChange={(e) => {
-                      if (!editingEmpId) {
-                        setEmpForm({ ...empForm, access_code: e.target.value });
-                      }
-                    }}
-                    style={
-                      editingEmpId
-                        ? {
-                            cursor: 'not-allowed',
-                            opacity: 0.75,
-                            backgroundColor: 'var(--bg-card-subtle)',
-                            fontFamily: 'monospace',
-                            fontWeight: 700,
-                          }
-                        : undefined
-                    }
-                  />
-                </div>
-
-                <div className="flat-form-group">
-                  <label>{t("Função / Cargo *")}</label>
-                  <JobTitleAutocompleteSelect
-                    value={empForm.job_title}
-                    onChange={(job) => setEmpForm({ ...empForm, job_title: job })}
-                    existingJobs={employees.map((e) => e.job_title)}
-                    placeholder={t("Digite o cargo...")}
-                  />
-                </div>
-
-                <div className="flat-form-group">
-                  <label>{t("Telefone")}</label>
-                  <input
-                    value={empForm.phone}
-                    onChange={(e) => setEmpForm({ ...empForm, phone: e.target.value })}
-                  />
-                </div>
-
-                <div className="flat-form-group">
-                  <label>{t("Taxa Horária (€ / hora)")}</label>
-                  <input
-                    type="number"
-                    step="0.50"
-                    required
-                    value={empForm.hourly_rate}
-                    onChange={(e) => setEmpForm({ ...empForm, hourly_rate: e.target.value })}
-                  />
-                </div>
-
-                <div className="flat-form-group">
-                  <label>{t("Meta Mensal (horas)")}</label>
-                  <input
-                    type="number"
-                    required
-                    value={empForm.monthly_target_hours}
-                    onChange={(e) => setEmpForm({ ...empForm, monthly_target_hours: e.target.value })}
-                  />
-                </div>
-
-                <div className="flat-form-group">
-                  <label>{t("Data de Admissão")}</label>
-                  <input
-                    type="date"
-                    required
-                    value={empForm.admission_date}
-                    onChange={(e) => setEmpForm({ ...empForm, admission_date: e.target.value })}
-                  />
-                </div>
-
-                <div className="flat-form-group full">
-                  <label style={{ display: 'block', marginBottom: 6 }}>{t("Foto de Perfil (Upload)")}</label>
-                  {empForm.avatar_url ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 12px', borderRadius: 8, backgroundColor: 'var(--bg-card-subtle)', border: '1px solid var(--border-color)' }}>
-                      <img
-                        src={empForm.avatar_url}
-                        alt={t("Prévia Colaborador")}
-                        style={{ width: 44, height: 44, borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--primary)', flexShrink: 0 }}
-                      />
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-main)' }}>{t("Foto Carregada")}</div>
-                        <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-                          <label
-                            style={{
-                              fontSize: 11,
-                              fontWeight: 700,
-                              color: 'var(--primary)',
-                              cursor: uploadingEmpAvatar ? 'not-allowed' : 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
-                              padding: '2px 8px',
-                              borderRadius: 4,
-                              backgroundColor: 'var(--primary-subtle)',
-                              border: '1px solid var(--border-color)',
-                            }}
-                          >
-                            <Upload size={12} />
-                            {uploadingEmpAvatar ? t("A enviar...") : t("Substituir Foto")}
-                            <input
-                              type="file"
-                              accept="image/*"
-                              style={{ display: 'none' }}
-                              disabled={uploadingEmpAvatar}
-                              onChange={handleEmpAvatarUpload}
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => setEmpForm((prev) => ({ ...prev, avatar_url: '' }))}
-                            className="btn-flat-secondary"
-                            style={{ padding: '2px 8px', fontSize: 11, color: 'var(--danger)' }}
-                          >
-                            <Trash2 size={12} />{t("Remover")}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <label
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                        padding: '14px 16px',
-                        borderRadius: 8,
-                        border: '2px dashed var(--border-color)',
-                        backgroundColor: 'var(--bg-card-subtle)',
-                        cursor: uploadingEmpAvatar ? 'not-allowed' : 'pointer',
-                        textAlign: 'center',
-                      }}
-                    >
-                      <input
-                        type="file"
-                        accept="image/*"
-                        style={{ display: 'none' }}
-                        disabled={uploadingEmpAvatar}
-                        onChange={handleEmpAvatarUpload}
-                      />
-                      <Upload size={16} color="var(--primary)" />
-                      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--primary)' }}>
-                        {uploadingEmpAvatar ? t("A enviar foto para a nuvem...") : t("Carregar Foto do Colaborador (Upload)")}
-                      </span>
-                    </label>
-                  )}
-                </div>
-              </div>
-
-              <div className="flat-modal-actions">
-                <button type="button" className="btn-flat-secondary" onClick={() => setEmpModalOpen(false)}>
-                  {t("Cancelar")}
-                </button>
-                <button type="submit" className="btn-flat-primary">{t("Gravar Colaborador")}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {employeeEditor && (
+        <React.Suspense fallback={<PageLoadingFallback />}>
+          <EmployeeEditor employee={employeeEditor.employee} existingJobs={employeeJobs} onSave={handleSaveEmployee}
+            onClose={() => setEmployeeEditor(null)} />
+        </React.Suspense>
       )}
 
       {/* MODAL: CRIAR / EDITAR OBRA (COM AUTOCOMPLETE DE ENCARREGADO) */}

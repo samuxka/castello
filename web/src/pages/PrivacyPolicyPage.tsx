@@ -72,8 +72,8 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <img
-              src="/logo.webp"
-              alt="Castello"
+              src="/brand/castelo-icon-blue.webp"
+              alt=""
               width={42}
               height={42}
               style={{
@@ -86,9 +86,8 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
               }}
             />
             <div>
-              <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: -0.3 }}>
-                Castello
-              </div>
+              <img src={`/brand/castelo-name-${theme === 'dark' ? 'white' : 'black'}.webp`}
+                alt="Castelo" width="100" height="22" style={{ display: 'block', objectFit: 'contain' }} />
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                 Sistema de Gestão de Obras e Registo de Ponto
               </div>
@@ -176,7 +175,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
               controlo de assiduidade (picagem de ponto), frotas, inventário e gestão financeira
               para empresas de construção civil. Esta Política de Privacidade descreve de forma
               transparente como recolhemos, utilizamos, armazenamos e protegemos os dados pessoais
-              dos administradores de firmas, colaboradores no terreno e clientes finais que
+              dos administradores de empresas, colaboradores no terreno e clientes finais que
               consultam o Portal de Acompanhamento de Obra.
             </p>
           </section>
@@ -192,7 +191,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
             </p>
             <ul style={{ margin: 0, paddingLeft: 20, color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: 8 }}>
               <li>
-                <strong style={{ color: 'var(--text-main)' }}>Dados da Firma (Painel Web):</strong>{' '}
+                <strong style={{ color: 'var(--text-main)' }}>Dados da empresa (Painel Web):</strong>{' '}
                 nome da empresa, NIF / identificação fiscal, e-mail corporativo do responsável,
                 telefone de contacto, logotipo e registos operacionais de obras e finanças.
               </li>
@@ -241,7 +240,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
               <li>
                 <strong style={{ color: 'var(--text-main)' }}>Notificações e Alarme de Almoço:</strong>{' '}
                 utilizadas localmente no aparelho para avisar o colaborador sobre o término do
-                intervalo de almoço (1 hora) e comunicados internos da sua firma.
+                intervalo de almoço (1 hora) e comunicados internos da sua empresa.
               </li>
             </ul>
           </section>
@@ -253,7 +252,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
             </h2>
             <p style={{ margin: 0, color: 'var(--text-muted)' }}>
               O Castello aplica políticas rigorosas de <strong>Row-Level Security (RLS)</strong> ao
-              nível do banco de dados PostgreSQL e autenticação criptográfica JWT. Cada firma opera
+              nível do banco de dados PostgreSQL e autenticação criptográfica JWT. Cada empresa opera
               num espaço lógico estritamente isolado (<em>multi-tenant isolation</em>): nenhuma
               empresa ou colaborador consegue consultar dados pertencentes a outra organização.
               Todas as comunicações são cifradas em trânsito via HTTPS/TLS 1.2+ e os uploads de
@@ -286,8 +285,8 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
               Lei Geral de Proteção de Dados (Lei n.º 13.709/2018 - LGPD), os utilizadores têm o
               direito de solicitar o acesso, retificação, atualização, portabilidade ou eliminação
               dos seus dados pessoais. Os colaboradores podem solicitar a atualização dos seus dados
-              cadastrais diretamente junto à administração da sua firma empregadora (Controladora
-              dos dados laborais), e os administradores de firmas podem eliminar colaboradores,
+              cadastrais diretamente junto à administração da sua empresa empregadora (Controladora
+              dos dados laborais), e os administradores de empresas podem eliminar colaboradores,
               obras ou encerrar integralmente a conta da empresa nas Configurações do sistema.
             </p>
           </section>
@@ -298,7 +297,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
               7. Retenção de Dados e Contacto
             </h2>
             <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-              Os dados permanecem armazenados apenas enquanto a conta da firma estiver ativa ou pelo
+              Os dados permanecem armazenados apenas enquanto a conta da empresa estiver ativa ou pelo
               período exigido pela legislação laboral e fiscal aplicável. Para qualquer questão
               relacionada com proteção de dados, privacidade ou exercício de direitos, entre em
               contacto através do canal oficial de suporte da plataforma em{' '}

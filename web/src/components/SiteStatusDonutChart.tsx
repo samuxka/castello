@@ -1,14 +1,16 @@
 import { useLanguage } from '../context/LanguageContext';
 import React, { useState, useMemo } from 'react';
-import { PieChart, AlertCircle, PlayCircle, PauseCircle, CheckCircle, Filter } from 'lucide-react';
+import { ArrowUpRight, PieChart, AlertCircle, PlayCircle, PauseCircle, CheckCircle, Filter } from 'lucide-react';
 import { ConstructionSite } from '../types';
+import { localDateKey } from '../lib/localeFormat';
 
 interface SiteStatusDonutChartProps {
   sites: ConstructionSite[];
   onSelectSite?: (site: ConstructionSite) => void;
+  onOpenSites?: () => void;
 }
 
-function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartProps) {
+function SiteStatusDonutChartBase({ sites, onSelectSite, onOpenSites }: SiteStatusDonutChartProps) {
   const { t } = useLanguage();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [periodFilter, setPeriodFilter] = useState<'todos' | 'trimestre' | 'ano'>('todos');
@@ -28,12 +30,12 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
   }, [sites, periodFilter]);
 
   // Regra de prioridade para classificar cada obra em exatamente UMA categoria:
-  // 1. Atrasadas (se a data de fim expirou e não está concluída)
+  // 1. Atrasadas (obras ativas com data de fim expirada)
   // 2. Concluídas (status === 'concluida')
   // 3. Pausadas (status === 'pausada')
   // 4. Em andamento (status === 'ativa' ou padrão)
   const categorized = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDateKey(new Date());
     const groups: Record<'em_andamento' | 'atrasadas' | 'concluidas' | 'pausadas', ConstructionSite[]> = {
       atrasadas: [],
       em_andamento: [],
@@ -42,8 +44,7 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
     };
 
     filteredSites.forEach((site) => {
-      // 1. Prioridade para atrasadas: se tiver data de término que já expirou e não está concluída
-      const isOverdue = Boolean(site.expected_end_date && site.expected_end_date < today && site.status !== 'concluida');
+      const isOverdue = Boolean(site.expected_end_date && site.expected_end_date < today && site.status === 'ativa');
 
       if (isOverdue) {
         groups.atrasadas.push(site);
@@ -63,7 +64,7 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
         label: t("Em Andamento"),
         count: groups.em_andamento.length,
         pct: total > 0 ? Math.round((groups.em_andamento.length / total) * 100) : 0,
-        color: '#2563EB',
+        color: 'var(--primary)',
         icon: PlayCircle,
         sites: groups.em_andamento,
       },
@@ -107,9 +108,10 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
 
   let currentOffset = 0;
   const arcs = categorized.slices.map((slice) => {
-    const strokeDasharray = `${(slice.pct / 100) * circumference} ${circumference}`;
+    const fraction = categorized.total ? slice.count / categorized.total : 0;
+    const strokeDasharray = `${fraction * circumference} ${circumference}`;
     const strokeDashoffset = -currentOffset;
-    currentOffset += (slice.pct / 100) * circumference;
+    currentOffset += fraction * circumference;
     return {
       ...slice,
       strokeDasharray,
@@ -123,7 +125,7 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
 
   return (
     <div
-      className="content-panel"
+      className="content-panel dashboard-card dashboard-site-status"
       style={{
         padding: '20px 24px',
         display: 'flex',
@@ -138,11 +140,8 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <PieChart size={18} color="var(--primary)" />
-            <h3 style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>{t("Distribuição das Obras por Estado")}
-            </h3>
+            <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>{t('Obras por estado')}</h2>
           </div>
-          <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '3px 0 0' }}>{t("Visão proporcional do estado operacional das empreitadas")}
-          </p>
         </div>
 
         {/* Filtro de Período */}
@@ -166,6 +165,8 @@ function SiteStatusDonutChartBase({ sites, onSelectSite }: SiteStatusDonutChartP
             <option value="trimestre">{t("Últimos 3 Meses")}</option>
             <option value="ano">{t("Este Ano")}</option>
           </select>
+          {onOpenSites && <button type="button" className="dashboard-icon-button" onClick={onOpenSites}
+            aria-label={t('Abrir obras')} title={t('Abrir obras')}><ArrowUpRight size={17} /></button>}
         </div>
       </div>
 

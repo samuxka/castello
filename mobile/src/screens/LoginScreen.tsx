@@ -103,11 +103,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         {/* Logo Oficial */}
         <View style={styles.brandRow}>
           <Image
-            source={require('../../assets/icon.png')}
+            source={require('../../assets/brand-icon.png')}
             style={styles.logoImage}
             resizeMode="contain"
           />
-          <Text style={styles.brandTitle}>castello</Text>
+          <Image source={require('../../assets/brand-name.png')} style={styles.wordmark} resizeMode="contain"
+            accessible accessibilityLabel="Castelo" />
         </View>
 
         <Text style={styles.formSubtitle}>
@@ -171,17 +172,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
         <View style={styles.footerNote}>
           <Text style={styles.footerNoteText}>
-            castello • Sistema de Gestão e Picagem de Ponto
+            Sistema de Gestão e Picagem de Ponto
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 10 }}>
             <TouchableOpacity onPress={() => setPrivacyVisible(true)}>
-              <Text style={{ color: '#94A3B8', fontSize: 12, textDecorationLine: 'underline', fontWeight: '600' }}>
+              <Text style={{ color: '#334E9C', fontSize: 12, textDecorationLine: 'underline', fontWeight: '600' }}>
                 Política de Privacidade
               </Text>
             </TouchableOpacity>
             <Text style={{ color: '#475569', fontSize: 12 }}>•</Text>
             <TouchableOpacity onPress={() => setTermsVisible(true)}>
-              <Text style={{ color: '#94A3B8', fontSize: 12, textDecorationLine: 'underline', fontWeight: '600' }}>
+              <Text style={{ color: '#334E9C', fontSize: 12, textDecorationLine: 'underline', fontWeight: '600' }}>
                 Termos de Serviço
               </Text>
             </TouchableOpacity>
@@ -196,7 +197,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           setPrivacyVisible(false);
           setTermsVisible(true);
         }}
-        theme="dark"
+        theme="light"
       />
 
       <TermsOfServiceScreen
@@ -206,7 +207,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           setTermsVisible(false);
           setPrivacyVisible(true);
         }}
-        theme="dark"
+        theme="light"
       />
     </View>
   );
@@ -215,15 +216,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#010106',
+    backgroundColor: '#F3F6FB',
     justifyContent: 'center',
     padding: 20,
   },
   cardBox: {
-    backgroundColor: '#111525',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#30374A',
+    borderColor: '#D5DEED',
     padding: 24,
   },
   brandRow: {
@@ -235,29 +236,13 @@ const styles = StyleSheet.create({
   logoImage: {
     width: 40,
     height: 40,
-    borderRadius: 8,
   },
-  logoBadge: {
-    width: 34,
-    height: 34,
-    backgroundColor: '#0015D4',
-    borderRadius: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  brandTitle: {
-    color: '#F1F4FA',
-    fontSize: 24,
-    fontWeight: '600',
-    letterSpacing: -0.3,
+  wordmark: {
+    width: 142,
+    height: 32,
   },
   formSubtitle: {
-    color: '#AAB4C8',
+    color: '#4A5B79',
     fontSize: 14,
     lineHeight: 20,
     marginBottom: 20,
@@ -271,7 +256,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   errorText: {
-    color: '#FCA5A5',
+    color: '#A4262E',
     fontSize: 12,
     fontWeight: '600',
   },
@@ -279,7 +264,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   inputLabel: {
-    color: '#AAB4C8',
+    color: '#4A5B79',
     fontSize: 12,
     fontWeight: '500',
     marginBottom: 6,
@@ -287,13 +272,13 @@ const styles = StyleSheet.create({
   },
   textInput: {
     minHeight: 44,
-    backgroundColor: '#010106',
+    backgroundColor: '#F7F9FD',
     borderWidth: 1,
-    borderColor: '#30374A',
+    borderColor: '#CDD7E8',
     borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    color: '#F1F4FA',
+    color: '#17213A',
     fontSize: 14,
   },
   btnPrimary: {
@@ -319,24 +304,24 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 12,
     borderRadius: 8,
-    backgroundColor: '#010F6B',
+    backgroundColor: '#EEF3FF',
     borderWidth: 1,
-    borderColor: '#5C7FFB',
+    borderColor: '#B9C8FF',
   },
   btnBiometricsText: {
-    color: '#8FA6FF',
+    color: '#2549C3',
     fontSize: 14,
     fontWeight: '600',
   },
   footerNote: {
     marginTop: 22,
     borderTopWidth: 1,
-    borderTopColor: '#30374A',
+    borderTopColor: '#D5DEED',
     paddingTop: 14,
     alignItems: 'center',
   },
   footerNoteText: {
-    color: '#AAB4C8',
+    color: '#4A5B79',
     fontSize: 11,
   },
 });

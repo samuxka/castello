@@ -1,0 +1,157 @@
+.employee-directory { min-width: 0; }
+.employee-directory .employee-directory-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 0 16px;
+  padding: 16px 0;
+  border-radius: 12px;
+}
+.employee-directory-stats > div { min-width: 0; padding: 4px clamp(10px, 2vw, 24px); }
+.employee-directory-stats > div + div { border-inline-start: 1px solid var(--border-color); }
+.employee-directory-stats dt {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--text-muted);
+  font-size: .86rem;
+  line-height: 1.25;
+}
+.employee-directory-stats dt svg { flex: 0 0 16px; color: var(--primary); }
+.employee-directory-stats dd { margin: 7px 0 0; font-size: clamp(1.45rem, 3vw, 2rem); font-weight: 700; line-height: 1; }
+.employee-directory-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.employee-directory-total, .employee-directory-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.employee-directory-total { color: var(--text-muted); font-size: .88rem; }
+.employee-directory-total svg { color: var(--primary); }
+.employee-directory-total strong { margin-inline-start: 4px; color: var(--text-main); }
+.employee-directory-selected:not(:empty) { color: var(--primary); }
+.employee-directory-toolbar button:disabled { opacity: .55; cursor: not-allowed; }
+.employee-directory .employee-directory-list { padding: 0; border-radius: 12px; }
+.employee-directory-list .flat-table-wrap { border-top: 1px solid var(--border-color); border-radius: 0 0 12px 12px; }
+.employee-directory-list .flat-table { min-width: 860px; }
+.employee-directory-list .flat-table th { background: var(--bg-card-subtle); }
+.employee-directory-list .flat-table td { vertical-align: middle; }
+.employee-directory-list .flat-table :is(th, td):nth-child(2) { min-width: 150px; }
+.employee-directory-list .flat-table :is(th, td):last-child { text-align: center; }
+.employee-directory-list .flat-table :is(th, td):nth-child(5) { white-space: nowrap; }
+.employee-directory-list .flat-table tbody tr:not(:has(.employee-directory-empty)) { cursor: pointer; }
+.employee-directory-list .flat-table tbody tr:last-child td { border-bottom: 0; }
+.employee-directory-list .flat-table .employee-directory-select { width: 44px; text-align: center; cursor: default; }
+.employee-directory-select input { width: 16px; height: 16px; vertical-align: middle; accent-color: var(--primary); cursor: pointer; }
+.employee-directory-list .employee-directory-row-selected td { background: var(--primary-subtle); }
+.employee-directory-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.employee-directory-person:hover strong { text-decoration: underline; }
+.employee-directory-person strong { overflow-wrap: anywhere; }
+.employee-directory-avatar {
+  display: grid;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--primary-subtle);
+  color: var(--primary);
+  font-weight: 650;
+}
+.employee-directory-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.employee-directory-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.employee-directory-icon:hover, .employee-directory-icon[aria-expanded='true'] { background: var(--bg-card-subtle); color: var(--primary); }
+.employee-directory-access { overflow-wrap: anywhere; }
+.employee-directory-access > div { display: flex; align-items: center; gap: 5px; color: var(--text-muted); }
+.employee-directory-access small strong { letter-spacing: .06em; color: var(--primary); }
+.employee-directory-pin { height: 24px; width: 26px; min-width: 26px; }
+.employee-directory :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.employee-directory-list .flat-table .employee-directory-empty { padding: 24px; text-align: center; color: var(--text-muted); }
+
+.employee-export-dialog {
+  box-sizing: border-box;
+  width: min(1120px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  box-shadow: 0 20px 60px rgb(1 1 6 / 24%);
+}
+.employee-export-dialog::backdrop { background: rgb(1 1 6 / 52%); }
+.employee-export-header, .employee-export-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: clamp(14px, 2.5vw, 24px);
+}
+.employee-export-header h2 { margin: 0; font-size: clamp(1.05rem, 3vw, 1.45rem); }
+.employee-export-header p { margin: 5px 0 0; color: var(--text-muted); font-size: .88rem; }
+.employee-export-footer { justify-content: flex-end; flex-wrap: wrap; }
+.employee-export-table {
+  max-height: min(56dvh, 550px);
+  overflow: auto;
+  border-block: 1px solid var(--border-color);
+}
+.employee-export-table .flat-table { min-width: 930px; }
+.employee-export-table .flat-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px 8px;
+  white-space: nowrap;
+  background: var(--bg-card-subtle);
+}
+.employee-export-table .flat-table td { padding: 7px 8px; }
+.employee-export-table :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 76px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font: inherit;
+}
+.employee-export-table :is(td:nth-child(1), td:nth-child(5)) input { min-width: 150px; }
+.employee-export-table :is(td:nth-child(2), td:nth-child(6)) input { min-width: 125px; }
+.employee-export-dialog :focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+@media (max-width: 760px) {
+  .employee-directory .employee-directory-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
+  .employee-directory-stats > div { padding: 12px; }
+  .employee-directory-stats > div:nth-child(odd) { border-inline-start: 0; }
+  .employee-directory-stats > div:nth-child(n + 3) { border-top: 1px solid var(--border-color); }
+}

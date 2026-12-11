@@ -36,11 +36,11 @@ export function AdminNavigation<T extends string>({ companyName, logoUrl, items,
   }
   function brand(size: number, labels: boolean) {
     return <>
-      <div className="brand-logo-flat" title={companyName}
+      <span className="brand-logo-flat" title={companyName}
         style={{ width: size, height: size, overflow: 'hidden', padding: 0, flexShrink: 0 }}>
-        <img src={logo || '/logo.webp'} alt="" width={size} height={size} decoding="async"
+        <img src={logo || '/brand/castelo-icon-blue.webp'} alt="" width={size} height={size} decoding="async"
           style={{ width: '100%', height: '100%', objectFit: logo ? 'cover' : 'contain' }} />
-      </div>
+      </span>
       {labels && <div style={{ minWidth: 0 }}>
         <div className="brand-text-name" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{companyName}</div>
       </div>}
@@ -61,12 +61,21 @@ export function AdminNavigation<T extends string>({ companyName, logoUrl, items,
     <aside className={`sidebar ${mobileOpen ? 'mobile-open' : ''} ${iconOnly ? 'collapsed' : ''}`}>
       <div className="sidebar-content">
         <div className="brand-section">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: iconOnly ? 'none' : 1 }}>
-            {brand(38, !iconOnly)}
-          </div>
-          <button type="button" className="sidebar-collapse-btn" onClick={toggleCollapsed} title={collapseLabel} aria-label={collapseLabel}>
-            {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
-          </button>
+          {iconOnly ? (
+            <button type="button" className="sidebar-expand-brand" onClick={toggleCollapsed}
+              title={collapseLabel} aria-label={collapseLabel} aria-expanded={false}>
+              {brand(38, false)}
+              <span className="sidebar-expand-icon"><PanelLeftOpen size={18} aria-hidden="true" /></span>
+            </button>
+          ) : <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
+              {brand(38, true)}
+            </div>
+            <button type="button" className="sidebar-collapse-btn" onClick={toggleCollapsed} title={collapseLabel}
+              aria-label={collapseLabel} aria-expanded={true}>
+              <PanelLeftClose size={15} aria-hidden="true" />
+            </button>
+          </>}
           <button type="button" className="sidebar-close-btn" onClick={() => setMobileOpen(false)} aria-label={t("Fechar menu lateral")}><X size={16} /></button>
         </div>
         <nav className="nav-list" aria-label={t("Páginas do painel")}>
@@ -81,9 +90,9 @@ export function AdminNavigation<T extends string>({ companyName, logoUrl, items,
         <button type="button" className="theme-toggle-btn" onClick={onTheme} title={t("Alternar tema")}>
           {!iconOnly && <span>{themeLabel}</span>}{themeIcon}
         </button>
-        <button type="button" className="btn-flat-secondary" onClick={onLogout} title={t("Sair da Firma")}
+        <button type="button" className="btn-flat-secondary" onClick={onLogout} title={t("Sair da empresa")}
           style={{ width: '100%', justifyContent: 'center', gap: 6, fontSize: 12, padding: iconOnly ? '8px' : undefined }}>
-          <LogOut size={14} />{!iconOnly && <span>{t("Sair da Firma")}</span>}
+          <LogOut size={14} />{!iconOnly && <span>{t("Encerrar Sessão")}</span>}
         </button>
       </div>
     </aside>

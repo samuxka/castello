@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { meetsPasswordRequirements, PASSWORD_REQUIREMENTS_MESSAGE } from './passwordPolicy';
 import { isMemberContextUnavailable } from './memberContext';
 import { fetchWithTimeout } from './fetchWithTimeout';
 import {
@@ -44,6 +45,7 @@ import {
   employeeSchema,
   financialRecordSchema,
   inventoryItemSchema,
+  isEmailConfirmationCode,
   loginSchema,
   registerSchema,
   siteTaskSchema,
@@ -394,10 +396,10 @@ function buildMergedPendingOnboardingState(
       userMetadata?.active_sites_count ||
       '',
     primary_goal:
-      (isSameLocalCompany && local?.onboardingAnswers?.primary_goal) ||
-      enrichedCompany.primary_goal ||
-      cloudSettings?.primary_goal ||
-      userMetadata?.primary_goal ||
+      (isSameLocalCompany ? local?.onboardingAnswers?.primary_goal : undefined) ??
+      cloudSettings?.primary_goal ??
+      enrichedCompany.primary_goal ??
+      userMetadata?.primary_goal ??
       '',
   };
 
@@ -451,9 +453,10 @@ function buildMergedPendingOnboardingState(
   return state;
 }
 
+const pendingOnboardingSync = new Map<string, Promise<void>>();
+
 /**
- * Salva imediatamente o progresso do formulário multi-step (localmente e na nuvem),
- * garantindo que ao atualizar a página as respostas marcadas e a etapa atual permaneçam salvas.
+ * Guarda o rascunho localmente e sincroniza as alterações em ordem.
  */
 export async function savePendingOnboardingProgress(
   company: Company,
@@ -493,40 +496,37 @@ export async function savePendingOnboardingProgress(
   } catch {}
 
   if (!supabase) return;
+  const db = supabase;
+  const fields = {
+    industry: state.onboardingAnswers.industry || null,
+    years_active: state.onboardingAnswers.years_active || null,
+    team_size: state.onboardingAnswers.team_size || null,
+    active_sites_count: state.onboardingAnswers.active_sites_count || null,
+    primary_goal: state.onboardingAnswers.primary_goal,
+    onboarding_completed: false,
+    terms_accepted: false,
+    privacy_accepted: false,
+    onboarding_stage: state.stage,
+    onboarding_step_index: state.currentStepIndex,
+  };
+
+  const sync = (pendingOnboardingSync.get(company.id) ?? Promise.resolve()).then(async () => {
+    try {
+      await saveCompanyCloudSettings(company.id, fields);
+    } catch {}
+    try {
+      await db.auth.updateUser({
+        data: { ...fields, company_id: company.id, company_name: company.name },
+      });
+    } catch {}
+  });
+  pendingOnboardingSync.set(company.id, sync);
 
   try {
-    await saveCompanyCloudSettings(company.id, {
-      industry: state.onboardingAnswers.industry || null,
-      years_active: state.onboardingAnswers.years_active || null,
-      team_size: state.onboardingAnswers.team_size || null,
-      active_sites_count: state.onboardingAnswers.active_sites_count || null,
-      primary_goal: state.onboardingAnswers.primary_goal || null,
-      onboarding_completed: false,
-      terms_accepted: false,
-      privacy_accepted: false,
-      onboarding_stage: state.stage,
-      onboarding_step_index: state.currentStepIndex,
-    });
-  } catch {}
-
-  try {
-    await supabase.auth.updateUser({
-      data: {
-        company_id: company.id,
-        company_name: company.name,
-        industry: state.onboardingAnswers.industry || null,
-        years_active: state.onboardingAnswers.years_active || null,
-        team_size: state.onboardingAnswers.team_size || null,
-        active_sites_count: state.onboardingAnswers.active_sites_count || null,
-        primary_goal: state.onboardingAnswers.primary_goal || null,
-        onboarding_completed: false,
-        terms_accepted: false,
-        privacy_accepted: false,
-        onboarding_stage: state.stage,
-        onboarding_step_index: state.currentStepIndex,
-      },
-    });
-  } catch {}
+    await sync;
+  } finally {
+    if (pendingOnboardingSync.get(company.id) === sync) pendingOnboardingSync.delete(company.id);
+  }
 }
 
 /**
@@ -537,6 +537,7 @@ export async function completeCompanyOnboardingAndTerms(
   company: Company,
   onboardingAnswers: OnboardingAnswersMap
 ): Promise<Company> {
+  await pendingOnboardingSync.get(company.id);
   const acceptedAt = new Date().toISOString();
   const cleanAnswers: OnboardingAnswersMap = {
     industry: onboardingAnswers.industry || '',
@@ -601,7 +602,7 @@ export async function completeCompanyOnboardingAndTerms(
       await saveCompanyCloudSettings(company.id, {
         logo_url: mergedCompany.logo_url,
         theme_color: (mergedCompany.theme_color as ThemeColor) || 'azul',
-        theme_mode: (mergedCompany.theme_mode as ThemeMode) || 'dark',
+        theme_mode: (mergedCompany.theme_mode as ThemeMode) || 'light',
         industry: completedFields.industry,
         years_active: completedFields.years_active,
         team_size: completedFields.team_size,
@@ -901,7 +902,7 @@ export async function saveCompanyCloudSettings(
     }
 
     if (merged.theme_color === undefined) merged.theme_color = 'azul';
-    if (merged.theme_mode === undefined) merged.theme_mode = 'dark';
+    if (merged.theme_mode === undefined) merged.theme_mode = 'light';
 
     const payload = {
       id: `settings_${companyId}`,
@@ -1038,10 +1039,10 @@ export async function verifyEmailSignupCodeAndCreateCompany(
   }
 
   const cleanEmail = ownerEmail.trim().toLowerCase();
-  const cleanCode = verificationCode.trim().replace(/\s+/g, '');
+  const cleanCode = verificationCode.trim();
 
-  if (cleanCode.length < 6) {
-    throw new Error('Introduza o código de verificação completo enviado para o seu e-mail.');
+  if (!isEmailConfirmationCode(cleanCode)) {
+    throw new Error('Introduza o código de verificação de 6 dígitos enviado para o seu e-mail.');
   }
 
   // 1. Valida o código OTP de signup no Supabase Auth
@@ -1137,7 +1138,7 @@ export async function verifyEmailSignupCodeAndCreateCompany(
   }
 
   if (error || !data) {
-    throw new Error(error?.message || 'Falha ao criar firma após verificação.');
+    throw new Error(error?.message || 'Falha ao criar a empresa após a verificação.');
   }
 
   const createdCompany: Company = stripSensitiveCompanyFields({
@@ -1146,13 +1147,6 @@ export async function verifyEmailSignupCodeAndCreateCompany(
     terms_accepted: false,
     privacy_accepted: false,
   });
-
-  if (createdCompany.theme_color || createdCompany.theme_mode) {
-    saveTheme(
-      (createdCompany.theme_color as ThemeColor) || 'azul',
-      (createdCompany.theme_mode as ThemeMode) || 'dark'
-    );
-  }
 
   clearPendingEmailVerificationDraft();
   await savePendingOnboardingProgress(createdCompany, {
@@ -1304,7 +1298,7 @@ export async function registerCompany(
   }
 
   if (error || !data) {
-    throw new Error(error?.message || 'Falha ao criar firma.');
+    throw new Error(error?.message || 'Falha ao criar a empresa.');
   }
 
   const createdCompany: Company = stripSensitiveCompanyFields({
@@ -1319,10 +1313,6 @@ export async function registerCompany(
     if (cloudSettings.logo_url && !createdCompany.logo_url) createdCompany.logo_url = cloudSettings.logo_url;
     if (cloudSettings.theme_color && !createdCompany.theme_color) createdCompany.theme_color = cloudSettings.theme_color;
     if (cloudSettings.theme_mode && !createdCompany.theme_mode) createdCompany.theme_mode = cloudSettings.theme_mode;
-  }
-
-  if (createdCompany.theme_color || createdCompany.theme_mode) {
-    saveTheme((createdCompany.theme_color as ThemeColor) || 'azul', (createdCompany.theme_mode as ThemeMode) || 'dark');
   }
 
   // Não chama setActiveCompanySession aqui: a sessão ativa só é gravada após o utilizador
@@ -1413,7 +1403,7 @@ export async function loginCompany(
   }
 
   if (authError || !authData?.user) {
-    throw new Error('E-mail ou senha da firma incorretos.');
+    throw new Error('E-mail ou senha da empresa incorretos.');
   }
 
   const membership=await supabase.rpc('member_context');
@@ -1441,16 +1431,12 @@ export async function loginCompany(
   }
 
   if (!companyData) {
-    throw new Error('Nenhuma firma associada a esta conta foi encontrada.');
+    throw new Error('Nenhuma empresa associada a esta conta foi encontrada.');
   }
 
   // Carrega configurações da nuvem (logo_url, theme_color, theme_mode, onboarding, termos)
   const cloudSettings = await fetchCompanyCloudSettings(companyData.id);
   companyData = applyCloudSettingsToCompany(companyData, cloudSettings, authData.user.user_metadata);
-
-  if (companyData.theme_color || companyData.theme_mode) {
-    saveTheme((companyData.theme_color as ThemeColor) || 'azul', (companyData.theme_mode as ThemeMode) || 'dark');
-  }
 
   // Se o utilizador ainda não concluiu o onboarding e aceite dos termos, mantém-o como pendente
   if (isCompanyOnboardingPending(companyData, cloudSettings, authData.user.user_metadata)) {
@@ -1513,8 +1499,8 @@ export async function updateAccountPassword(newPassword: string): Promise<void> 
   if (!supabase) {
     throw new Error('Serviço de autenticação não configurado.');
   }
-  if (!newPassword || newPassword.length < 6) {
-    throw new Error('A nova senha deve ter no mínimo 6 caracteres.');
+  if (!meetsPasswordRequirements(newPassword)) {
+    throw new Error(PASSWORD_REQUIREMENTS_MESSAGE);
   }
   const { error } = await supabase.auth.updateUser({
     password: newPassword,
@@ -1678,7 +1664,7 @@ export async function registerCompanyForGoogleUser(
   const cleanPhone = phone?.trim() || null;
 
   if (cleanName.length < 2) {
-    throw new Error('Informe o nome da firma (mínimo 2 caracteres).');
+    throw new Error('Informe o nome da empresa (mínimo 2 caracteres).');
   }
   if (cleanTaxId.length < 5) {
     throw new Error('Informe um NIF / Tax ID válido.');
@@ -1755,7 +1741,7 @@ export async function registerCompanyForGoogleUser(
     }
 
     if (insertError) {
-      throw new Error(insertError.message || 'Não foi possível criar a firma.');
+      throw new Error(insertError.message || 'Não foi possível criar a empresa.');
     }
 
     const { data: created, error: selectError } = await supabase
@@ -1773,7 +1759,7 @@ export async function registerCompanyForGoogleUser(
       if (fallbackByEmail) {
         createdCompanyResult = stripSensitiveCompanyFields(fallbackByEmail as unknown as Company);
       } else {
-        throw new Error(selectError?.message || 'Firma criada, mas não foi possível carregar a sessão.');
+        throw new Error(selectError?.message || 'A empresa foi criada, mas não foi possível carregar a sessão.');
       }
     } else {
       createdCompanyResult = stripSensitiveCompanyFields(created as unknown as Company);
@@ -1894,6 +1880,9 @@ export async function changeCompanyPassword(
 ): Promise<void> {
   if (!supabase) {
     throw new Error('Serviço indisponível.');
+  }
+  if (!meetsPasswordRequirements(newPassword)) {
+    throw new Error(PASSWORD_REQUIREMENTS_MESSAGE);
   }
 
   const {
@@ -2944,6 +2933,7 @@ export async function saveEmployee(
         throw new Error(error.message || 'Falha ao atualizar colaborador.');
       }
       if (data) {
+        invalidateCache('employees');
         const localAvatars = getLocalAvatars();
         return {
           ...(data as EmployeeProfile),
@@ -4396,7 +4386,7 @@ const THEME_MODE_KEY = 'castello_theme_mode';
 
 export function getSavedTheme(): { color: ThemeColor; mode: ThemeMode } {
   const savedColor = (localStorage.getItem(THEME_COLOR_KEY) as ThemeColor) || 'azul';
-  const savedMode = (localStorage.getItem(THEME_MODE_KEY) as ThemeMode) || 'dark';
+  const savedMode = localStorage.getItem(THEME_MODE_KEY) === 'dark' ? 'dark' : 'light';
   return { color: savedColor, mode: savedMode };
 }
 
@@ -4404,18 +4394,6 @@ export function saveTheme(color: ThemeColor, mode: ThemeMode): void {
   localStorage.setItem(THEME_COLOR_KEY, color);
   localStorage.setItem(THEME_MODE_KEY, mode);
   applyTheme(color, mode);
-
-  const session = getActiveCompanySession();
-  if (session?.id) {
-    session.theme_color = color;
-    session.theme_mode = mode;
-    setActiveCompanySession(session);
-    saveCompanyCloudSettings(session.id, {
-      logo_url: session.logo_url,
-      theme_color: color,
-      theme_mode: mode,
-    }).catch(() => {});
-  }
 }
 
 export function applyTheme(color: ThemeColor, mode: ThemeMode): void {

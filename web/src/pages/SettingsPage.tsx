@@ -24,7 +24,6 @@ import {
   changeCompanyPassword,
   deleteCompanyAccount,
   getSavedTheme,
-  saveTheme,
   supabase,
   updateCompanyProfile,
 } from '../lib/supabase';
@@ -34,6 +33,9 @@ import { IMAGE_MIME_TYPES, validateUploadFile } from '../lib/urlSafety';
 import { AccessSettings } from './AccessSettings';
 import { useMember } from '../lib/access';
 import { SettingsTabs } from '../components/SettingsTabs';
+import { GoogleConnection, hasPendingGoogleConnection } from '../components/GoogleConnection';
+import { PasswordStrength } from '../components/PasswordStrength';
+import { meetsPasswordRequirements, PASSWORD_REQUIREMENTS_MESSAGE } from '../lib/passwordPolicy';
 import { LanguageSelect, useLanguage } from '../context/LanguageContext';
 
 const settingsTabs = [
@@ -46,6 +48,8 @@ type SettingsTab = typeof settingsTabs[number]['id'];
 
 interface SettingsPageProps {
   company: Company;
+  themeMode: ThemeMode;
+  onThemeModeChange: (mode: ThemeMode) => Promise<void>;
   onCompanyUpdated: (updated: Company) => void;
   onAccountDeleted: () => void;
   showNotice: (msg: string) => void;
@@ -88,13 +92,15 @@ const ONBOARDING_LABELS: Record<string, Record<string, string>> = {
 
 export function SettingsPage({
   company,
+  themeMode,
+  onThemeModeChange,
   onCompanyUpdated,
   onAccountDeleted,
   showNotice,
 }: SettingsPageProps) {
   const member = useMember();
   const { t } = useLanguage();
-  const [selectedTab, setSelectedTab] = useState<SettingsTab>('empresa');
+  const [selectedTab, setSelectedTab] = useState<SettingsTab>(() => hasPendingGoogleConnection() ? 'seguranca' : 'empresa');
   const canManageAccess = member?.role === 'patrao' && member.active;
   const availableTabs = settingsTabs.filter(tab => tab.id !== 'acessos' || canManageAccess);
   const activeTab = availableTabs.some(tab => tab.id === selectedTab) ? selectedTab : 'empresa';
@@ -143,7 +149,7 @@ export function SettingsPage({
 
   // Temas Visuais (Azul, Vermelho, Verde, Amarelo, Laranja - Claro / Escuro)
   const [themeColor, setThemeColor] = useState<ThemeColor>(() => (company.theme_color as ThemeColor) || getSavedTheme().color);
-  const [themeMode, setThemeMode] = useState<ThemeMode>(() => (company.theme_mode as ThemeMode) || getSavedTheme().mode);
+  const [savingThemeMode, setSavingThemeMode] = useState(false);
 
   const THEMES_LIST: { id: ThemeColor; name: string; lightHex: string; darkHex: string; desc: string }[] = [
     { id: 'azul', name: 'Azul', lightHex: '#2563eb', darkHex: '#3b82f6', desc: 'Corporativo Castello' },
@@ -155,11 +161,9 @@ export function SettingsPage({
 
   const handleApplyColor = async (color: ThemeColor) => {
     setThemeColor(color);
-    saveTheme(color, themeMode);
     try {
       const updated = await updateCompanyProfile(company.id, {
         theme_color: color,
-        theme_mode: themeMode,
       });
       onCompanyUpdated(updated);
     } catch (e) {
@@ -169,18 +173,13 @@ export function SettingsPage({
   };
 
   const handleApplyMode = async (mode: ThemeMode) => {
-    setThemeMode(mode);
-    saveTheme(themeColor, mode);
+    if (savingThemeMode || mode === themeMode) return;
+    setSavingThemeMode(true);
     try {
-      const updated = await updateCompanyProfile(company.id, {
-        theme_color: themeColor,
-        theme_mode: mode,
-      });
-      onCompanyUpdated(updated);
-    } catch (e) {
-      console.warn('Erro ao sincronizar modo do tema:', e);
+      await onThemeModeChange(mode);
+    } finally {
+      setSavingThemeMode(false);
     }
-    showNotice(`Modo ${mode === 'dark' ? 'Escuro' : 'Claro'} ativado e sincronizado!`);
   };
 
   // Exclusão
@@ -219,7 +218,6 @@ export function SettingsPage({
           const updated = await updateCompanyProfile(company.id, {
             logo_url: cdnUrl,
             theme_color: themeColor,
-            theme_mode: themeMode,
           });
           onCompanyUpdated(updated);
           showNotice('Logotipo atualizado e sincronizado na nuvem com sucesso!');
@@ -264,7 +262,6 @@ export function SettingsPage({
         tax_id: taxId.trim() || null,
         logo_url: logoUrl || null,
         theme_color: themeColor,
-        theme_mode: themeMode,
       });
 
       onCompanyUpdated(updated);
@@ -282,8 +279,8 @@ export function SettingsPage({
     if (passwordVerification === 'required') return;
     setPasswordError('');
 
-    if (newPassword.length < 6) {
-      setPasswordError('A senha deve ter pelo menos 6 caracteres');
+    if (!meetsPasswordRequirements(newPassword)) {
+      setPasswordError(PASSWORD_REQUIREMENTS_MESSAGE);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -631,6 +628,8 @@ export function SettingsPage({
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <button
                 type="button"
+                disabled={savingThemeMode}
+                aria-pressed={themeMode === 'dark'}
                 onClick={() => handleApplyMode('dark')}
                 style={{
                   padding: '14px 16px',
@@ -655,6 +654,8 @@ export function SettingsPage({
 
               <button
                 type="button"
+                disabled={savingThemeMode}
+                aria-pressed={themeMode === 'light'}
                 onClick={() => handleApplyMode('light')}
                 style={{
                   padding: '14px 16px',
@@ -745,6 +746,7 @@ export function SettingsPage({
       </section>
       <section id="settings-panel-seguranca" role="tabpanel" aria-labelledby="settings-tab-seguranca"
         className="settings-content settings-content--stacked" hidden={activeTab !== 'seguranca'}>
+        {activeTab === 'seguranca' && <GoogleConnection />}
         {/* BLOCO 3: MUDAR SENHA */}
         <div
           style={{
@@ -796,8 +798,7 @@ export function SettingsPage({
                       type="password"
                       autoComplete="new-password"
                       required
-                      minLength={6}
-                      placeholder={t("Mínimo de 6 caracteres")}
+                    aria-describedby="settings-password-strength"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       style={{ padding: '10px 14px' }}
@@ -818,6 +819,7 @@ export function SettingsPage({
                     />
                   </div>
                 </div>
+                <PasswordStrength id="settings-password-strength" password={newPassword} />
                 {passwordVerification && (
                   <div className="flat-form-group">
                     <p role="status">{t(passwordVerification === 'code-sent'
@@ -930,6 +932,9 @@ export function SettingsPage({
 
             <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 10, lineHeight: 1.5 }}>
               {t('Essa ação não pode ser desfeita. Para confirmar a exclusão da conta de {company}, digite EXCLUIR.', { company: company.name })}
+            </p>
+            <p style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+              {t('Seu login também será excluído se você não tiver vínculo com outra empresa.')}
             </p>
 
             <div style={{ marginTop: 14, marginBottom: 18 }}>

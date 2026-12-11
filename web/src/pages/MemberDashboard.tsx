@@ -4,6 +4,7 @@ import { Bell, Boxes, Building2, Calendar, Clock, DollarSign, Truck, User, Users
 import { AdminNavigation } from '../components/AdminNavigation';
 import { AdminTopbar, usePanelIdentity } from '../components/AdminTopbar';
 import { SettingsTabs } from '../components/SettingsTabs';
+import { GoogleConnection, hasPendingGoogleConnection } from '../components/GoogleConnection';
 import { UserProfilePage } from './UserProfilePage';
 import './memberWorkspace.css';
 import { normalizeSearch, type SearchResult } from '../lib/globalSearch';
@@ -67,7 +68,7 @@ export function PersonalPreferences({profileId,onChange,themeRevision}:{profileI
   function apply(p:Prefs){setPrefs(p);document.documentElement.dataset.theme=p.theme;window.dispatchEvent(new CustomEvent('castello-personal-theme',{detail:p.theme}));onChange?.(p)}
   useEffect(()=>{let active=true;void client().from('user_preferences').select('theme,compact,notifications').eq('profile_id',profileId).maybeSingle().then(({data,error})=>{
     if(!active)return;if(error){setError(error.message);return}
-    apply(data||{theme:document.documentElement.dataset.theme==='light'?'light':'dark',compact:false,notifications:true});
+    apply(data||{theme:'light',compact:false,notifications:true});
   });return ()=>{active=false}},[profileId,themeRevision]);
   async function save(next:Prefs){const {error}=await client().from('user_preferences').upsert({profile_id:profileId,...next});if(error)setError(error.message);else apply(next)}
   return <details><summary>{t("Preferências pessoais")}</summary>{prefs&&<div className="access-actions">
@@ -79,7 +80,7 @@ export function PersonalPreferences({profileId,onChange,themeRevision}:{profileI
 export function MemberDashboard({member}:{member:Member}){
   const { t } = useLanguage();
   const identity = usePanelIdentity(member.name, member.email, member.phone);
-  const [profilePage, setProfilePage] = useState(false);
+  const [profilePage, setProfilePage] = useState(hasPendingGoogleConnection);
   const [modules,setModules]=useState<AccessModule[]>([]),[selected,select]=useState(''),[error,setError]=useState('');
   const [loadingPages, setLoadingPages] = useState(true);
   const [hit, setHit] = useState<ModuleHit | null>(null);
@@ -87,7 +88,8 @@ export function MemberDashboard({member}:{member:Member}){
   const [index, setIndex] = useState<SearchResult[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchRevision, refreshSearch] = useState(0);
-  const [prefs,setPrefs]=useState<Prefs>({theme:'dark',compact:false,notifications:true});
+  const [prefs,setPrefs]=useState<Prefs>({theme:'light',compact:false,notifications:true});
+  useEffect(() => { document.documentElement.dataset.theme = prefs.theme; }, [prefs.theme]);
   const [themeRevision,refreshTheme]=useState(0);
   useEffect(() => {
     let active = true;
@@ -169,6 +171,7 @@ export function MemberDashboard({member}:{member:Member}){
             <PersonalPreferences profileId={member.id} onChange={setPrefs} themeRevision={themeRevision} />
           <LanguageSelect />
           </div>
+          {profilePage && <GoogleConnection />}
         </div>
         {error && <p role="status">{error}</p>}
         {!profilePage && <>

@@ -1,0 +1,32 @@
+.job-title-autocomplete input { width: 100%; }
+.job-title-options {
+  display: grid;
+  margin-top: 6px;
+  max-height: 132px;
+  overflow: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-card);
+}
+.job-title-options button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  font-size: .85rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.job-title-options button + button { border-top: 1px solid var(--border-color); }
+.job-title-options button:hover, .job-title-options button:focus-visible { background: var(--bg-card-subtle); }
+.job-title-options button:focus-visible { outline-offset: -2px; }
+.job-title-options .job-title-add { color: var(--primary); }
+.job-title-options svg { flex: none; }

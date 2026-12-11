@@ -199,12 +199,12 @@ export function AdminTopbar({ title, identity, results, onSearchOpen, loading, o
       <button type="button" className="admin-topbar-user" ref={profileTrigger}
         aria-label={identity.name + ' · ' + t('Menu da conta')} aria-expanded={profileOpen} aria-controls={profileOpen ? profileMenuId : undefined}
         disabled={!hasAccountMenu} onClick={event => setProfileOpen(event.detail && window.matchMedia('(hover: hover)').matches ? true : !profileOpen)}>
-        <span title={identity.name}>{identity.name}</span>
         <span className="admin-topbar-avatar" aria-hidden="true">
           {identity.avatar && brokenAvatar !== identity.avatar
             ? <img src={identity.avatar} alt="" referrerPolicy="no-referrer" onError={() => setBrokenAvatar(identity.avatar)} />
             : identity.name.slice(0, 1).toUpperCase()}
         </span>
+        <span className="admin-topbar-user-name" title={identity.name}>{identity.name}</span>
         {hasAccountMenu && <ChevronDown className="admin-profile-chevron" size={14} aria-hidden="true" />}
       </button>
       {profileOpen && hasAccountMenu && <div className="admin-profile-dropdown" id={profileMenuId}>

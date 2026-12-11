@@ -3,7 +3,10 @@ import {client,Member,MemberContext,rpc} from '../lib/access';
 import {supabase,invalidateCache} from '../lib/supabase';
 import {isMemberContextUnavailable} from '../lib/memberContext';
 import {TurnstileWidget} from '../components/TurnstileWidget';
+import { PasswordStrength } from '../components/PasswordStrength';
+import { meetsPasswordRequirements, PASSWORD_REQUIREMENTS_MESSAGE } from '../lib/passwordPolicy';
 import {verifyTurnstileToken} from '../lib/turnstile';
+import {EMAIL_CONFIRMATION_CODE_LENGTH,isEmailConfirmationCode} from '../lib/validation';
 import {MemberDashboard} from './MemberDashboard';
 import { LanguageProvider, useLanguage } from '../context/LanguageContext';
 import { DialogProvider } from '../context/DialogContext';
@@ -33,9 +36,16 @@ function Invitation({token}:{token:string}) {
         sessionStorage.removeItem(inviteKey);location.replace('/');return;
       }
       if(pendingCode){
-        const result=await client().auth.verifyOtp({email,token:code.trim(),type:'email'});
+        if(!isEmailConfirmationCode(code)){
+          setMessage(t('Introduza o código de verificação de 6 dígitos enviado para o seu e-mail.'));
+          return;
+        }
+        const result=await client().auth.verifyOtp({email,token:code,type:'email'});
         if(result.error)throw result.error;
         setPendingCode(false);return;
+      }
+      if(signup && !meetsPasswordRequirements(password)){
+        setMessage(t(PASSWORD_REQUIREMENTS_MESSAGE));return;
       }
       await verifyTurnstileToken(challenge,signup?'signup':'login');
       const auth=client().auth;
@@ -46,12 +56,14 @@ function Invitation({token}:{token:string}) {
   }
   return <main className="access-panel access-login"><h1>{t("Convite para o Castello")}</h1><form onSubmit={submit}>
     {identity?<><p>Você está conectado como {identity}.</p><button type="button" onClick={()=>client().auth.signOut()}>{t("Trocar de conta")}</button></>:
-    pendingCode?<label>Código enviado a {email}<input required autoComplete="one-time-code" value={code} onChange={e=>setCode(e.target.value)}/></label>:
+    pendingCode?<label>{t('Código de 6 dígitos enviado a {email}', {email})}<input type="text" required inputMode="numeric" autoComplete="one-time-code" maxLength={EMAIL_CONFIRMATION_CODE_LENGTH} value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g, ''))}/></label>:
     <><label>{t("E-mail convidado")}<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
-    <label>{t("Senha")}<input type="password" required minLength={signup?8:1} value={password} onChange={e=>setPassword(e.target.value)}/></label>
+    <label>{t("Senha")}<input type="password" required autoComplete={signup?'new-password':'current-password'}
+      aria-describedby={signup?'invitation-password-strength':undefined} value={password} onChange={e=>setPassword(e.target.value)}/></label>
+    {signup && <PasswordStrength id="invitation-password-strength" password={password}/>}
     <TurnstileWidget key={String(signup)} action={signup?'signup':'login'} onTokenChange={setChallenge} resetSignal={reset}/>
     <button type="button" onClick={()=>{setSignup(!signup);setChallenge('')}}>{signup?t("Já tenho conta"):t("Criar minha conta")}</button></>}
-    <button disabled={busy}>{identity?t("Aceitar convite"):pendingCode?t("Confirmar e-mail"):signup?t("Cadastrar"):t("Entrar")}</button>
+    <button disabled={busy || (!identity && pendingCode && !isEmailConfirmationCode(code))}>{identity?t("Aceitar convite"):pendingCode?t("Confirmar e-mail"):signup?t("Cadastrar"):t("Entrar")}</button>
     <span role="status">{message}</span></form>
     <button onClick={()=>{sessionStorage.removeItem(inviteKey);location.replace('/')}}>{t("Sair do convite")}</button></main>;
 }

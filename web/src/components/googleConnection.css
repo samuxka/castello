@@ -1,0 +1,17 @@
+.google-connection {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding: 20px 24px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-card);
+}
+.google-connection h2 { margin: 0 0 4px; font-size: 1.05rem; }
+.google-connection p { margin: 4px 0 0; color: var(--text-muted); font-size: .88rem; }
+.google-connection [role='alert'] { color: var(--danger); }
+.google-connection-button,
+.google-connection-status { display: inline-flex; align-items: center; gap: 7px; }
+.google-connection-status { color: var(--success); font-size: .88rem; }

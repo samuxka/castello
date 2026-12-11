@@ -18,10 +18,10 @@ import {
   Hammer,
   HardHat,
   Home,
-  KeyRound,
   Landmark,
   Layers,
   LucideIcon,
+  Mail,
   MailCheck,
   MapPin,
   Paintbrush,
@@ -59,9 +59,11 @@ import {
   verifyEmailSignupCodeAndCreateCompany,
 } from '../lib/supabase';
 import { Company } from '../types';
-import { loginSchema, registerSchema, validateWithZod } from '../lib/validation';
+import { EMAIL_CONFIRMATION_CODE_LENGTH, isEmailConfirmationCode, loginSchema, registerSchema, validateWithZod } from '../lib/validation';
 import { verifyTurnstileToken } from '../lib/turnstile';
 import { TurnstileWidget } from './TurnstileWidget';
+import { PasswordStrength } from './PasswordStrength';
+import { BrandSignature } from './BrandSignature';
 import './companyRegistration.css';
 
 interface AuthModalProps {
@@ -89,7 +91,7 @@ const ONBOARDING_STEPS: OnboardingStep[] = [
   {
     id: 'step-industry',
     field: 'industry',
-    title: 'Qual é a principal área de atuação da sua firma?',
+    title: 'Qual é a principal área de atuação da sua empresa?',
     subtitle: 'Selecione a categoria que melhor descreve os projetos e obras da sua empresa.',
     options: [
       {
@@ -133,14 +135,14 @@ const ONBOARDING_STEPS: OnboardingStep[] = [
   {
     id: 'step-years',
     field: 'years_active',
-    title: 'Há quantos anos a firma atua no mercado?',
+    title: 'Há quantos anos a empresa atua no mercado?',
     subtitle: 'Isto ajuda-nos a calibrar as métricas e relatórios financeiros da sua organização.',
     options: [
       {
         id: 'menos_1_ano',
         Icon: Rocket,
         title: 'Menos de 1 ano',
-        description: 'Firma recente ou em arranque acelerado de atividade.',
+        description: 'Empresa recente ou em arranque acelerado de atividade.',
       },
       {
         id: '1_a_3_anos',
@@ -152,7 +154,7 @@ const ONBOARDING_STEPS: OnboardingStep[] = [
         id: '4_a_10_anos',
         Icon: Landmark,
         title: '4 a 10 anos',
-        description: 'Firma sólida, estabelecida e com carteira estável de clientes.',
+        description: 'Empresa sólida, estabelecida e com carteira estável de clientes.',
       },
       {
         id: 'mais_10_anos',
@@ -165,7 +167,7 @@ const ONBOARDING_STEPS: OnboardingStep[] = [
   {
     id: 'step-team',
     field: 'team_size',
-    title: 'Quantos funcionários e colaboradores tem a firma?',
+    title: 'Quantos funcionários e colaboradores tem a empresa?',
     subtitle: 'Poderá adicionar colaboradores e configurar as respetivas equipas a qualquer momento.',
     options: [
       {
@@ -229,8 +231,8 @@ const ONBOARDING_STEPS: OnboardingStep[] = [
   {
     id: 'step-goal',
     field: 'primary_goal',
-    title: 'Qual é o principal desafio que quer resolver no Castello?',
-    subtitle: 'Vamos destacar os módulos e ferramentas mais relevantes para a sua firma.',
+    title: 'Quais são as prioridades de gestão da sua empresa?',
+    subtitle: 'Selecione uma ou mais opções.',
     options: [
       {
         id: 'ponto_e_presencas',
@@ -414,6 +416,59 @@ const CountryFlagSvg: React.FC<{ iso: string }> = ({ iso }) => {
   }
 };
 
+function RegistrationCountrySelect({ selected, onSelect }: {
+  selected: PhoneCountryOption;
+  onSelect: (country: PhoneCountryOption) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function closeOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !container.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, [open]);
+
+  function close() {
+    trigger.current?.focus();
+    setOpen(false);
+  }
+
+  return <div ref={container} className="registration-country"
+    onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    }}
+    onKeyDown={event => {
+      if (open && event.key === 'Escape') {
+        event.preventDefault();
+        close();
+      }
+    }}>
+    <button ref={trigger} type="button" className="registration-country-trigger"
+      aria-label={`Indicativo do país: ${selected.name} (${selected.dialCode})`}
+      aria-expanded={open} aria-controls={open ? 'registration-country-options' : undefined}
+      onClick={() => setOpen(previous => !previous)}>
+      <span aria-hidden="true"><CountryFlagSvg iso={selected.iso} /></span>
+      <span>{selected.dialCode}</span>
+      <ChevronDown size={14} aria-hidden="true" />
+    </button>
+    {open && <ul id="registration-country-options" className="registration-country-options" aria-label="Indicativos dos países">
+      {PHONE_COUNTRIES.map(country => <li key={country.iso}>
+        <button type="button" aria-current={country.iso === selected.iso ? true : undefined}
+          onClick={() => { onSelect(country); close(); }}>
+          <span aria-hidden="true"><CountryFlagSvg iso={country.iso} /></span>
+          <span>{country.name}</span>
+          <small>{country.dialCode}</small>
+        </button>
+      </li>)}
+    </ul>}
+  </div>;
+}
+
 export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
   const { t } = useLanguage();
   const initialOnboardingDraft = getLocalPendingOnboardingState();
@@ -464,6 +519,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
 
   // Email verification code states (para registo com e-mail/senha)
   const [verificationCode, setVerificationCode] = useState('');
+  const verificationInput = useRef<HTMLInputElement>(null);
+  const canVerifyEmail = isEmailConfirmationCode(verificationCode) && !loading;
   const [resendingCode, setResendingCode] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [resendSuccessMsg, setResendSuccessMsg] = useState<string | null>(null);
@@ -540,7 +597,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
         return;
       }
 
-      // Verifica novamente se o retorno do Google encontrou uma firma com onboarding pendente
+      // Verifica novamente se o retorno do Google encontrou uma empresa com onboarding pendente
       const googlePendingOnboarding = await restorePendingOnboardingSession();
       if (!mounted) return;
       if (googlePendingOnboarding && googlePendingOnboarding.company) {
@@ -616,7 +673,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
       setCurrentStepIndex(0);
       setAuthStage('onboarding');
     } catch (err: any) {
-      setErrorMsg(err.message || 'Não foi possível guardar os dados da firma.');
+      setErrorMsg(err.message || 'Não foi possível guardar os dados da empresa.');
     } finally {
       setLoading(false);
     }
@@ -684,7 +741,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
         }
         onSuccess(logged);
       } catch (err: any) {
-        setErrorMsg(err.message || 'Falha na autenticação da firma.');
+        setErrorMsg(err.message || 'Falha na autenticação da empresa.');
       } finally {
         setTurnstileResetSignal((prev) => prev + 1);
         setLoading(false);
@@ -733,7 +790,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
         setAuthStage('verify-email');
       } catch (err: any) {
         isManualAuthFlowRef.current = false;
-        setErrorMsg(err.message || 'Falha no registo da firma.');
+        setErrorMsg(err.message || 'Falha no registo da empresa.');
       } finally {
         setTurnstileResetSignal((prev) => prev + 1);
         setLoading(false);
@@ -743,12 +800,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
 
   const handleVerifyEmailCodeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || resendingCode) return;
     setErrorMsg(null);
     setResendSuccessMsg(null);
 
-    const cleanCode = verificationCode.trim().replace(/\s+/g, '');
-    if (cleanCode.length < 6) {
-      setErrorMsg('Introduza o código de verificação enviado para o seu e-mail.');
+    if (!isEmailConfirmationCode(verificationCode)) {
+      setErrorMsg(t('Introduza o código de verificação de 6 dígitos enviado para o seu e-mail.'));
       return;
     }
 
@@ -758,7 +815,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
         companyName,
         email,
         password,
-        cleanCode,
+        verificationCode,
         fullFormattedPhone,
         taxId
       );
@@ -775,14 +832,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
   };
 
   const handleResendVerificationCode = async () => {
-    if (resendCooldown > 0 || resendingCode) return;
+    if (resendCooldown > 0 || resendingCode || loading) return;
     setErrorMsg(null);
     setResendSuccessMsg(null);
     setResendingCode(true);
     try {
       await resendEmailSignupCode(email);
-      setResendSuccessMsg('Enviámos um novo código de verificação para o seu e-mail.');
+      setVerificationCode('');
+      setResendSuccessMsg(t('Enviámos um novo código para o seu e-mail.'));
       setResendCooldown(60);
+      verificationInput.current?.focus();
     } catch (err: any) {
       setErrorMsg(err.message || 'Não foi possível reenviar o código neste momento.');
     } finally {
@@ -790,15 +849,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
     }
   };
 
+  const handleCorrectEmail = () => {
+    clearPendingEmailVerificationDraft();
+    isManualAuthFlowRef.current = false;
+    setErrorMsg(null);
+    setResendSuccessMsg(null);
+    setAuthStage('auth');
+  };
+
   // Multi-step Onboarding
   const currentStep = ONBOARDING_STEPS[currentStepIndex];
-  const selectedOptionForCurrentStep = currentStep ? onboardingAnswers[currentStep.field] : '';
+  const isMultipleChoice = currentStep?.field === 'primary_goal';
+  const answer = currentStep ? onboardingAnswers[currentStep.field] : '';
+  const selectedOptions = isMultipleChoice ? answer.split(',').filter(Boolean) : answer ? [answer] : [];
 
-  const handleSelectOption = (optionId: string) => {
+  const handleSelectOption = (optionId: string, checked: boolean) => {
     if (!currentStep) return;
+    // Keep using the text field. A single ID remains identical to older answers.
+    const nextAnswer = isMultipleChoice
+      ? currentStep.options.filter(option => option.id === optionId ? checked : selectedOptions.includes(option.id))
+        .map(option => option.id).join(',')
+      : optionId;
     const nextAnswers: OnboardingAnswersMap = {
       ...onboardingAnswers,
-      [currentStep.field]: optionId,
+      [currentStep.field]: nextAnswer,
     };
     setOnboardingAnswers(nextAnswers);
     if (pendingCompany) {
@@ -813,7 +887,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
   };
 
   const handleNextStep = () => {
-    if (!selectedOptionForCurrentStep) return;
+    if (!selectedOptions.length) return;
     if (currentStepIndex < ONBOARDING_STEPS.length - 1) {
       const nextStep = currentStepIndex + 1;
       setCurrentStepIndex(nextStep);
@@ -906,7 +980,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
     try {
       const companyToComplete = pendingCompany || getLocalPendingOnboardingState()?.company || null;
       if (!companyToComplete) {
-        throw new Error('Não foi possível localizar os dados da firma. Atualize a página e tente novamente.');
+        throw new Error('Não foi possível localizar os dados da empresa. Atualize a página e tente novamente.');
       }
       const finalCompany = await completeCompanyOnboardingAndTerms(
         companyToComplete,
@@ -937,7 +1011,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
     return <main className="registration-page" ref={registrationPage}>
       <div className="registration-shell">
         <aside className="registration-sidebar">
-          <div className="registration-brand"><img src="/logo.webp" width="38" height="38" alt="" /><span>Castello</span></div>
+          <div className="registration-brand"><BrandSignature variant="white" /></div>
           <nav className="registration-steps" aria-label="Etapas do cadastro">
             <ol>
               {stepLabels.map((label, index) => <li key={label} aria-current={index === step ? 'step' : undefined}
@@ -990,19 +1064,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
                 {fieldErrors.taxId && <small id="registration-nif-error">{fieldErrors.taxId}</small>}
               </div>
               <div className="registration-field">
-                <label htmlFor="registration-phone">Telefone / WhatsApp <span className="registration-optional">opcional</span></label>
+                <label htmlFor="registration-phone">Telefone<span className="registration-optional">opcional</span></label>
                 <div className="registration-phone">
-                  <select aria-label="Indicativo do país" value={selectedCountry.iso} onChange={event => {
-                    const country = PHONE_COUNTRIES.find(option => option.iso === event.target.value);
-                    if (country) {
-                      setSelectedCountry(country);
-                      setPhoneDigits(value => value.slice(0, country.maxDigits));
-                    }
-                  }}>
-                    {PHONE_COUNTRIES.map(country => <option key={country.iso} value={country.iso}>
-                      {country.iso} {country.dialCode} — {country.name}
-                    </option>)}
-                  </select>
+                  <RegistrationCountrySelect selected={selectedCountry} onSelect={country => {
+                    setSelectedCountry(country);
+                    setPhoneDigits(value => value.slice(0, country.maxDigits));
+                  }} />
                   <input id="registration-phone" type="tel" inputMode="numeric" autoComplete="tel-national"
                     placeholder={selectedCountry.placeholder} maxLength={selectedCountry.maxDigits} value={phoneDigits}
                     onChange={event => setPhoneDigits(event.target.value.replace(/\D/g, '').slice(0, selectedCountry.maxDigits))} />
@@ -1023,8 +1090,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
             <fieldset key={currentStep.id} className="registration-options" aria-labelledby="registration-title">
               {currentStep.options.map(({ id, Icon: OptionIcon, title, description }) =>
                 <label key={id} className="registration-option">
-                  <input type="radio" name={currentStep.field} value={id}
-                    checked={selectedOptionForCurrentStep === id} onChange={() => handleSelectOption(id)} />
+                  <input type={isMultipleChoice ? 'checkbox' : 'radio'} name={currentStep.field} value={id}
+                    checked={selectedOptions.includes(id)} onChange={event => handleSelectOption(id, event.target.checked)} />
                   <span className="registration-option-icon"><OptionIcon size={19} aria-hidden="true" /></span>
                   <span className="registration-option-text"><strong>{title}</strong><small>{description}</small></span>
                 </label>)}
@@ -1033,7 +1100,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
               <button type="button" className="registration-secondary" onClick={handlePrevStep} disabled={currentStepIndex === 0 && !pendingGoogleUser}>
                 <ArrowLeft size={17} aria-hidden="true" /> Voltar
               </button>
-              <button type="submit" className="registration-primary" disabled={!selectedOptionForCurrentStep}>
+              <button type="submit" className="registration-primary" disabled={!selectedOptions.length}>
                 {currentStepIndex === ONBOARDING_STEPS.length - 1 ? 'Rever termos' : 'Continuar'} <ArrowRight size={17} aria-hidden="true" />
               </button>
             </footer>
@@ -1044,10 +1111,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
             <details className="registration-legal">
               <summary>Resumo dos termos e da privacidade</summary>
               <div className="registration-legal-copy">
-                <h2>Isolamento multi-firma e confidencialidade</h2>
+                <h2>Isolamento entre empresas e confidencialidade</h2>
                 <p>A sua organização opera num ambiente com isolamento lógico estrito. Todas as informações de obras, transações financeiras, frotas e equipas são encriptadas e inacessíveis a qualquer outra entidade.</p>
                 <h2>Proteção de dados de colaboradores e RGPD</h2>
-                <p>Os registos de assiduidade, fotografias de serviço e coordenadas GPS de início e fim de jornada destinam-se exclusivamente à gestão operacional da firma e validação de ponto laboral, em estrita conformidade com a legislação europeia de proteção de dados.</p>
+                <p>Os registos de assiduidade, fotografias de serviço e coordenadas GPS de início e fim de jornada destinam-se exclusivamente à gestão operacional da empresa e validação de ponto laboral, em estrita conformidade com a legislação europeia de proteção de dados.</p>
                 <h2>Segurança da informação e cópias de segurança</h2>
                 <p>O Castello implementa autenticação segura, retenção redundante em nuvem e rastreabilidade de auditoria para proteger o histórico de dados contra perdas ou acessos indevidos.</p>
                 <h2>Licenciamento e disponibilidade</h2>
@@ -1063,7 +1130,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
               </div>
               <div className="registration-consent">
                 <label><input type="checkbox" checked={acceptPrivacy} onChange={event => handleToggleAcceptPrivacy(event.target.checked)} />
-                  <span>Aceito a Política de Privacidade e autorizo o tratamento de dados operacionais da firma e dos colaboradores para fins de gestão de obras.</span>
+                  <span>Aceito a Política de Privacidade e autorizo o tratamento de dados operacionais da empresa e dos colaboradores para fins de gestão de obras.</span>
                 </label>
                 <a href="/privacidade" target="_blank" rel="noopener noreferrer">Ler Política de Privacidade ↗</a>
               </div>
@@ -1080,6 +1147,91 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
         </section>
       </div>
     </main>;
+  }
+
+  if (stage === 'verify-email') {
+    return (
+      <main className="registration-page email-confirmation">
+        <div className="registration-shell email-confirmation-shell">
+          <aside className="registration-sidebar email-confirmation-sidebar">
+            <div className="registration-brand"><BrandSignature variant="white" /></div>
+            <nav className="registration-steps email-confirmation-steps" aria-label={t('Etapas do cadastro')}>
+              <ol>
+                <li className="registration-step-done">
+                  <span className="registration-step-number"><Check size={14} aria-hidden="true" /></span>
+                  {t('Dados da conta')}
+                </li>
+                <li aria-current="step">
+                  <span className="registration-step-number" aria-hidden="true">2</span>
+                  {t('Confirmar e-mail')}
+                </li>
+                <li>
+                  <span className="registration-step-number" aria-hidden="true">3</span>
+                  {t('Configurar a empresa')}
+                </li>
+              </ol>
+            </nav>
+          </aside>
+          <section className="registration-content email-confirmation-content" aria-labelledby="email-confirmation-title">
+            <header className="registration-header email-confirmation-header">
+              <div className="registration-icon"><MailCheck size={25} aria-hidden="true" /></div>
+              <h1 id="email-confirmation-title">{t('Confirme o seu e-mail')}</h1>
+              <p>{t('Introduza o código de 6 dígitos para continuar o cadastro.')}</p>
+            </header>
+
+            <div className="registration-account email-confirmation-recipient">
+              <Mail size={18} aria-hidden="true" />
+              <div>
+                <small>{t('Código enviado para')}</small>
+                <strong>{email.trim().toLowerCase()}</strong>
+              </div>
+              <button type="button" className="registration-text-button" onClick={handleCorrectEmail} disabled={loading || resendingCode}>
+                {t('Corrigir e-mail')}
+              </button>
+            </div>
+
+            <form className="email-confirmation-form" onSubmit={handleVerifyEmailCodeSubmit} noValidate aria-busy={loading}>
+              <label htmlFor="signup-confirmation-code">{t('Código de verificação')}</label>
+              <div className="email-confirmation-code">
+                <input ref={verificationInput} id="signup-confirmation-code" type="text" inputMode="numeric"
+                  autoComplete="one-time-code" autoFocus maxLength={EMAIL_CONFIRMATION_CODE_LENGTH} required
+                  aria-describedby={errorMsg ? 'email-confirmation-error' : undefined}
+                  value={verificationCode} onChange={(event) => setVerificationCode(event.target.value.replace(/[^0-9]/g, ''))} />
+                <div className="email-confirmation-cells" aria-hidden="true">
+                  {Array.from({ length: EMAIL_CONFIRMATION_CODE_LENGTH }, (_, index) => (
+                    <span key={index} data-filled={index < verificationCode.length}>
+                      {verificationCode[index] || '–'}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              {errorMsg && <p className="registration-error" id="email-confirmation-error" role="alert">{t(errorMsg)}</p>}
+              <div className="registration-actions email-confirmation-actions">
+                <button type="submit" className="registration-primary" disabled={!canVerifyEmail || resendingCode}>
+                  {t(loading ? 'A verificar…' : 'Verificar e continuar')}
+                  {!loading && <ArrowRight size={17} aria-hidden="true" />}
+                </button>
+              </div>
+            </form>
+
+            <footer className="email-confirmation-footer">
+              <div>
+                <strong>{t('Não recebeu o código?')}</strong>
+                <p>{t('Verifique também a pasta de spam.')}</p>
+              </div>
+              <button type="button" className="registration-text-button email-confirmation-resend"
+                onClick={handleResendVerificationCode} disabled={resendCooldown > 0 || resendingCode || loading}>
+                <RefreshCw size={15} aria-hidden="true" />
+                {resendingCode ? t('A reenviar…') : resendCooldown > 0
+                  ? t('Reenviar em {seconds} s', { seconds: resendCooldown })
+                  : t('Reenviar código')}
+              </button>
+              {resendSuccessMsg && <p className="email-confirmation-success" role="status">{resendSuccessMsg}</p>}
+            </footer>
+          </section>
+        </div>
+      </main>
+    );
   }
 
   const isSignup = mode === 'signup';
@@ -1269,26 +1421,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
                 transition: 'justify-content 0.3s ease',
               }}
             >
-              <img
-                src="/logo.webp"
-                alt="Castello"
-                width={36}
-                height={36}
-                style={{ width: '36px', height: '36px', objectFit: 'contain', borderRadius: '8px' }}
-                onError={(e) => {
-                  (e.target as HTMLElement).style.display = 'none';
-                }}
-              />
-              <span
-                style={{
-                  fontSize: '18px',
-                  fontWeight: 700,
-                  color: '#0f172a',
-                  letterSpacing: '-0.3px',
-                }}
-              >
-                Castello
-              </span>
+              <BrandSignature />
             </div>
 
             <div style={{ marginBottom: '22px' }}>
@@ -1596,6 +1729,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
                 <div style={{ position: 'relative' }}>
                   <input
                     type={showPassword ? 'text' : 'password'}
+                    autoComplete={isSignup ? 'new-password' : 'current-password'}
+                    aria-label={t('Senha')}
+                    aria-describedby={isSignup ? 'signup-password-strength' : undefined}
                     placeholder="********"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -1632,9 +1768,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
                 </div>
                 {fieldErrors.password && (
                   <span style={{ fontSize: '11.5px', color: '#ef4444', marginTop: '4px', display: 'block' }}>
-                    {fieldErrors.password}
+                    {t(fieldErrors.password)}
                   </span>
                 )}
+                {isSignup && <PasswordStrength id="signup-password-strength" password={password} />}
               </div>
 
               {!isSignup && (
@@ -1835,297 +1972,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
                 </a>
               </div>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* ==================================================================== */}
-      {/* ESTÁGIO 1.2 (E-MAIL/SENHA): TELA DE CÓDIGO DE CONFIRMAÇÃO DE E-MAIL  */}
-      {/* ==================================================================== */}
-      {stage === 'verify-email' && (
-        <div
-          style={{
-            position: 'relative',
-            width: '100%',
-            maxWidth: '520px',
-            borderRadius: '24px',
-            backgroundColor: '#ffffff',
-            boxShadow: '0 30px 80px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.1)',
-            padding: '40px 44px',
-            zIndex: 10,
-            overflowY: 'auto',
-            maxHeight: '92vh',
-          }}
-        >
-          {/* Barra de Progresso */}
-          <div style={{ marginBottom: '22px' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: '10px',
-              }}
-            >
-              <span
-                style={{
-                  fontSize: '11.5px',
-                  fontWeight: 700,
-                  letterSpacing: '1px',
-                  textTransform: 'uppercase',
-                  color: '#0015D4',
-                }}
-              >
-                Verificação de Conta • Código de Confirmação
-              </span>
-              <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
-                Passo 1 de {ONBOARDING_STEPS.length + 2}
-              </span>
-            </div>
-
-            <div
-              style={{
-                height: '6px',
-                width: '100%',
-                borderRadius: '999px',
-                backgroundColor: '#EEF1FF',
-                overflow: 'hidden',
-              }}
-            >
-              <div
-                style={{
-                  height: '100%',
-                  width: `${Math.round((1 / (ONBOARDING_STEPS.length + 2)) * 100)}%`,
-                  borderRadius: '999px',
-                  backgroundColor: '#0015D4',
-                  transition: 'width 0.4s ease',
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Ícone e Título */}
-          <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-            <div
-              style={{
-                width: '56px',
-                height: '56px',
-                margin: '0 auto 16px',
-                borderRadius: '16px',
-                backgroundColor: '#EEF1FF',
-                border: '1px solid #B9C8FF',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#0015D4',
-              }}
-            >
-              <MailCheck size={28} />
-            </div>
-
-            <h2
-              style={{
-                fontSize: '26px',
-                fontWeight: 600,
-                color: '#010106',
-                fontFamily: `'Outfit', sans-serif`,
-                margin: '0 0 8px',
-              }}
-            >
-              Confirme o seu E-mail
-            </h2>
-            <p style={{ fontSize: '13.5px', color: '#64748B', margin: 0, lineHeight: 1.55 }}>
-              Enviámos um código de verificação para{' '}
-              <strong style={{ color: '#010106' }}>{email.trim().toLowerCase()}</strong>. Introduza
-              o código abaixo para validar o seu e-mail e prosseguir com o registo da firma.
-            </p>
-          </div>
-
-          {errorMsg && (
-            <div
-              style={{
-                padding: '10px 14px',
-                backgroundColor: '#FEE2E2',
-                border: '1px solid #FECACA',
-                borderRadius: '8px',
-                color: '#DC2626',
-                fontSize: '12.5px',
-                fontWeight: 500,
-                marginBottom: '16px',
-                textAlign: 'center',
-              }}
-            >
-              {errorMsg}
-            </div>
-          )}
-
-          {resendSuccessMsg && (
-            <div
-              style={{
-                padding: '10px 14px',
-                backgroundColor: '#DCFCE7',
-                border: '1px solid #BBF7D0',
-                borderRadius: '8px',
-                color: '#16A34A',
-                fontSize: '12.5px',
-                fontWeight: 600,
-                marginBottom: '16px',
-                textAlign: 'center',
-              }}
-            >
-              {resendSuccessMsg}
-            </div>
-          )}
-
-          <form onSubmit={handleVerifyEmailCodeSubmit} noValidate>
-            <div style={{ marginBottom: '20px' }}>
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  color: '#010106',
-                  marginBottom: '8px',
-                }}
-              >
-                <KeyRound size={14} color="#0015D4" />
-                <span>Código de Verificação</span>
-              </label>
-
-              <input
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                autoFocus
-                maxLength={8}
-                placeholder="000000"
-                value={verificationCode}
-                onChange={(e) => setVerificationCode(e.target.value.replace(/[^0-9a-zA-Z]/g, ''))}
-                style={{
-                  width: '100%',
-                  minHeight: '54px',
-                  padding: '12px 16px',
-                  borderRadius: '8px',
-                  border: '2px solid #D2D8E4',
-                  backgroundColor: '#F5F7FB',
-                  fontSize: '24px',
-                  fontWeight: 700,
-                  letterSpacing: '8px',
-                  textAlign: 'center',
-                  color: '#010106',
-                  outline: 'none',
-                  fontFamily: `'Outfit', monospace`,
-                }}
-              />
-              <span
-                style={{
-                  display: 'block',
-                  textAlign: 'center',
-                  fontSize: '11.5px',
-                  color: '#64748B',
-                  marginTop: '6px',
-                }}
-              >
-                Digite ou cole o código recebido na sua caixa de entrada (verifique também a pasta
-                de Spam).
-              </span>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading || verificationCode.trim().length < 6}
-              style={{
-                width: '100%',
-                minHeight: '48px',
-                padding: '13px 20px',
-                borderRadius: '8px',
-                backgroundColor:
-                  verificationCode.trim().length >= 6 && !loading ? '#0015D4' : '#D2D8E4',
-                color: verificationCode.trim().length >= 6 && !loading ? '#FFFFFF' : '#64748B',
-                fontSize: '14px',
-                fontWeight: 600,
-                border: 'none',
-                cursor:
-                  verificationCode.trim().length >= 6 && !loading ? 'pointer' : 'not-allowed',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                marginBottom: '14px',
-                transition: 'all 0.18s ease',
-              }}
-            >
-              <span>{loading ? 'A validar código...' : 'Verificar Código e Continuar'}</span>
-              <ArrowRight size={16} />
-            </button>
-          </form>
-
-          {/* Reenviar Código e Voltar */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '12px',
-              paddingTop: '14px',
-              borderTop: '1px solid #EEF1FF',
-            }}
-          >
-            <button
-              type="button"
-              onClick={handleResendVerificationCode}
-              disabled={resendCooldown > 0 || resendingCode}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                background: 'none',
-                border: 'none',
-                fontSize: '12.5px',
-                fontWeight: 600,
-                color: resendCooldown > 0 ? '#64748B' : '#0015D4',
-                cursor: resendCooldown > 0 ? 'not-allowed' : 'pointer',
-                padding: 0,
-              }}
-            >
-              <RefreshCw size={13} />
-              <span>
-                {resendingCode
-                  ? 'A reenviar código...'
-                  : resendCooldown > 0
-                  ? `Reenviar código em ${resendCooldown}s`
-                  : 'Não recebeu o e-mail? Reenviar código'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                isManualAuthFlowRef.current = false;
-                setErrorMsg(null);
-                setResendSuccessMsg(null);
-                setAuthStage('auth');
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                background: 'none',
-                border: 'none',
-                fontSize: '12.5px',
-                fontWeight: 500,
-                color: '#64748B',
-                cursor: 'pointer',
-                padding: 0,
-                textDecoration: 'underline',
-              }}
-            >
-              <ArrowLeft size={13} />
-              <span>Voltar e corrigir dados ou e-mail</span>
-            </button>
           </div>
         </div>
       )}

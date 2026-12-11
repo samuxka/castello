@@ -73,8 +73,8 @@ export const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <img
-              src="/logo.webp"
-              alt="Castello"
+              src="/brand/castelo-icon-blue.webp"
+              alt=""
               width={42}
               height={42}
               style={{
@@ -87,9 +87,8 @@ export const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({
               }}
             />
             <div>
-              <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: -0.3 }}>
-                Castello
-              </div>
+              <img src={`/brand/castelo-name-${theme === 'dark' ? 'white' : 'black'}.webp`}
+                alt="Castelo" width="100" height="22" style={{ display: 'block', objectFit: 'contain' }} />
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                 Sistema de Gestão de Obras e Registo de Ponto
               </div>
@@ -175,7 +174,7 @@ export const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({
             <p style={{ margin: 0, color: 'var(--text-muted)' }}>
               Os presentes Termos de Serviço regulam o acesso e a utilização da plataforma{' '}
               <strong>Castello</strong> (painel de administração Web e aplicação móvel para
-              colaboradores). Ao criar uma conta de firma, aceder ao painel administrativo ou
+              colaboradores). Ao criar uma conta de empresa, aceder ao painel administrativo ou
               iniciar sessão na aplicação móvel, o utilizador declara ter lido, compreendido e
               aceite integralmente estas condições.
             </p>
@@ -184,12 +183,12 @@ export const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({
           <section>
             <h2 style={{ fontSize: 17, fontWeight: 800, margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 8 }}>
               <Building2 size={19} color="var(--primary)" />
-              2. Contas de Firma e Administração (Painel Web)
+              2. Contas de empresa e Administração (Painel Web)
             </h2>
             <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-              A firma registada no painel Web é a titular e responsável pelos dados operacionais
+              A empresa registada no painel Web é a titular e responsável pelos dados operacionais
               inseridos no seu ambiente, incluindo o cadastro de obras, tarefas, registos
-              financeiros, viaturas, inventário e perfis de colaboradores. O administrador da firma
+              financeiros, viaturas, inventário e perfis de colaboradores. O administrador da empresa
               compromete-se a fornecer informações verídicas e a manter a confidencialidade das suas
               credenciais de acesso.
             </p>
@@ -202,7 +201,7 @@ export const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({
             </h2>
             <p style={{ margin: '0 0 10px', color: 'var(--text-muted)' }}>
               Os colaboradores acedem à aplicação móvel através do e-mail corporativo e do código
-              PIN único gerado pela sua firma empregadora:
+              PIN único gerado pela sua empresa empregadora:
             </p>
             <ul style={{ margin: 0, paddingLeft: 20, color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: 8 }}>
               <li>
@@ -212,7 +211,7 @@ export const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({
               <li>
                 Os registos de entrada, pausa para almoço, saída, sessões em obra e justificações de
                 falta devem refletir fielmente a jornada real realizada pelo trabalhador, ficando
-                sujeitos à validação da gerência da firma.
+                sujeitos à validação da gerência da empresa.
               </li>
               <li>
                 É estritamente proibido efetuar picagens de ponto em nome de terceiros ou submeter
@@ -227,7 +226,7 @@ export const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({
               4. Portal Público de Acompanhamento do Cliente
             </h2>
             <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-              O Castello permite que a firma partilhe um código ou link específico de acompanhamento
+              O Castello permite que a empresa partilhe um código ou link específico de acompanhamento
               de obra (<code>share_code</code>) com o seu cliente final. Esse portal exibe
               exclusivamente o progresso físico, diários de obra, documentos autorizados e marcos da
               respetiva obra, mantendo o isolamento total em relação às demais obras e despesas
@@ -243,8 +242,8 @@ export const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({
             <p style={{ margin: 0, color: 'var(--text-muted)' }}>
               Todo o software, interface, logótipos e arquitetura da plataforma Castello constituem
               propriedade intelectual reservada. Todos os dados de obras, documentos, fotografias e
-              registos financeiros introduzidos por cada firma permanecem de propriedade exclusiva
-              dessa firma.
+              registos financeiros introduzidos por cada empresa permanecem de propriedade exclusiva
+              dessa empresa.
             </p>
           </section>
 
@@ -257,7 +256,7 @@ export const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({
               É vedada qualquer tentativa de contornar mecanismos de autenticação, explorar falhas
               de segurança ou interferir na disponibilidade da plataforma. O Castello emprega as
               melhores práticas de segurança e alta disponibilidade em nuvem, funcionando como
-              ferramenta de apoio à gestão operacional, cabendo à firma utilizadora a conferência
+              ferramenta de apoio à gestão operacional, cabendo à empresa utilizadora a conferência
               final de folhas salariais, obrigações fiscais e conformidade legal trabalhista.
             </p>
           </section>
@@ -268,7 +267,7 @@ export const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({
               7. Encerramento de Conta, Alterações e Contacto
             </h2>
             <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-              A firma pode encerrar a sua conta e solicitar a remoção dos seus dados a qualquer
+              A empresa pode encerrar a sua conta e solicitar a remoção dos seus dados a qualquer
               momento através da página de Configurações. O Castello poderá atualizar estes Termos
               para refletir melhorias funcionais ou exigências legais. Dúvidas ou solicitações
               contratuais podem ser enviadas para{' '}

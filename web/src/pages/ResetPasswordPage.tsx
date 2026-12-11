@@ -17,6 +17,9 @@ import {
 } from '../lib/supabase';
 import { verifyTurnstileToken } from '../lib/turnstile';
 import { TurnstileWidget } from '../components/TurnstileWidget';
+import { PasswordStrength } from '../components/PasswordStrength';
+import { BrandSignature } from '../components/BrandSignature';
+import { meetsPasswordRequirements, PASSWORD_REQUIREMENTS_MESSAGE } from '../lib/passwordPolicy';
 
 interface ResetPasswordPageProps {
   initialMode?: 'request' | 'update';
@@ -104,8 +107,8 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
     e.preventDefault();
     setErrorMsg(null);
 
-    if (newPassword.length < 6) {
-      setErrorMsg('A nova senha deve ter pelo menos 6 caracteres.');
+    if (!meetsPasswordRequirements(newPassword)) {
+      setErrorMsg(t(PASSWORD_REQUIREMENTS_MESSAGE));
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -134,7 +137,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
         inset: 0,
         zIndex: 9999,
         display: 'flex',
-        alignItems: 'center',
+        alignItems: 'safe center',
         justifyContent: 'center',
         padding: '24px 16px',
         backgroundColor: '#010106',
@@ -170,23 +173,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <img
-              src="/logo.webp"
-              alt="Castello"
-              width={36}
-              height={36}
-              style={{ width: '36px', height: '36px', objectFit: 'contain', borderRadius: '8px' }}
-            />
-            <span
-              style={{
-                fontSize: '18px',
-                fontWeight: 700,
-                color: '#0f172a',
-                letterSpacing: '-0.3px',
-              }}
-            >
-              Castello
-            </span>
+            <BrandSignature width={126} />
           </div>
 
           <button
@@ -245,7 +232,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
                 Esqueceu a sua senha?
               </h1>
               <p style={{ fontSize: '13.5px', color: '#64748b', margin: 0, lineHeight: 1.55 }}>
-                Introduza o e-mail associado à conta da sua firma. Enviaremos um link seguro para
+                Introduza o e-mail associado à conta da sua empresa. Enviaremos um link seguro para
                 redefinir a sua senha.
               </p>
             </div>
@@ -472,8 +459,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
                 Criar Nova Senha
               </h1>
               <p style={{ fontSize: '13.5px', color: '#64748b', margin: 0, lineHeight: 1.55 }}>
-                Escolha uma nova senha segura (mínimo de 6 caracteres) para aceder à conta da sua
-                firma no Castello.
+                {t('Escolha uma nova senha para aceder à sua conta no Castello.')}
               </p>
             </div>
 
@@ -497,6 +483,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
             <form onSubmit={handleUpdatePassword} noValidate>
               <div style={{ marginBottom: '16px' }}>
                 <label
+                  htmlFor="reset-new-password"
                   style={{
                     display: 'block',
                     fontSize: '12px',
@@ -509,10 +496,12 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
                 </label>
                 <div style={{ position: 'relative' }}>
                   <input
+                    id="reset-new-password"
                     type={showNewPassword ? 'text' : 'password'}
                     required
                     autoFocus
-                    placeholder="Mínimo 6 caracteres"
+                    autoComplete="new-password"
+                    aria-describedby="reset-password-strength"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     style={{
@@ -549,7 +538,8 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
                 </div>
               </div>
 
-              <div style={{ marginBottom: '22px' }}>
+              <PasswordStrength id="reset-password-strength" password={newPassword} />
+              <div style={{ margin: '16px 0 22px' }}>
                 <label
                   style={{
                     display: 'block',
@@ -564,6 +554,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
                 <div style={{ position: 'relative' }}>
                   <input
                     type={showConfirmPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
                     required
                     placeholder={t("Repita a nova senha")}
                     value={confirmPassword}
@@ -665,7 +656,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({
                 margin: '0 0 22px',
               }}
             >
-              A sua nova senha já está ativa. Pode agora aceder ao painel da sua firma.
+              A sua nova senha já está ativa. Pode agora aceder ao painel da sua empresa.
             </p>
 
             <button
