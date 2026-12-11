@@ -15,14 +15,21 @@
   border-bottom: 1px solid var(--border-color);
 }
 
-.admin-topbar-leading, .admin-topbar-actions {
+.admin-topbar-leading {
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
 }
 
-.admin-topbar-actions { justify-content: flex-end; justify-self: end; max-width: 100%; }
+.admin-topbar-actions {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
 
 .admin-topbar-theme {
   display: grid;
@@ -155,15 +162,12 @@
 
 .admin-profile-menu {
   position: relative;
-  justify-self: end;
   min-width: 0;
-  max-width: 100%;
 }
 
 .admin-topbar-user {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 8px;
   min-width: 0;
   max-width: 100%;
@@ -172,7 +176,7 @@
   font-weight: 600;
   color: inherit;
   background: transparent;
-  padding: 3px 4px;
+  padding: 3px 4px 3px 0;
   border: 0;
   border-radius: 8px;
   cursor: pointer;
@@ -240,10 +244,12 @@
 }
 
 .admin-topbar-avatar {
+  --avatar-size: 36px;
   display: grid;
   place-items: center;
-  flex: 0 0 36px;
-  height: 36px;
+  flex: 0 0 var(--avatar-size);
+  width: var(--avatar-size);
+  height: var(--avatar-size);
   border-radius: 50%;
   overflow: hidden;
   background: var(--primary-subtle);
@@ -357,10 +363,10 @@
 }
 
 @media (max-width: 420px) {
-  .admin-topbar-leading, .admin-topbar-actions { gap: 6px; }
+  .admin-topbar-leading { gap: 6px; }
   .admin-topbar-title { font-size: 1rem; }
   .admin-topbar-user { gap: 5px; font-size: .9rem; }
-  .admin-topbar-avatar { flex-basis: 30px; height: 30px; }
+  .admin-topbar-avatar { --avatar-size: 30px; }
   .admin-topbar-theme { flex-basis: 34px; width: 34px; height: 34px; }
 }
 

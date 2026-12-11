@@ -204,10 +204,10 @@
 .settings-mode-preview > span:last-child { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding: 8px; }
 .settings-mode-preview i { border-radius: 3px; background: #fff; }
 .settings-mode-preview i:first-child { grid-column: 1 / -1; }
-.settings-mode-preview[data-mode='dark'] { border-color: #3c465e; background: #080c18; }
-.settings-mode-preview[data-mode='dark'] > span:first-child { border-color: #3c465e; }
+.settings-mode-preview[data-mode='dark'] { border-color: var(--border-color); background: var(--bg-page); }
+.settings-mode-preview[data-mode='dark'] > span:first-child { border-color: var(--border-color); }
 .settings-mode-preview[data-mode='dark'] > span:first-child,
-.settings-mode-preview[data-mode='dark'] i { background: #222b40; }
+.settings-mode-preview[data-mode='dark'] i { background: var(--bg-card); }
 .settings-mode-caption, .settings-color-option { display: flex; align-items: center; gap: 6px; font-size: .85rem; font-weight: 650; }
 .settings-mode-caption { padding: 2px 3px; }
 .settings-mode-check { margin-inline-start: auto; }

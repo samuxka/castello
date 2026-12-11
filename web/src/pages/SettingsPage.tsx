@@ -39,11 +39,11 @@ interface SettingsPageProps {
 }
 
 const themeColors: { id: ThemeColor; name: string; lightHex: string; darkHex: string }[] = [
-  { id: 'azul', name: 'Azul', lightHex: '#0015d4', darkHex: '#5c7ffb' },
-  { id: 'vermelho', name: 'Vermelho', lightHex: '#dc2626', darkHex: '#ef4444' },
-  { id: 'verde', name: 'Verde', lightHex: '#16a34a', darkHex: '#22c55e' },
-  { id: 'amarelo', name: 'Amarelo', lightHex: '#d97706', darkHex: '#f59e0b' },
-  { id: 'laranja', name: 'Laranja', lightHex: '#ea580c', darkHex: '#f97316' },
+  { id: 'azul', name: 'Azul', lightHex: '#0015d4', darkHex: '#A9C3F4' },
+  { id: 'vermelho', name: 'Vermelho', lightHex: '#dc2626', darkHex: '#F2A5A9' },
+  { id: 'verde', name: 'Verde', lightHex: '#16a34a', darkHex: '#8AD5AD' },
+  { id: 'amarelo', name: 'Amarelo', lightHex: '#d97706', darkHex: '#EBC585' },
+  { id: 'laranja', name: 'Laranja', lightHex: '#ea580c', darkHex: '#F2AD85' },
 ];
 
 function SettingsCardHeading({ icon: Icon, title, description, id }: {

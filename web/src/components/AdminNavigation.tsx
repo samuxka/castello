@@ -31,7 +31,10 @@ export function AdminNavigationToggle({ drawer }: { drawer: AdminDrawer }) {
   const { t } = useLanguage();
   return <button type="button" className="admin-navigation-toggle admin-sidebar-icon-button"
     aria-label={t('Abrir menu lateral')} aria-haspopup="dialog" aria-controls={drawer.id}
-    aria-expanded={drawer.open} onClick={drawer.show}>
+    aria-expanded={drawer.open} onClick={event => {
+      event.currentTarget.focus();
+      drawer.show();
+    }}>
     <Menu size={20} aria-hidden="true" />
   </button>;
 }

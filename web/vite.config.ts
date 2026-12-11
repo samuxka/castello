@@ -39,45 +39,50 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       {
-        name: 'api-invite-member-dev',
+        name: 'api-mail-dev',
         configureServer(server) {
-          const inviteHandlerPath = require.resolve('./server/invite-member.cjs');
-          const inviteTemplatePath = require.resolve('./server/invitation-email.cjs');
-          const inviteEnv = { ...env, ...process.env };
+          const mailEnv = { ...env, ...process.env };
           // Use the same Supabase project as the browser during local testing.
-          inviteEnv.SUPABASE_URL = inviteEnv.VITE_SUPABASE_URL;
-          inviteEnv.SUPABASE_ANON_KEY = inviteEnv.VITE_SUPABASE_PUBLISHABLE_KEY || inviteEnv.VITE_SUPABASE_ANON_KEY;
-          server.middlewares.use('/api/invite-member', async (req, res, next) => {
-            let body;
-            try {
-              if (req.method === 'POST') {
-                let raw = '';
-                for await (const chunk of req) {
-                  raw += chunk;
-                  if (raw.length > 8192) {
-                    res.statusCode = 413;
-                    res.end();
-                    return;
+          mailEnv.SUPABASE_URL = mailEnv.VITE_SUPABASE_URL;
+          mailEnv.SUPABASE_ANON_KEY = mailEnv.VITE_SUPABASE_PUBLISHABLE_KEY || mailEnv.VITE_SUPABASE_ANON_KEY;
+          const routes = [
+            { path: '/api/invite-member', handler: 'inviteMember', file: './server/invite-member.cjs', limit: 8192,
+              error: 'Pedido de convite inválido.', dependencies: ['./server/invitation-email.cjs'] },
+            { path: '/api/support-request', handler: 'sendSupportRequest', file: './server/support-request.cjs', limit: 32768,
+              error: 'Pedido de suporte inválido.', dependencies: [] },
+          ];
+          for (const route of routes) {
+            const handlerPath = require.resolve(route.file);
+            const dependencies = route.dependencies.map(file => require.resolve(file));
+            server.middlewares.use(route.path, async (req, res, next) => {
+              const response = apiResponse(res);
+              let body;
+              try {
+                if (req.method === 'POST') {
+                  req.setEncoding('utf8');
+                  let raw = '';
+                  for await (const chunk of req) {
+                    raw += chunk;
+                    if (raw.length > route.limit) {
+                      response.status(413).json({ error: route.error });
+                      return;
+                    }
                   }
+                  body = JSON.parse(raw);
                 }
-                body = JSON.parse(raw);
+              } catch {
+                response.status(400).json({ error: route.error });
+                return;
               }
-            } catch {
-              res.statusCode = 400;
-              res.setHeader('Content-Type', 'application/json');
-              res.end(JSON.stringify({ error: 'Pedido de convite inválido.' }));
-              return;
-            }
-            try {
-              // Node caches these CommonJS files outside Vite's module graph.
-              delete require.cache[inviteHandlerPath];
-              delete require.cache[inviteTemplatePath];
-              const { inviteMember } = require(inviteHandlerPath);
-              await inviteMember({ method: req.method, headers: req.headers, body }, apiResponse(res), inviteEnv);
-            } catch (error) {
-              next(error);
-            }
-          });
+              try {
+                // Node caches these CommonJS files outside Vite's module graph.
+                for (const file of [handlerPath, ...dependencies]) delete require.cache[file];
+                await require(handlerPath)[route.handler]({ method: req.method, headers: req.headers, body }, response, mailEnv);
+              } catch (error) {
+                next(error);
+              }
+            });
+          }
         },
       },
       {

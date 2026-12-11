@@ -6,6 +6,7 @@ import { AdminTopbar, usePanelIdentity } from '../components/AdminTopbar';
 import { SettingsTabs } from '../components/SettingsTabs';
 import { GoogleConnection, hasPendingGoogleConnection } from '../components/GoogleConnection';
 import { UserProfilePage } from './UserProfilePage';
+import { HelpCenterPage, helpNavigation, helpPageLabels, type HelpPageId } from './HelpCenterPage';
 import './memberWorkspace.css';
 import { normalizeSearch, type SearchResult } from '../lib/globalSearch';
 import {resolvePrivateFile} from '../lib/privateFiles';
@@ -81,6 +82,7 @@ export function MemberDashboard({member}:{member:Member}){
   const drawer = useAdminDrawer();
   const identity = usePanelIdentity(member.name, member.email, member.phone);
   const [profilePage, setProfilePage] = useState(hasPendingGoogleConnection);
+  const [helpPage, setHelpPage] = useState<HelpPageId | null>(null);
   const [modules,setModules]=useState<AccessModule[]>([]),[selected,select]=useState(''),[error,setError]=useState('');
   const [loadingPages, setLoadingPages] = useState(true);
   const [hit, setHit] = useState<ModuleHit | null>(null);
@@ -108,8 +110,14 @@ export function MemberDashboard({member}:{member:Member}){
   });
   function openModule(result: ModuleHit) {
     setProfilePage(false);
+    setHelpPage(null);
     select(result.module);
     setHit(result);
+  }
+
+  function openHelp(page: HelpPageId) {
+    setProfilePage(false);
+    setHelpPage(page);
   }
   useEffect(() => {
     if (!searchOpen || !visible.length) return;
@@ -143,6 +151,7 @@ export function MemberDashboard({member}:{member:Member}){
   const current = currentPage?.tabs.find(module => module.module === selected) ?? currentPage?.tabs[0];
   const canOpenNotifications = visible.some(module => module.module === 'notifications');
   const searchResults: SearchResult[] = [
+    ...helpNavigation.map(page => ({ key: page.id, title: t(page.label), category: t('Página'), open: () => openHelp(page.id) })),
     ...visible.map(module => ({ key: module.module, title: t(module.label), category: t('Página'),
       open: () => openModule({ module: module.module, page: 0 }) })),
     ...index.filter(result => visible.some(module => module.label === result.category)),
@@ -154,14 +163,20 @@ export function MemberDashboard({member}:{member:Member}){
     else refreshTheme(revision => revision + 1);
   }
   return <div className="app-container">
-    <AdminNavigation companyName={member.company_name} items={pages} active={profilePage ? undefined : currentPage?.id}
+    <AdminNavigation companyName={member.company_name} items={[...pages, ...helpNavigation]}
+      active={profilePage ? undefined : helpPage ?? currentPage?.id}
       drawer={drawer}
       onNavigate={id => {
+        if (id === 'perguntas-frequentes' || id === 'suporte') {
+          openHelp(id);
+          return;
+        }
         const page = pages.find(page => page.id === id);
         if (page) openModule({ module: page.tabs[0].module, page: 0 });
       }} />
     <main className="main-view main-view--with-topbar">
-      <AdminTopbar title={profilePage ? t("Meu perfil") : t(currentPage?.label || 'Painel')} identity={identity} results={searchResults}
+      <AdminTopbar title={t(profilePage ? 'Meu perfil' : helpPage ? helpPageLabels[helpPage] : currentPage?.label || 'Painel')}
+        identity={identity} results={searchResults}
         theme={prefs.theme} onTheme={() => void toggleTheme()} onLogout={() => void client().auth.signOut()}
         navigationToggle={<AdminNavigationToggle drawer={drawer} />}
         onOpenNotifications={canOpenNotifications ? () => openModule({ module: 'notifications', page: 0 }) : undefined}
@@ -176,7 +191,7 @@ export function MemberDashboard({member}:{member:Member}){
           {profilePage && <GoogleConnection />}
         </div>
         {error && <p role="status">{error}</p>}
-        {!profilePage && <>
+        {!profilePage && (helpPage ? <HelpCenterPage page={helpPage} onNavigate={openHelp} /> : <>
           {currentPage && currentPage.tabs.length > 1 && <SettingsTabs scope="member-module" label={currentPage.label}
             tabs={currentPage.tabs.map(tab => ({ id: tab.module, label: tab.label, icon: currentPage.icon }))}
             active={current?.module ?? ''} compact onChange={module => openModule({ module, page: 0 })} />}
@@ -188,7 +203,7 @@ export function MemberDashboard({member}:{member:Member}){
             hit={hit?.module === current.module ? hit : null} onRecordsChanged={() => refreshSearch(n => n + 1)} />
         </div> : <p role="status">{loadingPages ? t("A carregar páginas…")
           : error ? 'A lista de páginas está indisponível.' : t("Nenhuma página disponível para este cargo.")}</p>}
-        </>}
+        </>)}
       </div>
       <footer className="app-footer"><span>Castello powered by SSO</span></footer>
     </main>

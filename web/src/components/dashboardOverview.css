@@ -153,6 +153,29 @@
   color: var(--brand-white);
 }
 
+[data-theme='dark'] .dashboard-overview .dashboard-balance {
+  border-color: var(--primary-border);
+  background: var(--primary-subtle);
+  color: var(--text-main);
+}
+
+[data-theme='dark'] .dashboard-balance :is(.dashboard-balance-value, .dashboard-icon-button) {
+  color: var(--primary);
+}
+
+[data-theme='dark'] .dashboard-balance .dashboard-icon-button {
+  border-color: var(--primary-border);
+  background: var(--bg-card);
+}
+
+[data-theme='dark'] .dashboard-balance .dashboard-icon-button:focus-visible {
+  outline-color: var(--primary);
+}
+
+[data-theme='dark'] .dashboard-balance>p {
+  color: var(--text-muted);
+}
+
 .dashboard-counts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

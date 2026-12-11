@@ -105,6 +105,7 @@ import { AdminTopbar, usePanelIdentity } from './components/AdminTopbar';
 import { AdminNavigation, AdminNavigationToggle, useAdminDrawer, type AdminNavItem } from './components/AdminNavigation';
 import { UserProfilePage } from './pages/UserProfilePage';
 import { NotificationsPage } from './pages/NotificationsPage';
+import { HelpCenterPage, helpNavigation, helpPageLabels, type HelpPageId } from './pages/HelpCenterPage';
 import type { SearchResult } from './lib/globalSearch';
 
 type Page =
@@ -118,13 +119,15 @@ type Page =
   | 'calendario'
   | 'configuracoes'
   | 'notificacoes'
-  | 'perfil';
+  | 'perfil'
+  | HelpPageId;
 
 const pageNames: Record<Page, string> = {
   dashboard: 'Dashboard', funcionarios: 'Funcionários', equipas: 'Equipas',
   obras: 'Obras', financeiro: 'Financeiro', inventario: 'Armazém',
   carrinhas: 'Carrinhas', calendario: 'Calendário', configuracoes: 'Configurações', perfil: 'Meu perfil',
   notificacoes: 'Notificações',
+  ...helpPageLabels,
 };
 
 const ownerNavigation: AdminNavItem<Page>[] = [
@@ -136,6 +139,7 @@ const ownerNavigation: AdminNavItem<Page>[] = [
   { id: 'inventario', label: pageNames.inventario, icon: Boxes },
   { id: 'carrinhas', label: pageNames.carrinhas, icon: Truck },
   { id: 'calendario', label: pageNames.calendario, icon: Calendar },
+  ...helpNavigation,
   { id: 'configuracoes', label: pageNames.configuracoes, icon: Settings, placement: 'footer' },
 ];
 
@@ -940,6 +944,8 @@ export default function App() {
             <UserProfilePage identity={identity} member={member} onBack={() => setCurrentPage(returnFromProfile)} />
           ) : currentPage === 'notificacoes' ? (
             <NotificationsPage key={activeCompany.id} companyId={activeCompany.id} profileId={member?.id} />
+          ) : currentPage === 'perguntas-frequentes' || currentPage === 'suporte' ? (
+            <HelpCenterPage page={currentPage} onNavigate={navigatePanel} />
           ) : selectedSiteForDetail ? (
             <SiteDetailPage
               key={selectedSiteForDetail.id}
