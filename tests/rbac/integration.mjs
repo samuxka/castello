@@ -18,6 +18,10 @@ async function script(file) {
           $$insert into cron.job values ($1,$2,$3) returning 1::bigint$$;
       `);
     }
+    if (file.endsWith('_task_review_notifications.sql')) {
+      // The hosted task table already has this column; the original schema dump predates photo submissions.
+      await db.exec('alter table public.site_tasks add column if not exists completion_photos text[]');
+    }
     await db.exec(sql);
   }
   catch(e) { throw new Error(file+' — '+e.message); }
@@ -63,6 +67,7 @@ try {
     await script('migrations/'+migrations.find(file=>file.endsWith('_company_backup_schedule.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_manual_company_backup.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_fix_company_backup_reference_types.sql')));
+    await script('migrations/'+migrations.find(file=>file.endsWith('_delegated_record_details.sql')));
   } else for(const file of migrations.filter(x=>x>='20261202')) await script('migrations/'+file);
   await login(oldOwner);assert.equal((await scalar('select member_context()')).company_id,oldCompany);
   const oldFinance=await scalar("select module_rows('finance')");
@@ -114,11 +119,58 @@ try {
   await login(member);
   assert.equal((await scalar("select module_rows('sites')")).budget,1000);
   const write=(mod,op,id,payload)=>scalar('select module_write($1,$2,$3,$4)',[mod,op,id,JSON.stringify(payload)]);
+  const record=(module,id)=>scalar('select module_record($1,$2)',[module,id]);
+  const forms=await scalar('select access_modules()');
+  assert.ok(forms.find(m=>m.module==='employees').creatable.includes('access_code'));
+  assert.ok(forms.find(m=>m.module==='sites').required.includes('address'));
+  assert.ok(forms.find(m=>m.module==='vehicles').required.includes('brand'));
+  await write('employees','create',null,{full_name:'Novo colaborador', email:'colaborador@test.invalid',
+    phone:'+351900000000',admission_date:'2026-01-05',access_code:'849351',hourly_rate:21,monthly_target_hours:160,is_active:true});
+  const employee=(await db.query("select module_rows('employees') as row")).rows.find(({row})=>row.email==='colaborador@test.invalid').row.id;
+  assert.equal((await record('employees',employee)).access_code,undefined);
+  assert.equal((await record('employees',employee)).admission_date,'2026-01-05');
+  await write('employees','update',employee,{email:'colaborador2@test.invalid',phone:null,hourly_rate:24,is_active:false});
+  const changed=await record('employees',employee);
+  assert.equal(changed.hourly_rate,24);
+  assert.equal(changed.is_active,false);
+  assert.equal(changed.phone,null);
+  assert.equal(changed.email,'colaborador2@test.invalid');
+  await assert.rejects(write('employees','update',employee,{access_code:'000000'}),/Campo não autorizado/);
+  await assert.rejects(record('employees',oldProfile),/Registro indisponível/);
+  await assert.rejects(record('sites',foreignSite),/Registro indisponível/);
+  await assert.rejects(scalar('select delegated_employee_activity($1)',[oldProfile]),/Registro indisponível/);
+  assert.deepEqual(await scalar('select delegated_employee_activity($1)',[employee]),{entries:[],absences:[]});
+  await login(owner);
+  await scalar("select manage_access('role.save',$1)",[JSON.stringify({id:role,name:'Operacional',permissions:['employees.read','employees.update','sites.read','sites.update']})]);
+  await login(member);
+  assert.equal((await record('employees',employee)).hourly_rate,undefined);
+  assert.equal((await record('sites',(await scalar("select module_rows('sites')")).id)).budget,undefined);
+  await assert.rejects(write('employees','update',employee,{hourly_rate:99}),/Campo não autorizado/);
+  await assert.rejects(write('employees','update',employee,{is_active:true}),/Campo não autorizado/);
+  await login(owner);
+  await scalar("select manage_access('role.save',$1)",[JSON.stringify({id:role,name:'Operacional',permissions:allCodes})]);
+  await login(member);
   await assert.rejects(write('tasks','create',null,{title:'fora',site_id:foreignSite}));
   const site=(await scalar("select module_rows('sites')")).id;
-  await write('vehicles','create',null,{license_plate:'TEST-01',brand:'Marca',model:'Modelo'});
-  await write('inventory','create',null,{name:'Martelo',category:'Ferramentas'});
+  await write('sites','update',site,{client_name:'Cliente',expected_end_date:'2027-01-05',status:'pausada'});
+  assert.equal((await record('sites',site)).client_name,'Cliente');
+  await write('teams','create',null,{name:'Equipa',leader_id:employee,member_ids:[employee],specialties:['estrutura']});
+  const team=(await scalar("select module_rows('teams')")).id;
+  assert.deepEqual((await record('teams',team)).member_ids,[employee]);
+  await assert.rejects(write('teams','update',team,{member_ids:[oldProfile]}),/Funcionário fora da empresa/);
+  await write('vehicles','create',null,{license_plate:'TEST-01',brand:'Marca',model:'Modelo',current_km:14500,status:'em_servico',assigned_site_id:site});
+  await write('inventory','create',null,{name:'Martelo',category:'Ferramentas',total_quantity:1,serial_number:'FERR-9',location:'A-1'});
   const item=(await scalar("select module_rows('inventory')")).id, van=(await scalar("select module_rows('vehicles')")).id;
+  assert.equal((await record('vehicles',van)).current_km,14500);
+  assert.equal((await record('inventory',item)).serial_number,'FERR-9');
+  await write('calendar','create',null,{title:'Entrega',event_date:'2026-01-07',end_date:'2026-01-08',start_time:'08:15',
+    end_time:'10:00',location:'Estaleiro',recurrence:'semanal',assigned_team_id:team});
+  const event=(await scalar("select module_rows('calendar')")).id;
+  assert.equal((await record('calendar',event)).location,'Estaleiro');
+  await write('calendar','update',event,{description:'Informações da entrega'});
+  assert.equal((await record('calendar',event)).end_date,'2026-01-08');
+  assert.equal((await record('calendar',event)).recurrence,'semanal');
+  assert.equal((await record('calendar',event)).assigned_team_id,team);
   await scalar("select move_vehicle_stock($1,$2,1,'carregar')",[item,van]);
   await assert.rejects(scalar("select move_vehicle_stock($1,$2,1,'carregar')",[item,van]));
   await scalar("select move_vehicle_stock($1,$2,1,'devolver')",[item,van]);

@@ -24,12 +24,21 @@ import './employeeDetail.css';
 
 interface EmployeeDetailPageProps {
   employee: EmployeeProfile;
-  sites: ConstructionSite[];
+  sites: (Pick<ConstructionSite, 'id' | 'name'> & Partial<Pick<ConstructionSite, 'share_code'>>)[];
   entries: TimeEntry[];
   onBack: () => void;
-  onEdit: () => void;
+  onEdit?: () => void;
   showNotice: (msg: string) => void;
   onEntryAdded?: (entry: TimeEntry) => void;
+  delegated?: {
+    showSalary: boolean;
+    showEntries: boolean;
+    showAbsences: boolean;
+    absences: AbsenceJustification[];
+    registerEntry?: (entry: Parameters<typeof createManualTimeEntry>[0]) => Promise<void>;
+    approveAbsence?: (id: string) => Promise<void>;
+    rejectAbsence?: (id: string) => Promise<void>;
+  };
 }
 
 
@@ -41,6 +50,7 @@ export function EmployeeDetailPage({
   onEdit,
   showNotice,
   onEntryAdded,
+  delegated,
 }: EmployeeDetailPageProps) {
   const { t, language } = useLanguage();
   const panelId = useId();
@@ -75,7 +85,7 @@ export function EmployeeDetailPage({
     setSubmittingPresence(true);
     try {
       const recordedAt = `${presenceDate}T${presenceTime}:00.000Z`;
-      const created = await createManualTimeEntry({
+      const entry = {
         employee_id: employee.id,
         company_id: employee.company_id,
         site_id: presenceSiteId || null,
@@ -83,11 +93,14 @@ export function EmployeeDetailPage({
         work_date: presenceDate,
         recorded_at: recordedAt,
         notes: presenceNotes || null,
-        status: 'aprovado',
-      });
-      setLocalEntries((prev) => [created, ...prev]);
-      if (onEntryAdded) {
-        onEntryAdded(created);
+        status: 'aprovado' as const,
+      };
+      if (delegated?.registerEntry) {
+        await delegated.registerEntry(entry);
+      } else if (!delegated) {
+        const created = await createManualTimeEntry(entry);
+        setLocalEntries((prev) => [created, ...prev]);
+        onEntryAdded?.(created);
       }
       setAddPresenceModalOpen(false);
       showNotice(`Presença registada com sucesso para ${employee.full_name}!`);
@@ -99,7 +112,8 @@ export function EmployeeDetailPage({
   };
 
   // Estado do Calendário de Assiduidade e Justificativas de Falta
-  const [justifications, setJustifications] = useState<AbsenceJustification[]>([]);
+  const [ownJustifications, setJustifications] = useState<AbsenceJustification[]>([]);
+  const justifications = delegated?.absences ?? ownJustifications;
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [activeJustifModal, setActiveJustifModal] = useState<AbsenceJustification | null>(null);
@@ -111,12 +125,23 @@ export function EmployeeDetailPage({
   };
 
   useEffect(() => {
-    loadJustifs();
-  }, [employee.id]);
+    if (!delegated) void loadJustifs();
+  }, [employee.id, Boolean(delegated)]);
 
   const handleUpdateJustifStatus = async (id: string, status: 'aprovada' | 'rejeitada') => {
-    await updateAbsenceJustificationStatus(id, status);
-    await loadJustifs();
+    try {
+      if (delegated) {
+        const change = status === 'aprovada' ? delegated.approveAbsence : delegated.rejectAbsence;
+        if (!change) return;
+        await change(id);
+      } else {
+        await updateAbsenceJustificationStatus(id, status);
+        await loadJustifs();
+      }
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : t('Não foi possível guardar a alteração.'));
+      return;
+    }
     if (activeJustifModal && activeJustifModal.id === id) {
       setActiveJustifModal({ ...activeJustifModal, status });
     }
@@ -139,20 +164,20 @@ export function EmployeeDetailPage({
   });
   const hourlyRate = employee.hourly_rate ?? 0;
   const payrollPeriod = t('Picagens aprovadas · {month}', { month: monthLabel });
-  const sections = [
-    { key: 'overview', label: 'Dados do funcionário', Icon: User },
-    { key: 'attendance', label: 'Assiduidade', Icon: Calendar },
-    { key: 'entries', label: 'Picagens', Icon: Clock },
-    { key: 'justifications', label: 'Justificações de falta', Icon: FileText },
-  ] as const;
+  const sections = ([
+    { key: 'overview', label: 'Dados do funcionário', Icon: User, visible: true },
+    { key: 'attendance', label: 'Assiduidade', Icon: Calendar, visible: !delegated || delegated.showEntries },
+    { key: 'entries', label: 'Picagens', Icon: Clock, visible: !delegated || delegated.showEntries },
+    { key: 'justifications', label: 'Justificações de falta', Icon: FileText, visible: !delegated || delegated.showAbsences },
+  ] as const).filter(item => item.visible);
   const metrics = [
-    { label: 'Horas trabalhadas', value: number.format(workedHours), unit: 'h', detail: payrollPeriod, Icon: Clock },
-    { label: 'Previsão salarial', value: currency.format(hourlyRate * workedHours), detail: payrollPeriod, Icon: Euro },
-    { label: 'Taxa Horária', value: currency.format(hourlyRate), unit: '/h', Icon: Euro },
-    { label: 'Meta Mensal', value: number.format(employee.monthly_target_hours ?? 0), unit: 'h', Icon: Briefcase },
-    { label: 'Total de Picagens', value: number.format(empEntries.length), Icon: Clock },
-    { label: 'Pontos Pendentes', value: number.format(pendingCount), Icon: AlertCircle },
-  ];
+    { label: 'Horas trabalhadas', value: number.format(workedHours), unit: 'h', detail: payrollPeriod, Icon: Clock, visible: !delegated || delegated.showEntries },
+    { label: 'Previsão salarial', value: currency.format(hourlyRate * workedHours), detail: payrollPeriod, Icon: Euro, visible: !delegated || (delegated.showSalary && delegated.showEntries) },
+    { label: 'Taxa Horária', value: currency.format(hourlyRate), unit: '/h', Icon: Euro, visible: !delegated || delegated.showSalary },
+    { label: 'Meta Mensal', value: number.format(employee.monthly_target_hours ?? 0), unit: 'h', Icon: Briefcase, visible: !delegated || delegated.showSalary },
+    { label: 'Total de Picagens', value: number.format(empEntries.length), Icon: Clock, visible: !delegated || delegated.showEntries },
+    { label: 'Pontos Pendentes', value: number.format(pendingCount), Icon: AlertCircle, visible: !delegated || delegated.showEntries },
+  ].filter(item => item.visible);
 
   return (
     <div className="employee-detail">
@@ -174,12 +199,12 @@ export function EmployeeDetailPage({
           </div>
         </div>
         <div className="employee-detail-actions">
-          <button type="button" className="btn-flat-secondary" onClick={onEdit}>
+          {onEdit && <button type="button" className="btn-flat-secondary" onClick={onEdit}>
             <Pencil size={16} aria-hidden="true" />{t('Editar dados')}
-          </button>
-          <button type="button" className="btn-flat-primary" onClick={() => setAddPresenceModalOpen(true)}>
+          </button>}
+          {(!delegated || delegated.registerEntry) && <button type="button" className="btn-flat-primary" onClick={() => setAddPresenceModalOpen(true)}>
             <Plus size={16} aria-hidden="true" />{t('Registar Presença Manual')}
-          </button>
+          </button>}
         </div>
       </header>
 
@@ -727,6 +752,7 @@ export function EmployeeDetailPage({
                       <button
                         type="button"
                         className="btn-flat-secondary"
+                        disabled={!!delegated && (!delegated.rejectAbsence || activeJustifModal.status !== 'pendente')}
                         onClick={() => handleUpdateJustifStatus(activeJustifModal.id, 'rejeitada')}
                         style={{ color: 'var(--danger)', display: 'flex', alignItems: 'center', gap: 6 }}
                       >
@@ -736,6 +762,7 @@ export function EmployeeDetailPage({
                       <button
                         type="button"
                         className="btn-flat-primary"
+                        disabled={!!delegated && (!delegated.approveAbsence || activeJustifModal.status !== 'pendente')}
                         onClick={() => handleUpdateJustifStatus(activeJustifModal.id, 'aprovada')}
                         style={{ display: 'flex', alignItems: 'center', gap: 6 }}
                       >
@@ -857,6 +884,7 @@ export function EmployeeDetailPage({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, alignSelf: 'center' }}>
                       <button
                         type="button"
+                        disabled={!!delegated && (!delegated.approveAbsence || !isPending)}
                         onClick={() => handleUpdateJustifStatus(justif.id, 'aprovada')}
                         className={justif.status === 'aprovada' ? 'btn-flat-secondary' : 'btn-flat-success'}
                         style={{ padding: '6px 12px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}
@@ -868,6 +896,7 @@ export function EmployeeDetailPage({
 
                       <button
                         type="button"
+                        disabled={!!delegated && (!delegated.rejectAbsence || !isPending)}
                         onClick={() => handleUpdateJustifStatus(justif.id, 'rejeitada')}
                         className={justif.status === 'rejeitada' ? 'btn-flat-secondary' : 'btn-flat-danger'}
                         style={{ padding: '6px 12px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}
@@ -1111,7 +1140,7 @@ export function EmployeeDetailPage({
                     <option value="">{t("Geral / Apoio Logístico")}</option>
                     {sites.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.name} (#{s.share_code})
+                        {s.name}{s.share_code ? ` (#${s.share_code})` : ''}
                       </option>
                     ))}
                   </select>

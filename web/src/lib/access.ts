@@ -5,7 +5,10 @@ export type Member = {
   id:string; company_id:string; company_name:string; name:string; email:string; phone:string|null;
   role:'patrao'|'funcionario'|'administrativo'; role_name:string|null; active:boolean; permissions:string[];
 };
-export type AccessModule = {module:string; label:string; fields:string[]; editable:string[]; operations:string[]};
+export type AccessModule = {
+  module: string; label: string; fields: string[]; editable: string[]; operations: string[];
+  creatable?: string[]; required?: string[];
+};
 export function permissionChecks(member: Member) {
   const hasPermission=(code:string)=>member.active && (member.role==='patrao' || member.permissions.includes(code));
   return {hasPermission,hasAnyPermission:(codes:string[])=>codes.some(hasPermission),hasAllPermissions:(codes:string[])=>codes.every(hasPermission)};
