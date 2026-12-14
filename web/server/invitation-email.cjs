@@ -18,7 +18,7 @@ function invitationEmail(name, link) {
   ].join('\n\n');
 
   const html = `<!DOCTYPE html>
-<html lang="pt-PT">
+<html lang="pt-PT" dir="ltr">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -26,13 +26,12 @@ function invitationEmail(name, link) {
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
 </head>
 <body style="margin:0;padding:0;background-color:#F1F5F9;font-family:'Outfit',Arial,sans-serif;color:#475569;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F1F5F9;">
+  <table lang="pt-PT" dir="ltr" role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F1F5F9;">
     <tr><td align="center" style="padding:40px 16px;">
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;overflow:hidden;">
         <tr><td style="height:6px;background-color:#193458;font-size:0;line-height:0;">&nbsp;</td></tr>
         <tr><td align="center" style="padding:32px 24px 24px;">
-          <img src="https://res.cloudinary.com/dtxa1leih/image/upload/v1795814421/Logo_de_Castelo_de_Constru%C3%A7%C3%A3o_com_Guindaste_tvcfcw.png" alt="Castello" width="110" style="display:block;width:110px;height:auto;">
-          <p style="margin:8px 0 0;font-size:28px;font-weight:700;color:#193458;">castello<span style="color:#FF6B00;">.</span></p>
+          <img src="https://www.erpcastle.com/brand/castello-email-logo.png" alt="Castello" width="176" height="36" style="display:block;width:176px;max-width:100%;height:auto;">
         </td></tr>
         <tr><td style="padding:0 24px 32px;">
           <div style="border-top:1px solid #E2E8F0;margin-bottom:28px;"></div>
