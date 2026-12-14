@@ -13,9 +13,10 @@ import { normalizeSearch, type SearchResult } from '../lib/globalSearch';
 import {resolvePrivateFile} from '../lib/privateFiles';
 import {toSafeExternalUrl} from '../lib/urlSafety';
 import {AccessModule,client,Member,label,operations,permissionChecks,rpc} from '../lib/access';
-import { EmployeeEditor } from '../components/EmployeeEditor';
-import { DelegatedEmployeeDetail } from './DelegatedEmployeeDetail';
 import type { EmployeeProfile } from '../types';
+
+const EmployeeEditor = React.lazy(() => import('../components/EmployeeEditor').then(module => ({ default: module.EmployeeEditor })));
+const DelegatedEmployeeDetail = React.lazy(() => import('./DelegatedEmployeeDetail').then(module => ({ default: module.DelegatedEmployeeDetail })));
 
 type Row = Record<string, string | number | boolean | string[] | null> & { id?: string | number };
 const employeeFields = ['full_name', 'email', 'job_title', 'phone', 'is_active', 'admission_date', 'avatar_url'] as const;
@@ -499,19 +500,21 @@ function ModuleView({ module, member, hit, onRecordsChanged, notificationRevisio
     </span>;
   }
 
-  const sharedEmployeeEditor = employeeEditor && <EmployeeEditor
+  const sharedEmployeeEditor = employeeEditor && <React.Suspense fallback={<p role="status">{t('A carregar…')}</p>}><EmployeeEditor
     employee={employeeEditor.row ? employeeRecord(employeeEditor.row, member.company_id) : undefined}
     existingJobs={[...new Set(rows.flatMap(row => typeof row.job_title === 'string' ? [row.job_title] : []))]}
     showCompensation={canViewSalary} canEditEmail={!employeeEditor.row?.login_linked}
     showStatus={!employeeEditor.row || can('delete')}
-    onSave={saveEmployee} onClose={() => setEmployeeEditor(null)} />;
+    onSave={saveEmployee} onClose={() => setEmployeeEditor(null)} /></React.Suspense>;
 
   if (detail && employeeModule) return <section aria-label={t(module.label)}>
     {message && <p role="status">{t(message)}</p>}
-    <DelegatedEmployeeDetail key={String(detail.id)} member={member} employee={employeeRecord(detail, member.company_id)}
+    <React.Suspense fallback={<p role="status">{t('A carregar…')}</p>}>
+      <DelegatedEmployeeDetail key={String(detail.id)} member={member} employee={employeeRecord(detail, member.company_id)}
       sites={(lookups.sites ?? []).map(site => ({ id: String(site.id), name: String(site.name) }))}
       onEdit={availableAction('update', detail) ? () => setEmployeeEditor({ row: detail }) : undefined}
-      onBack={() => setDetail(null)} showNotice={setMessage} />
+        onBack={() => setDetail(null)} showNotice={setMessage} />
+    </React.Suspense>
     {sharedEmployeeEditor}
   </section>;
 
