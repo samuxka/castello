@@ -1,15 +1,21 @@
 import { LanguageSelect, useLanguage } from '../context/LanguageContext';
-import React,{useEffect,useMemo,useState} from 'react';
-import { Bell, Boxes, Building2, Calendar, Clock, DollarSign, Truck, User, Users } from 'lucide-react';
+import React,{useEffect,useId,useMemo,useRef,useState} from 'react';
+import { Bell, Boxes, Building2, Calendar, Check, Clock, DollarSign, Download, Eye, Filter, List, Pencil, Plus, Trash2, Truck, User, Users, X } from 'lucide-react';
 import { AdminNavigation, AdminNavigationToggle, useAdminDrawer } from '../components/AdminNavigation';
 import { AdminTopbar, usePanelIdentity } from '../components/AdminTopbar';
 import { SettingsTabs } from '../components/SettingsTabs';
+import { DirectoryActions } from '../components/DirectoryActions';
+import { SelectVisibleRows } from '../components/SelectVisibleRows';
+import { TableExportPreview, type ExportColumn, type ExportPreviewRow } from '../components/TableExportPreview';
+import { useExportSelection } from '../hooks/useExportSelection';
+import { useDialog } from '../context/DialogContext';
 import { GoogleConnection, hasPendingGoogleConnection } from '../components/GoogleConnection';
 import { UserProfilePage } from './UserProfilePage';
 import { NotificationsPage } from './NotificationsPage';
 import { usePanelNotifications } from '../lib/panelNotifications';
 import { HelpCenterPage, helpNavigation, helpPageLabels, type HelpPageId } from './HelpCenterPage';
 import './memberWorkspace.css';
+import '../components/managementDirectory.css';
 import { normalizeSearch, type SearchResult } from '../lib/globalSearch';
 import {resolvePrivateFile} from '../lib/privateFiles';
 import {toSafeExternalUrl} from '../lib/urlSafety';
@@ -20,6 +26,26 @@ const EmployeeEditor = React.lazy(() => import('../components/EmployeeEditor').t
 const DelegatedEmployeeDetail = React.lazy(() => import('./DelegatedEmployeeDetail').then(module => ({ default: module.DelegatedEmployeeDetail })));
 
 type Row = Record<string, string | number | boolean | string[] | null> & { id?: string | number };
+type TableRow = Row & { id: string };
+const tablePageSize = 100;
+const emptyFilters = { query: '', status: '', type: '', from: '', to: '', sort: '' };
+const rowActionIcons = { update: Pencil, approve: Check, reject: X, register_payment: DollarSign, delete: Trash2 };
+const statusStyles: Record<string, string> = {
+  ativa: 'success', em_servico: 'success', aprovado: 'success', aprovada: 'success', paga: 'success', pago: 'success',
+  concluida: 'success', concluido: 'success', confirmada_chefe: 'success', faturada: 'primary',
+  pendente: 'warning', pausada: 'warning', parcial: 'warning', concluida_funcionario: 'warning', submetida: 'warning',
+  em_manutencao: 'warning', rejeitado: 'danger', rejeitada: 'danger', cancelado: 'danger', atrasado: 'danger',
+};
+
+async function loadTableRows(module: string, page: number, all: boolean, exporting = false, active = () => true) {
+  const rows: TableRow[] = [];
+  while (active()) {
+    const batch = await rpc<Row[]>('module_rows', { p_module: module, p_page: page++, ...(exporting ? { p_export: true } : {}) });
+    rows.push(...batch.flatMap(row => row.id == null ? [] : [{ ...row, id: String(row.id) }]));
+    if (!all || batch.length < tablePageSize) break;
+  }
+  return rows;
+}
 const employeeFields = ['full_name', 'email', 'job_title', 'phone', 'is_active', 'admission_date', 'avatar_url'] as const;
 function employeeRecord(row: Row, companyId: string): EmployeeProfile {
   return {
@@ -44,6 +70,22 @@ const workPages = [
   { id: 'ponto', label: 'Ponto e ausências', icon: Clock, modules: ['time_entries', 'absences'] },
   { id: 'notificacoes', label: 'Notificações', icon: Bell, modules: ['notifications'] },
 ];
+const createLabels: Partial<Record<string, string>> = {
+  employees: 'Novo Funcionário',
+  teams: 'Nova equipa',
+  sessions: 'Nova jornada de equipa',
+  sites: 'Nova Obra',
+  tasks: 'Nova tarefa',
+  diary: 'Nova entrada no diário de obra',
+  finance: 'Novo lançamento financeiro',
+  measurements: 'Novo auto de medição',
+  inventory: 'Novo Item',
+  vehicles: 'Nova Carrinha',
+  vehicle_assignments: 'Nova escala de carrinha',
+  maintenance: 'Registar manutenção',
+  calendar: 'Novo evento',
+  time_entries: 'Registar picagem',
+};
 const searchFields = ['name', 'full_name', 'title', 'team_name', 'summary', 'license_plate', 'item_name',
   'employee_name', 'driver_name', 'vehicle_plate', 'description', 'address', 'email', 'job_title', 'category',
   'location', 'brand', 'model', 'event_date', 'date', 'measurement_number', 'doc_type', 'status'];
@@ -264,7 +306,7 @@ export function MemberDashboard({member}:{member:Member}){
             tabs={currentPage.tabs.map(tab => ({ id: tab.module, label: tab.label, icon: currentPage.icon }))}
             active={current?.module ?? ''} compact onChange={module => openModule({ module, page: 0 })} />}
           {current && currentPage ? <div id={'member-module-panel-' + current.module}
-          className={'access-panel member-module' + (prefs.compact ? ' compact' : '')}
+          className={(current.module === 'notifications' ? 'member-notifications' : 'member-module') + (prefs.compact ? ' compact' : '')}
           role={currentPage.tabs.length > 1 ? 'tabpanel' : undefined}
           aria-labelledby={currentPage.tabs.length > 1 ? 'member-module-tab-' + current.module : undefined}>
           {current.module === 'notifications' ?
@@ -287,14 +329,20 @@ function ModuleView({ module, member, hit, onRecordsChanged }: {
   module: AccessModule; member: Member; hit: ModuleHit | null; onRecordsChanged: () => void;
 }) {
   const { t, language } = useLanguage();
+  const { confirm } = useDialog();
   const { hasPermission } = permissionChecks(member);
   const can = (action: string) => module.operations.includes(action) && hasPermission(module.module + '.' + action);
-  const [rows, setRows] = useState<Row[]>([]);
+  const createLabel = createLabels[module.module] ?? 'Criar';
+  const [rows, setRows] = useState<TableRow[]>([]);
   const [page, setPage] = useState(hit?.page ?? 0);
   const [revision, reload] = useState(0);
   const [message, setMessage] = useState('');
-  const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('');
+  const [filters, setFilters] = useState(emptyFilters);
+  const [browseAll, setBrowseAll] = useState(false);
+  const requestPage = browseAll ? 0 : page;
+  const filterDialog = useRef<HTMLDialogElement>(null);
+  const filterTitleId = useId();
+  const [exportPreview, setExportPreview] = useState<{ columns: ExportColumn[]; rows: ExportPreviewRow[] } | null>(null);
   const [edit, setEdit] = useState<{ action: string; row: Row } | null>(null);
   const [detail, setDetail] = useState<Row | null>(hit?.record ?? null);
   const [employeeEditor, setEmployeeEditor] = useState<{ row?: Row } | null>(null);
@@ -316,24 +364,26 @@ function ModuleView({ module, member, hit, onRecordsChanged }: {
   };
 
   useEffect(() => {
-    if (hit) { setPage(hit.page); setQuery(''); setStatus(''); }
+    if (hit) { setPage(hit.page); setFilters(emptyFilters); }
   }, [hit]);
 
   useEffect(() => {
-    if (hit?.id && page === hit.page) document.getElementById('module-result-' + hit.id)?.scrollIntoView?.({ block: 'center' });
-  }, [hit, page, rows]);
+    if (hit?.id && page === hit.page && filters === emptyFilters) {
+      document.getElementById('module-result-' + hit.id)?.scrollIntoView?.({ block: 'center' });
+    }
+  }, [hit, page, rows, filters]);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setRows([]);
-    void rpc<Row[]>('module_rows', { p_module: module.module, p_page: page }).then(data => {
+    void loadTableRows(module.module, requestPage, browseAll, false, () => active).then(data => {
       if (active) setRows(data);
     }).catch(error => {
       if (active) setMessage(error.message);
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [module.module, page, revision]);
+  }, [module.module, requestPage, browseAll, revision]);
 
   useEffect(() => {
     const keys = [...module.fields, ...module.editable, ...(module.creatable ?? []),
@@ -431,34 +481,81 @@ function ModuleView({ module, member, hit, onRecordsChanged }: {
     onRecordsChanged();
     setMessage('Alteração salva.');
   }
-  async function download() {
-    const result: Row[] = [];
-    let batch: Row[], page = 0;
-    do {
-      batch = await rpc<Row[]>('module_rows', { p_module: module.module, p_export: true, p_page: page++ });
-      result.push(...batch);
-    } while (batch.length === 100);
-    const fields = Object.keys(result[0] ?? {});
-    const quote = (value: unknown) => '"' + String(value ?? '').replace(/^[=+@\-\t\r]/, "'$&").replace(/"/g, '""') + '"';
-    const csv = [fields.map(label), ...result.map(row => fields.map(key => row[key]))].map(line => line.map(quote).join(',')).join('\r\n');
-    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = module.module + '.csv';
-    anchor.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
   const columns = [...new Set([...module.fields, ...Object.keys(rows[0] ?? {})])].filter(key => key !== 'id');
   const editFields = edit?.action === 'register_payment' ? ['amount']
     : edit?.action === 'create' ? module.creatable ?? module.editable : module.editable;
-  const statuses = [...new Set(rows.flatMap(row => row.status == null ? [] : [String(row.status)]))];
-  const terms = normalizeSearch(query).split(' ').filter(Boolean);
-  const filtered = rows.filter(row => {
-    if (status && status !== row.status) return false;
-    const haystack = normalizeSearch(columns.map(key => fieldValue(key, row[key])).join(' '));
-    return terms.every(term => haystack.includes(term));
-  });
+  const primaryColumn = columns[0];
+  const typeColumn = ['entry_type', 'type', 'category', 'doc_type', 'item_type', 'report_type', 'condition']
+    .find(key => columns.includes(key));
+  const dateColumn = ['work_date', 'date', 'event_date', 'due_date', 'start_date', 'admission_date', 'period_start',
+    'log_date', 'accident_date', 'performed_at', 'uploaded_at', 'recorded_at', 'timestamp'].find(key => columns.includes(key));
+  const hasFilters = Object.values(filters).some(Boolean);
+  const number = new Intl.NumberFormat(language);
+  const options = (key: string) => [...new Set(rows.flatMap(row => row[key] == null || row[key] === '' ? [] : [String(row[key])]))];
+
+  function filterRows(data: TableRow[]) {
+    const terms = normalizeSearch(filters.query).split(' ').filter(Boolean);
+    const result = data.filter(row => {
+      if (filters.status && filters.status !== row.status) return false;
+      if (typeColumn && filters.type && filters.type !== row[typeColumn]) return false;
+      if (dateColumn && (filters.from || filters.to)) {
+        const date = String(row[dateColumn] ?? '').slice(0, 10);
+        if (!date || (filters.from && date < filters.from) || (filters.to && date > filters.to)) return false;
+      }
+      if (!terms.length) return true;
+      const haystack = normalizeSearch(columns.map(key => fieldValue(key, row[key])).join(' '));
+      return terms.every(term => haystack.includes(term));
+    });
+    if (!filters.sort) return result;
+    const collator = new Intl.Collator(language, { numeric: true, sensitivity: 'base' });
+    return result.sort((a, b) => {
+      if (filters.sort === 'recent' && dateColumn) return String(b[dateColumn] ?? '').localeCompare(String(a[dateColumn] ?? ''));
+      const direction = filters.sort === 'desc' ? -1 : 1;
+      return direction * collator.compare(fieldValue(primaryColumn, a[primaryColumn]), fieldValue(primaryColumn, b[primaryColumn]));
+    });
+  }
+
+  const filtered = hasFilters ? filterRows(rows) : rows;
+  const shownPage = browseAll && !loading ? Math.min(page, Math.max(0, Math.ceil(filtered.length / tablePageSize) - 1)) : page;
+  const visibleRows = browseAll ? filtered.slice(shownPage * tablePageSize, (shownPage + 1) * tablePageSize) : filtered;
+  const hasNext = browseAll ? (shownPage + 1) * tablePageSize < filtered.length : rows.length === tablePageSize;
+  const selection = useExportSelection(visibleRows);
+  const selectable = can('export') || can('delete');
+  const canDeleteSelection = selection.selected.every(row => availableAction('delete', row));
+
+  function updateFilters(patch: Partial<typeof emptyFilters>) {
+    setPage(0);
+    setFilters(current => ({ ...current, ...patch }));
+  }
+
+  async function prepareExport() {
+    const selectedIds = new Set(selection.selected.map(row => row.id));
+    const authorized = await loadTableRows(module.module, 0, true, true);
+    const exportRows = selectedIds.size ? filterRows(authorized.filter(row => selectedIds.has(row.id))) : filterRows(authorized);
+    if (!exportRows.length) {
+      setMessage('Sem dados para exportar.');
+      return;
+    }
+    const fields = Object.keys(exportRows[0]);
+    setExportPreview({
+      columns: fields.map(field => ({ field, label: fieldLabel(field), wide: field === primaryColumn })),
+      rows: exportRows.map(row => ({ id: row.id, values: Object.fromEntries(fields.map(field => {
+        const value = row[field];
+        const display = references[field] && value != null ? fieldValue(field, value) : '—';
+        return [field, display === '—' ? String(value ?? '') : display];
+      })) })),
+    });
+  }
+
+  function rowName(row: TableRow) {
+    const name = fieldValue(primaryColumn, row[primaryColumn]);
+    return name === '—' ? row.id : name;
+  }
+
+  function rowDescription(row: TableRow) {
+    return [rowName(row), dateColumn && row[dateColumn] && fieldValue(dateColumn, row[dateColumn]),
+      typeColumn && row[typeColumn] && fieldValue(typeColumn, row[typeColumn])].filter(Boolean).join(' · ');
+  }
   const requiredFields = new Set(module.required ?? []);
   const requiredReferences = [...requiredFields].filter(key => references[key]);
   const missingRequiredReference = edit?.action === 'create' && requiredReferences.some(key => {
@@ -468,6 +565,8 @@ function ModuleView({ module, member, hit, onRecordsChanged }: {
   function availableAction(action: string, row: Row) {
     if (!can(action)) return false;
     if (action === 'register_payment') return !['pago', 'cancelado'].includes(String(row.status));
+    if (action === 'delete' && ['tasks', 'time_entries'].includes(module.module)) return row.status === 'pendente';
+    if (action === 'update' && module.module === 'finance') return row.status === 'pendente' && Number(row.paid_amount ?? 0) === 0;
     if (action === 'approve' || action === 'reject') {
       return row.status === (module.module === 'tasks' ? 'concluida_funcionario' : module.module === 'measurements' ? 'submetida' : 'pendente');
     }
@@ -475,6 +574,46 @@ function ModuleView({ module, member, hit, onRecordsChanged }: {
       return ['pendente', 'rascunho'].includes(String(row.status));
     }
     return true;
+  }
+  async function deleteRows(records: TableRow[]) {
+    const single = records.length === 1;
+    const prompt = employeeModule ? 'Confirma que pretende desativar os funcionários selecionados?'
+      : single ? 'Deseja excluir este registo?' : 'Deseja excluir os {count} registos selecionados? Esta operação é permanente.';
+    const confirmed = await confirm({ title: single ? 'Excluir registo' : 'Excluir selecionados',
+      message: t(prompt, { count: number.format(records.length) }), type: 'danger', confirmText: 'Excluir' });
+    if (!confirmed) return;
+    await run(async () => {
+      let removed = 0;
+      let failure: unknown;
+      for (const row of records) {
+        try {
+          await rpc('module_write', { p_module: module.module, p_action: 'delete', p_id: row.id, p_data: {} });
+          selection.select(row, false);
+          removed++;
+        } catch (error) { failure = error; }
+      }
+      if (!removed && failure) throw failure;
+      setEdit(null);
+      reload(n => n + 1);
+      onRecordsChanged();
+      setMessage(failure ? t('{count} registos excluídos. Não foi possível excluir os restantes.', { count: number.format(removed) }) : t('Alteração salva.'));
+    });
+  }
+
+  function rowActions(row: TableRow) {
+    const label = t('Ações de {name}', { name: rowDescription(row) });
+    return <DirectoryActions label={label} disabled={busy} actions={[
+      { label: t('Ver ficha'), icon: <Eye size={16} aria-hidden="true" />, onSelect: () => void openRecord(row) },
+      ...Object.entries(rowActionIcons).filter(([action]) => availableAction(action, row)).map(([action, Icon]) => ({
+        label: t(operations[action]), icon: <Icon size={16} aria-hidden="true" />, danger: action === 'delete',
+        onSelect: () => {
+          if (action === 'update') void openRecord(row, true);
+          else if (action === 'register_payment') setEdit({ action, row });
+          else if (action === 'delete') void deleteRows([row]);
+          else void run(() => mutate(action, row));
+        },
+      })),
+    ]} />;
   }
   function attach(url: string) {
     return run(async () => {
@@ -519,7 +658,7 @@ function ModuleView({ module, member, hit, onRecordsChanged }: {
   </section>;
 
   const recordTitle = detail && String(detail.full_name ?? detail.name ?? detail.title ?? detail.license_plate ?? t(module.label));
-  return <section aria-label={t(module.label)}>
+  return <section className="management-directory member-directory" aria-label={t(module.label)}>
     {detail && <div className="member-record-details content-panel">
       <div className="member-module-actions">
         <button type="button" className="btn-flat-secondary" onClick={() => { setDetail(null); setEdit(null); }}>{t('Voltar')}</button>
@@ -532,21 +671,71 @@ function ModuleView({ module, member, hit, onRecordsChanged }: {
           <div key={key}><dt>{t(fieldLabel(key))}</dt><dd>{renderValue(key, value)}</dd></div>)}</dl>
     </div>}
     {sharedEmployeeEditor}
-    {!detail && <div className="member-module-tools">
-      <label className="member-list-search">{t("Pesquisar nesta página")}<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
-      {!!statuses.length && <label>{t("Estado")}<select value={status} onChange={event => setStatus(event.target.value)}>
-        <option value="">{t("Todos os estados")}</option>
-        {statuses.map(value => <option key={value} value={value}>{displayValue('status', value, language, t)}</option>)}
-      </select></label>}
-      <div className="member-module-actions">
-        {can('export') && <button type="button" className="btn-flat-secondary" disabled={busy} onClick={() => void run(download)}>{t("Exportar CSV")}</button>}
+    {!detail && <div className="content-panel management-directory-toolbar">
+      <p><List size={16} aria-hidden="true" />{t('Registos apresentados')} <strong>{number.format(visibleRows.length)}</strong>
+        {selection.selected.length > 0 && <span className="management-directory-selection" role="status">
+          {t('Selecionados ({count})', { count: number.format(selection.selected.length) })}</span>}
+      </p>
+      <div className="management-directory-controls">
+        <button type="button" className="btn-flat-secondary" aria-haspopup="dialog" disabled={busy} data-filters-active={hasFilters}
+          onClick={() => {
+            setBrowseAll(true);
+            filterDialog.current?.showModal();
+            filterDialog.current?.querySelector('input')?.focus();
+          }}><Filter size={16} aria-hidden="true" />{t('Filtros')}</button>
+        {can('delete') && selection.selected.length > 0 &&
+          <button type="button" className="btn-flat-danger" disabled={busy || !canDeleteSelection}
+            title={!canDeleteSelection ? t('A seleção inclui registos que não podem ser excluídos.') : undefined}
+            onClick={() => void deleteRows(selection.selected)}>
+            <Trash2 size={16} aria-hidden="true" />{t('Excluir selecionados')}</button>}
+        {can('export') && <button type="button" className="btn-flat-secondary" aria-haspopup="dialog" disabled={busy || loading || !visibleRows.length}
+          onClick={() => void run(prepareExport)}><Download size={16} aria-hidden="true" />{t('Exportar dados')}</button>}
         {can('create') && <button type="button" className="btn-flat-primary" disabled={busy}
           onClick={() => employeeModule ? setEmployeeEditor({}) : setEdit({ action: 'create', row: {} })}>
-          {t(employeeModule ? 'Novo Funcionário' : 'Novo registro')}</button>}
+          <Plus size={16} aria-hidden="true" />{t(createLabel)}</button>}
       </div>
     </div>}
 
-    {edit && <form className="member-module-editor" key={edit.action + edit.row.id} onSubmit={event => {
+    <dialog ref={filterDialog} className="management-filters-dialog" aria-labelledby={filterTitleId}>
+      <header className="management-filters-header">
+        <h2 id={filterTitleId}><Filter size={18} aria-hidden="true" />{t('Filtros')}</h2>
+        <button type="button" className="btn-flat-secondary" aria-label={t('Fechar')} onClick={() => filterDialog.current?.close()}>
+          <X size={17} aria-hidden="true" /></button>
+      </header>
+      <div className="management-filters-fields" aria-busy={loading}>
+        <label className="management-filters-wide"><span>{t('Pesquisar registos')}</span>
+          <input type="search" value={filters.query} onChange={event => updateFilters({ query: event.target.value })} /></label>
+        {columns.includes('status') && <label><span id={filterTitleId + '-status'}>{t('Estado')}</span>
+          <select aria-labelledby={filterTitleId + '-status'} value={filters.status} onChange={event => updateFilters({ status: event.target.value })}>
+            <option value="">{t('Todos os estados')}</option>
+            {options('status').map(value => <option key={value} value={value}>{fieldValue('status', value)}</option>)}
+          </select></label>}
+        {typeColumn && <label><span id={filterTitleId + '-type'}>{t(fieldLabel(typeColumn))}</span>
+          <select aria-labelledby={filterTitleId + '-type'} value={filters.type} onChange={event => updateFilters({ type: event.target.value })}>
+            <option value="">{t('Todos os Tipos')}</option>
+            {options(typeColumn).map(value => <option key={value} value={value}>{fieldValue(typeColumn, value)}</option>)}
+          </select></label>}
+        {dateColumn && <>
+          <label><span>{t('Data de início')}</span><input type="date" value={filters.from} max={filters.to || undefined}
+            onChange={event => updateFilters({ from: event.target.value })} /></label>
+          <label><span>{t('Data de fim')}</span><input type="date" value={filters.to} min={filters.from || undefined}
+            onChange={event => updateFilters({ to: event.target.value })} /></label>
+        </>}
+        <label className="management-filters-wide"><span id={filterTitleId + '-sort'}>{t('Ordenar por')}</span>
+          <select aria-labelledby={filterTitleId + '-sort'} value={filters.sort} onChange={event => updateFilters({ sort: event.target.value })}>
+            <option value="">{t('Ordem padrão')}</option>
+            <option value="asc">{t('{field} (A–Z)', { field: t(fieldLabel(primaryColumn)) })}</option>
+            <option value="desc">{t('{field} (Z–A)', { field: t(fieldLabel(primaryColumn)) })}</option>
+            {dateColumn && <option value="recent">{t('Mais recentes primeiro')}</option>}
+          </select></label>
+      </div>
+      <footer className="management-filters-footer">
+        <button type="button" className="btn-flat-secondary" disabled={!hasFilters} onClick={() => updateFilters(emptyFilters)}>{t('Limpar Filtros')}</button>
+        <button type="button" className="btn-flat-primary" onClick={() => filterDialog.current?.close()}>{t('Concluir')}</button>
+      </footer>
+    </dialog>
+
+    {edit && <form className="content-panel access-panel member-module-editor" key={edit.action + edit.row.id} onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
       const data = new FormData(form);
@@ -572,7 +761,7 @@ function ModuleView({ module, member, hit, onRecordsChanged }: {
       if (typeof values.recorded_at === 'string') values.recorded_at = new Date(values.recorded_at).toISOString();
       if (Object.keys(values).length) void run(() => mutate(edit.action, edit.row, values));
     }}>
-      <h2>{t(operations[edit.action])}</h2>
+      <h2>{t(edit.action === 'create' ? createLabel : operations[edit.action])}</h2>
       <div className="access-grid">{editFields.map(key => {
         if (key === 'member_ids') {
           const current = Array.isArray(edit.row.member_ids) ? edit.row.member_ids : [];
@@ -618,7 +807,7 @@ function ModuleView({ module, member, hit, onRecordsChanged }: {
         <button type="button" className="btn-flat-secondary" onClick={() => setEdit(null)}>{t("Cancelar")}</button></div>
     </form>}
 
-    {managesStock && member.permissions.includes('inventory.read') && member.permissions.includes('vehicles.read') && <details className="member-module-editor">
+    {managesStock && member.permissions.includes('inventory.read') && member.permissions.includes('vehicles.read') && <details className="content-panel access-panel member-module-editor">
       <summary>{t("Movimentar estoque")}</summary><form onSubmit={event => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
@@ -636,30 +825,47 @@ function ModuleView({ module, member, hit, onRecordsChanged }: {
       </form>
     </details>}
 
-    <p role="status">{message}</p>
-    {!detail && <><div className="access-table member-module-table">
-      <table className="flat-table"><thead><tr>{columns.map(key => <th key={key}>{t(fieldLabel(key))}</th>)}<th>{t("Ações")}</th></tr></thead>
-        <tbody>{filtered.map(row => <tr key={row.id} id={'module-result-' + row.id}
-          data-global-search-match={String(row.id) === hit?.id ? '' : undefined}>
-          {columns.map(key => <td key={key}>{renderValue(key, row[key])}</td>)}
-          <td><div className="member-module-actions">
-            <button type="button" className="btn-flat-secondary" disabled={busy}
-              onClick={() => void openRecord(row)}>{t('Ver ficha')}</button>
-            {['update', 'approve', 'reject', 'register_payment', 'delete'].filter(action => availableAction(action, row)).map(action =>
-              <button key={action} type="button" className="btn-flat-secondary" disabled={busy} onClick={() => {
-                if (action === 'update') void openRecord(row, true);
-                else if (action === 'register_payment') setEdit({ action, row });
-                else if (action !== 'delete' || confirm('Excluir este registro?')) void run(() => mutate(action, row));
-              }}>{t(operations[action])}</button>)}
-          </div></td>
-        </tr>)}</tbody>
-      </table>
-    </div>
-    {loading ? <p role="status">{t("A carregar registros…")}</p> : !filtered.length && <p>{t("Nenhum registro nesta página.")}</p>}
-    {(page > 0 || rows.length === 100) && <div className="member-module-pagination">
-      <button type="button" className="btn-flat-secondary" disabled={!page || loading} onClick={() => setPage(page - 1)}>{t("Anterior")}</button>
-      <span>{t("Página")} {page + 1}</span>
-      <button type="button" className="btn-flat-secondary" disabled={rows.length < 100 || loading} onClick={() => setPage(page + 1)}>{t("Seguinte")}</button>
-    </div>}</>}
+    {message && <p role="status">{t(message)}</p>}
+    {!detail && <>
+      {visibleRows.length > 0 ? <div className="content-panel management-directory-table">
+        <div className="flat-table-wrap" role="region" aria-label={t(module.label)} tabIndex={0}>
+          <table className="flat-table"><thead><tr>
+            {selectable && <th className="management-directory-select" scope="col">
+              <SelectVisibleRows total={visibleRows.length} count={selection.selected.length} onChange={selection.toggleAll} />
+            </th>}
+            {columns.map(key => <th key={key} scope="col">{t(fieldLabel(key))}</th>)}
+            <th scope="col">{t('Ações')}</th>
+          </tr></thead>
+            <tbody>{visibleRows.map(row => <tr key={row.id} id={'module-result-' + row.id}
+              className={selection.selectedIds.has(row.id) ? 'management-directory-row-selected' : undefined}
+              data-global-search-match={row.id === hit?.id ? '' : undefined}
+              onClick={event => {
+                if (!busy && event.target instanceof Element && event.currentTarget.contains(event.target)
+                  && !event.target.closest('button, .management-directory-select')) void openRecord(row);
+              }}>
+              {selectable && <td className="management-directory-select"><input type="checkbox"
+                checked={selection.selectedIds.has(row.id)} aria-label={t('Selecionar {name}', { name: rowDescription(row) })}
+                onChange={event => selection.select(row, event.target.checked)} /></td>}
+              {columns.map(key => <td key={key} className={key === primaryColumn ? 'management-directory-primary-cell' : undefined}>
+                {key === primaryColumn ? <button type="button" className="management-directory-name" disabled={busy}
+                  onClick={() => void openRecord(row)}><strong>{rowName(row)}</strong></button>
+                  : key === 'status' && row.status ? <span className={'badge-flat ' + (statusStyles[String(row.status)] ?? '')}>
+                    {fieldValue(key, row.status)}</span> : renderValue(key, row[key])}
+              </td>)}
+              <td>{rowActions(row)}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </div> : <p className="content-panel management-directory-empty" role={loading ? 'status' : undefined}>
+        {t(loading ? 'A carregar registros…' : hasFilters ? 'Nenhum registo encontrado com os filtros selecionados.' : 'Nenhum registro nesta página.')}
+      </p>}
+      {(shownPage > 0 || hasNext) && <div className="member-module-pagination">
+        <button type="button" className="btn-flat-secondary" disabled={!shownPage || loading} onClick={() => setPage(shownPage - 1)}>{t('Anterior')}</button>
+        <span>{t('Página')} {number.format(shownPage + 1)}</span>
+        <button type="button" className="btn-flat-secondary" disabled={!hasNext || loading} onClick={() => setPage(shownPage + 1)}>{t('Seguinte')}</button>
+      </div>}
+    </>}
+    {exportPreview && <TableExportPreview title="Pré-visualização da exportação" tableLabel={module.label}
+      fileStem={module.module} columns={exportPreview.columns} initialRows={exportPreview.rows} onClose={() => setExportPreview(null)} />}
   </section>;
 }

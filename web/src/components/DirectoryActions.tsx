@@ -5,7 +5,7 @@ import './directoryActions.css';
 
 type Action = { label: string; icon: ReactNode; onSelect: () => void; danger?: boolean };
 
-export function DirectoryActions({ label, actions }: { label: string; actions: Action[] }) {
+export function DirectoryActions({ label, actions, disabled }: { label: string; actions: Action[]; disabled?: boolean }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -43,7 +43,7 @@ export function DirectoryActions({ label, actions }: { label: string; actions: A
   }
 
   return <>
-    <button ref={trigger} className="directory-actions-trigger" type="button" aria-expanded={open}
+    <button ref={trigger} className="directory-actions-trigger" type="button" disabled={disabled} aria-expanded={open}
       aria-controls={open ? id : undefined} aria-label={label} onClick={() => setOpen(!open)}>
       <MoreVertical size={18} aria-hidden="true" />
     </button>
