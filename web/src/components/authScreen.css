@@ -1,0 +1,45 @@
+.auth-screen-shell { min-width: 0; margin: auto; }
+.auth-screen-form { min-width: 0; }
+.auth-screen-form > div, .auth-screen-company-fields > div { min-width: 0; }
+.auth-screen-form input { max-width: 100%; }
+.auth-screen-form :is(input, button, a):focus-visible {
+  outline: 2px solid #0015d4 !important;
+  outline-offset: 2px;
+}
+
+.spin-slow { animation: auth-spinner 1s linear infinite; }
+@keyframes auth-spinner { to { transform: rotate(360deg); } }
+
+@media (max-width: 768px) {
+  .auth-screen { padding: clamp(8px, 3vw, 18px) !important; }
+  .auth-screen-shell {
+    max-width: 480px !important;
+    min-height: 0 !important;
+    border-radius: 16px !important;
+  }
+  .auth-image-panel { display: none !important; }
+  .auth-form-panel {
+    width: 100% !important;
+    min-height: 0 !important;
+    transform: none !important;
+    justify-content: flex-start !important;
+    padding: clamp(14px, 4vw, 24px) !important;
+    overflow: visible !important;
+  }
+  .auth-screen-shell[data-mode='signup'] { margin-block: 0 auto; border-top: 4px solid #0015d4; }
+  .auth-screen-brand { justify-content: flex-start !important; margin-bottom: 12px !important; }
+  .auth-screen-brand img { width: 116px; height: auto; }
+  .auth-screen-heading { margin-bottom: 14px !important; }
+  .auth-screen-heading h1 { font-size: clamp(1.35rem, 5vw, 1.65rem) !important; line-height: 1.18; }
+  .auth-screen-form input { min-height: 44px; font-size: 16px !important; }
+  .auth-screen-form > button { min-height: 44px; }
+}
+
+@media (max-width: 400px) {
+  .auth-screen-company-fields { flex-direction: column; }
+  .auth-screen-company-fields > div { flex: auto !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-screen-shell :is(.auth-form-panel, .auth-image-panel) { transition: none !important; }
+}

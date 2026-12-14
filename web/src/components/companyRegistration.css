@@ -397,6 +397,13 @@
 }
 
 @media (max-width: 540px) {
+  .registration-page { padding: 8px; }
+  .registration-shell { margin-block: 0 auto; }
+  .registration-sidebar { padding: 12px 14px; }
+  .registration-brand img { width: 116px; height: auto; }
+  .registration-content { min-width: 0; padding: 16px 14px; }
+  .registration-header h1 { font-size: clamp(1.25rem, 5.4vw, 1.65rem); }
+  .registration-field :is(input, select) { font-size: 16px; }
   .registration-fields,
   .registration-options { grid-template-columns: 1fr; }
   .registration-account { grid-template-columns: auto minmax(0, 1fr); }

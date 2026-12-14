@@ -2,8 +2,8 @@
 -- Por padrão, mostra a contagem de empresas e contas sem apagar dados.
 -- Após conferir o projeto e fazer backup, troque false por true em confirmar.
 -- A limpeza é irreversível após o COMMIT.
--- Inclui os catálogos de permissões e módulos e a configuração de ativação
--- do acesso delegado. Esses registros precisam ser repostos para reutilizar o RBAC.
+-- Preserva os catálogos de permissões e módulos e a configuração de ativação
+-- do acesso delegado para que novas empresas possam criar convites após a limpeza.
 -- O Authentication perde contas, sessões, tokens e histórico de autenticação.
 -- As configurações de provedores e os arquivos em Storage/Cloudinary ficam fora.
 
@@ -32,6 +32,9 @@ begin
     join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'p')
       and not c.relispartition
+      and (n.nspname, c.relname) not in (
+        ('public', 'permissions'), ('private', 'module_catalog'), ('private', 'access_rollout')
+      )
       and not exists (
         select 1 from pg_depend d
         where d.classid = 'pg_class'::regclass
