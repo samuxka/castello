@@ -65,6 +65,7 @@ import { TurnstileWidget } from './TurnstileWidget';
 import { PasswordStrength } from './PasswordStrength';
 import { BrandSignature } from './BrandSignature';
 import './companyRegistration.css';
+import './authScreen.css';
 
 interface AuthModalProps {
   onSuccess: (company: Company) => void;
@@ -1237,14 +1238,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
   const isSignup = mode === 'signup';
 
   return (
-    <div
+    <main
+      className="auth-screen"
       style={{
         position: 'fixed',
         inset: 0,
         zIndex: 9999,
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
         padding: '24px 16px',
         backgroundColor: '#010106',
         backgroundImage: `
@@ -1277,6 +1277,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
       {/* ==================================================================== */}
       {stage === 'auth' && (
         <div
+          className="auth-screen-shell"
+          data-mode={isSignup ? 'signup' : 'login'}
           style={{
             position: 'relative',
             width: '100%',
@@ -1412,6 +1414,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
             className="auth-form-panel"
           >
             <div
+              className="auth-screen-brand"
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -1424,8 +1427,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
               <BrandSignature />
             </div>
 
-            <div style={{ marginBottom: '22px' }}>
-              <h2
+            <div className="auth-screen-heading" style={{ marginBottom: '22px' }}>
+              <h1
                 style={{
                   fontSize: '32px',
                   fontWeight: 700,
@@ -1436,7 +1439,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
                 }}
               >
                 {isSignup ? 'Crie sua conta' : 'Bem vindo de volta'}
-              </h2>
+              </h1>
               <p style={{ fontSize: '13px', color: '#64748b' }}>
                 {isSignup
                   ? 'Digite os detalhes da sua empresa para criar uma conta'
@@ -1464,7 +1467,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} noValidate>
+            <form className="auth-screen-form" onSubmit={handleSubmit} noValidate>
               {isSignup && (
                 <>
                   <div style={{ marginBottom: '14px' }}>
@@ -1502,7 +1505,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
                     )}
                   </div>
 
-                  <div style={{ display: 'flex', gap: '10px', marginBottom: '14px' }}>
+                  <div className="auth-screen-company-fields" style={{ display: 'flex', gap: '10px', marginBottom: '14px' }}>
                     <div style={{ flex: 1.35, position: 'relative' }}>
                       <label
                         style={{
@@ -1580,7 +1583,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
                             top: '100%',
                             left: 0,
                             marginTop: '4px',
-                            width: '240px',
+                            width: 'min(240px, 100%)',
                             maxHeight: '220px',
                             overflowY: 'auto',
                             backgroundColor: '#FFFFFF',
@@ -1976,26 +1979,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
         </div>
       )}
 
-      {/* Responsive Style for Mobile Screens */}
-      <style>{`
-        @media (max-width: 768px) {
-          .auth-image-panel {
-            display: none !important;
-          }
-          .auth-form-panel {
-            width: 100% !important;
-            transform: none !important;
-            padding: 32px 24px !important;
-          }
-        }
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-        .spin-slow {
-          animation: spin 1s linear infinite;
-        }
-      `}</style>
-    </div>
+    </main>
   );
 };

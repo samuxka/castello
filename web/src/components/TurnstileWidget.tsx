@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TURNSTILE_SITE_KEY, TurnstileAction } from '../lib/turnstile';
 
 declare global {
@@ -73,8 +73,20 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({
   const widgetIdRef = useRef<string | null>(null);
   const onTokenChangeRef = useRef(onTokenChange);
   onTokenChangeRef.current = onTokenChange;
+  const [size, setSize] = useState<'flexible' | 'compact'>();
 
   useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const measure = () => setSize(container.clientWidth < 300 ? 'compact' : 'flexible');
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!size) return;
     let mounted = true;
 
     ensureTurnstileScriptLoaded().then(() => {
@@ -94,7 +106,7 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({
         sitekey: TURNSTILE_SITE_KEY,
         action,
         theme,
-        size: 'flexible',
+        size,
         callback: (token: string) => {
           if (mounted) {
             onTokenChangeRef.current(token);
@@ -122,7 +134,7 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({
         widgetIdRef.current = null;
       }
     };
-  }, [action, theme]);
+  }, [action, theme, size]);
 
   useEffect(() => {
     if (resetSignal > 0 && widgetIdRef.current && window.turnstile) {
