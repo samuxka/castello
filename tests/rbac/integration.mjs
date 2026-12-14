@@ -55,6 +55,7 @@ try {
   await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,'legacy@old.invalid',now()),($2,'worker@old.invalid',now())",[oldOwner,oldEmployee]);
   const oldCompany=await scalar("insert into companies(name,owner_email,password_hash,owner_auth_id) values('Legado','legacy@old.invalid','managed',$1) returning id",[oldOwner]);
   await db.query("insert into profiles(id,company_id,auth_user_id,full_name,email,access_code) values($1,$2,$3,'Operacional','worker@old.invalid','207830')",[oldProfile,oldCompany,oldEmployee]);
+  const legacyEntry=await scalar("insert into time_entries(company_id,employee_id,entry_type,status) values($1,$2,'entrada','pendente') returning id",[oldCompany,oldProfile]);
   await db.query("insert into financial_transactions(id,company_id,title,type,amount,description) values('historical',$1,'Recibo','receita',100,$2)",
     [oldCompany,'Recibo <!--CASTELLO_FIN_META:{"title":"Prestação","paid_amount":25,"status":"parcial"}-->']);
   if (process.argv.includes('--sql-editor')) {
@@ -70,6 +71,9 @@ try {
     await script('migrations/'+migrations.find(file=>file.endsWith('_delegated_record_details.sql')));
   } else for(const file of migrations.filter(x=>x>='20261202')) await script('migrations/'+file);
   await login(oldOwner);assert.equal((await scalar('select member_context()')).company_id,oldCompany);
+  if (!process.argv.includes('--sql-editor')) {
+    assert.ok(await scalar('select id from company_notifications where review_entry_id=$1',[legacyEntry]));
+  }
   const oldFinance=await scalar("select module_rows('finance')");
   assert.equal(oldFinance.status,'parcial');assert.equal(oldFinance.paid_amount,25);assert.equal(oldFinance.title,'Prestação');
   await login(oldEmployee);assert.equal((await scalar('select claim_legacy_employee_by_email()')).id,oldProfile);
@@ -243,8 +247,38 @@ try {
   await db.exec('reset role');await db.query("update company_invitations set expires_at=now()-interval '1 minute' where id=$1",[expired]);
   await login(fresh);await assert.rejects(scalar('select accept_invitation($1)',[newToken+'x']));
   await login(worker);
-  await db.query("insert into time_entries(company_id,employee_id,entry_type,status) values($1,private.current_employee_id(),'entrada','pendente')",[company]);
+  const recentEntry=await scalar("insert into time_entries(company_id,employee_id,entry_type,status,recorded_at) values($1,private.current_employee_id(),'entrada','pendente','2026-12-14T09:00:00Z') returning id",[company]);
+  assert.equal(await scalar('select count(*)::int from company_notifications where review_entry_id=$1',[recentEntry]),0);
   await assert.rejects(db.exec("select password_hash from companies"));
+  await login(owner);
+  const entryNotice=await scalar('select id from company_notifications where review_entry_id=$1',[recentEntry]);
+  assert.ok(entryNotice);
+  assert.equal((await scalar('select panel_notification_summary()')).unread,1);
+  const workerId=await scalar("select id from profiles where auth_user_id=$1",[worker]);
+  await db.query("insert into time_entries(company_id,employee_id,entry_type,status,recorded_at) select $1,$2,'entrada','aprovado','2026-12-13T10:00:00Z'::timestamptz - n * interval '1 minute' from generate_series(1,101) n",[company,workerId]);
+  await db.query("insert into time_entries(company_id,employee_id,entry_type,status,notes) values($1,$2,'entrada','pendente','[JUSTIFICATIVA_FALTA] apoio')",[company,workerId]);
+  assert.equal(await scalar('select count(*)::int from company_notifications where review_entry_id is not null'),1);
+  await login(member);
+  assert.equal(await scalar('select count(*)::int from company_notifications where review_entry_id is not null'),0);
+  assert.equal((await scalar('select panel_notification_summary()')).unread,0);
+  await assert.rejects(scalar('select mark_notification_read($1)',[entryNotice]));
+  await scalar('select mark_all_notifications_read()');
+  assert.equal(await scalar('select count(*)::int from notification_reads where notification_id=$1',[entryNotice]),0);
+  await login(owner);
+  await scalar("select manage_access('role.save',$1)",[JSON.stringify({id:role,name:'Validação',permissions:['notifications.read','time_entries.read','time_entries.approve']})]);
+  await login(member);
+  assert.equal((await scalar("select module_rows('time_entries',0)")).id,recentEntry);
+  const oldPage=await db.query("select module_rows('time_entries',1)");
+  assert.equal(oldPage.rows.length,2);
+  assert.equal(await scalar('select id from company_notifications where review_entry_id=$1',[recentEntry]),entryNotice);
+  assert.equal((await scalar('select panel_notification_summary()')).unread,1);
+  await scalar('select mark_all_notifications_read()');
+  assert.equal((await scalar('select panel_notification_summary()')).unread,0);
+  await write('time_entries','approve',String(recentEntry),{});
+  assert.equal((await scalar("select module_record('time_entries',$1)",[String(recentEntry)])).status,'aprovado');
+  await login(stranger);
+  assert.equal(await scalar('select count(*)::int from company_notifications where review_entry_id=$1',[recentEntry]),0);
+  await assert.rejects(scalar('select mark_notification_read($1)',[entryNotice]));
   await login(owner);const shareCode=await scalar('select share_code from construction_sites limit 1');
   await db.exec('reset role; set role anon');
   const portal=await scalar('select get_public_site_portal($1)',[shareCode]);

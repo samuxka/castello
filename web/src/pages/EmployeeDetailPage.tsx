@@ -26,6 +26,8 @@ interface EmployeeDetailPageProps {
   employee: EmployeeProfile;
   sites: (Pick<ConstructionSite, 'id' | 'name'> & Partial<Pick<ConstructionSite, 'share_code'>>)[];
   entries: TimeEntry[];
+  focusedEntry?: TimeEntry | null;
+  onValidateEntry?: (entryId: number, status: 'aprovado' | 'rejeitado') => Promise<void>;
   onBack: () => void;
   onEdit?: () => void;
   showNotice: (msg: string) => void;
@@ -46,6 +48,8 @@ export function EmployeeDetailPage({
   employee,
   sites,
   entries,
+  focusedEntry,
+  onValidateEntry,
   onBack,
   onEdit,
   showNotice,
@@ -54,7 +58,8 @@ export function EmployeeDetailPage({
 }: EmployeeDetailPageProps) {
   const { t, language } = useLanguage();
   const panelId = useId();
-  const [section, setSection] = useState<'overview' | 'attendance' | 'entries' | 'justifications'>('overview');
+  const [section, setSection] = useState<'overview' | 'attendance' | 'entries' | 'justifications'>(focusedEntry ? 'entries' : 'overview');
+  const [validatingEntry, setValidatingEntry] = useState(false);
   const [pinVisible, setPinVisible] = useState(false);
 
   // Registos de ponto locais e sincronizados
@@ -74,7 +79,24 @@ export function EmployeeDetailPage({
 
   // Filtra picagens apenas deste colaborador
   const empEntries = localEntries.filter((e) => e.employee_id === employee.id);
+  if (focusedEntry?.employee_id === employee.id && !empEntries.some(entry => entry.id === focusedEntry.id)) {
+    empEntries.push(focusedEntry);
+  }
+  empEntries.sort((a, b) => Date.parse(b.recorded_at) - Date.parse(a.recorded_at) || b.id - a.id);
   const pendingCount = empEntries.filter((e) => e.status === 'pendente').length;
+
+  useEffect(() => {
+    if (section === 'entries' && focusedEntry) {
+      document.getElementById('employee-time-entry-' + focusedEntry.id)?.scrollIntoView({ block: 'center' });
+    }
+  }, [section, focusedEntry?.id]);
+
+  async function validateFocusedEntry(status: 'aprovado' | 'rejeitado') {
+    if (!focusedEntry || !onValidateEntry) return;
+    setValidatingEntry(true);
+    try { await onValidateEntry(focusedEntry.id, status); }
+    finally { setValidatingEntry(false); }
+  }
 
   const handleCreateManualPresence = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -930,6 +952,14 @@ export function EmployeeDetailPage({
           </span>
         </div>
 
+        {onValidateEntry && focusedEntry && empEntries.some(entry => entry.id === focusedEntry.id && entry.status === 'pendente') &&
+          <div className="access-actions employee-entry-review">
+            <button type="button" className="btn-flat-primary" disabled={validatingEntry}
+              onClick={() => void validateFocusedEntry('aprovado')}>{t('Aprovar picagem')}</button>
+            <button type="button" className="btn-flat-secondary" disabled={validatingEntry}
+              onClick={() => void validateFocusedEntry('rejeitado')}>{t('Rejeitar picagem')}</button>
+          </div>}
+
         <div style={{ overflowX: 'auto', maxHeight: '420px', overflowY: 'auto' }}>
           <table className="flat-table" style={{ width: '100%' }}>
             <thead>
@@ -955,7 +985,8 @@ export function EmployeeDetailPage({
                   const timeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
                   return (
-                    <tr key={entry.id}>
+                    <tr key={entry.id} id={'employee-time-entry-' + entry.id}
+                      data-global-search-match={entry.id === focusedEntry?.id ? '' : undefined}>
                       <td style={{ fontWeight: 600 }}>{entry.work_date}</td>
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

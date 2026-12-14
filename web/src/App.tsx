@@ -38,6 +38,7 @@ import {
   getInventoryItems,
   getSavedTheme,
   getSites,
+  getTimeEntry,
   getSiteTasks,
   getSiteMeasurements,
   getTeams,
@@ -273,6 +274,7 @@ export default function App() {
     setSearchTarget(null);
     setSelectedSiteForDetail(null);
     setSelectedEmployeeForDetail(null);
+    setFocusedEntry(null);
     setSelectedVehicleForDetail(null);
   }
 
@@ -289,6 +291,18 @@ export default function App() {
     setSearchTarget({ page: 'obras', taskId });
   }
 
+  async function openNotificationEntry(entryId: number) {
+    if (!activeCompany) throw new Error('Empresa indisponível.');
+    const entry = await getTimeEntry(activeCompany.id, entryId);
+    const employee = employees.find(item => item.id === entry.employee_id)
+      ?? (await getEmployees(activeCompany.id, true)).find(item => item.id === entry.employee_id);
+    if (!employee) throw new Error('Funcionário indisponível.');
+    navigatePanel('funcionarios');
+    setSelectedEmployeeForDetail(employee);
+    setEntries(previous => previous.map(item => item.id === entry.id ? entry : item));
+    setFocusedEntry(entry);
+  }
+
   const [returnFromProfile, setReturnFromProfile] = useState<Page>('dashboard');
   const [teamDetailTitle, setTeamDetailTitle] = useState<string | null>(null);
   const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
@@ -296,6 +310,7 @@ export default function App() {
   const [loadedCompanyId, setLoadedCompanyId] = useState<string>();
   const [selectedSiteForDetail, setSelectedSiteForDetail] = useState<ConstructionSite | null>(null);
   const [selectedEmployeeForDetail, setSelectedEmployeeForDetail] = useState<EmployeeProfile | null>(null);
+  const [focusedEntry, setFocusedEntry] = useState<TimeEntry | null>(null);
   const [selectedVehicleForDetail, setSelectedVehicleForDetail] = useState<Vehicle | null>(null);
   const [theme, setTheme] = useState<ThemeMode>('light');
   const [themeColor, setThemeColor] = useState<ThemeColor>(() => getSavedTheme().color);
@@ -600,13 +615,10 @@ export default function App() {
     setEntries((prev) =>
       prev.map((item) => (item.id === entryId ? { ...item, status: newStatus } : item))
     );
-    showNotice(
-      newStatus === 'aprovado'
-        ? `Registo #${entryId} validado com sucesso.`
-        : `Registo #${entryId} rejeitado.`
-    );
     try {
       await updateEntryStatus(entryId, newStatus);
+      setFocusedEntry(previous => previous?.id === entryId ? { ...previous, status: newStatus } : previous);
+      showNotice(newStatus === 'aprovado' ? `Registo #${entryId} validado com sucesso.` : `Registo #${entryId} rejeitado.`);
     } catch (err: any) {
       setEntries(previousEntries);
       customAlert({
@@ -961,7 +973,7 @@ export default function App() {
           ) : currentPage === 'notificacoes' ? (
             <NotificationsPage key={activeCompany.id} companyId={activeCompany.id} profileId={member?.id}
               revision={panelNotifications.revision} unread={panelNotifications.unread}
-              onRead={panelNotifications.refresh} onOpenTask={openNotificationTask} />
+              onRead={panelNotifications.refresh} onOpenTask={openNotificationTask} onOpenEntry={openNotificationEntry} />
           ) : currentPage === 'perguntas-frequentes' || currentPage === 'suporte' ? (
             <HelpCenterPage page={currentPage} onNavigate={navigatePanel} />
           ) : selectedSiteForDetail ? (
@@ -987,7 +999,9 @@ export default function App() {
               employee={selectedEmployeeForDetail}
               sites={sites}
               entries={entries}
-              onBack={() => setSelectedEmployeeForDetail(null)}
+              focusedEntry={focusedEntry}
+              onValidateEntry={focusedEntry ? handleValidateEntry : undefined}
+              onBack={() => { setSelectedEmployeeForDetail(null); setFocusedEntry(null); }}
               onEdit={() => handleOpenEditEmployee(selectedEmployeeForDetail)}
               onEntryAdded={(newEntry) => setEntries((prev) => [newEntry, ...prev])}
               showNotice={showNotice}

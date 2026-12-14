@@ -72,3 +72,4 @@
   .employee-detail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .employee-detail-overview { grid-template-columns: 1fr; }
 }
+.employee-entry-review { padding: 0 24px; }

@@ -250,9 +250,10 @@ export function MemberDashboard({member}:{member:Member}){
   const canOpenNotifications = visible.some(module => module.module === 'notifications');
   const panelNotifications = usePanelNotifications(canOpenNotifications ? member.company_id : undefined, member.id);
   const canOpenTask = visible.some(module => module.module === 'tasks');
-  async function openNotificationTask(id: string) {
-    const record = await rpc<Row>('module_record', { p_module: 'tasks', p_id: id });
-    openModule({ module: 'tasks', page: 0, record });
+  const canOpenEntry = visible.some(module => module.module === 'time_entries');
+  async function openNotificationRecord(module: 'tasks' | 'time_entries', id: string | number) {
+    const record = await rpc<Row>('module_record', { p_module: module, p_id: String(id) });
+    openModule({ module, page: 0, record });
   }
   const searchResults: SearchResult[] = [
     ...helpNavigation.map(page => ({ key: page.id, title: t(page.label), category: t('Página'), open: () => openHelp(page.id) })),
@@ -313,7 +314,8 @@ export function MemberDashboard({member}:{member:Member}){
             <NotificationsPage key={hit?.id ?? 'notifications'} companyId={member.company_id} profileId={member.id}
               revision={panelNotifications.revision} unread={panelNotifications.unread} onRead={panelNotifications.refresh}
               target={hit?.module === 'notifications' ? hit : { page: 0 }}
-              onOpenTask={canOpenTask ? openNotificationTask : undefined} /> :
+              onOpenTask={canOpenTask ? id => openNotificationRecord('tasks', id) : undefined}
+              onOpenEntry={canOpenEntry ? id => openNotificationRecord('time_entries', id) : undefined} /> :
             <ModuleView key={current.module} module={current} member={member}
             hit={hit?.module === current.module ? hit : null}
             onRecordsChanged={() => { refreshSearch(n => n + 1); panelNotifications.refresh(); }} />}
@@ -662,10 +664,13 @@ function ModuleView({ module, member, hit, onRecordsChanged }: {
     {detail && <div className="member-record-details content-panel">
       <div className="member-module-actions">
         <button type="button" className="btn-flat-secondary" onClick={() => { setDetail(null); setEdit(null); }}>{t('Voltar')}</button>
-        {availableAction('update', detail) && <button type="button" className="btn-flat-primary"
+        {availableAction('update', detail) && <button type="button" className="btn-flat-primary" disabled={busy}
           onClick={() => setEdit({ action: 'update', row: detail })}>{t('Editar dados')}</button>}
+        {module.module === 'time_entries' && ['approve', 'reject'].filter(action => availableAction(action, detail)).map(action =>
+          <button key={action} type="button" className={action === 'approve' ? 'btn-flat-primary' : 'btn-flat-secondary'} disabled={busy}
+            onClick={() => void run(() => mutate(action, detail))}>{t(operations[action])}</button>)}
       </div>
-      <h2>{recordTitle}</h2>
+      <h2>{module.module === 'time_entries' ? t('Picagem') : recordTitle}</h2>
       <dl>{Object.entries(detail).filter(([key, value]) => key !== 'id' && value !== null && value !== ''
         && (typeof value !== 'object' || Array.isArray(value) && value.length > 0) && key !== 'installments').map(([key, value]) =>
           <div key={key}><dt>{t(fieldLabel(key))}</dt><dd>{renderValue(key, value)}</dd></div>)}</dl>

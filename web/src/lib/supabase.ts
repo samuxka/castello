@@ -3548,6 +3548,14 @@ export interface PaginationOptions {
 // ============================================================================
 // PICAGENS DE PONTO
 // ============================================================================
+export async function getTimeEntry(companyId: string, entryId: number): Promise<TimeEntry> {
+  if (!supabase) throw new Error('Supabase indisponível.');
+  const { data, error } = await supabase.from('time_entries').select(TIME_ENTRIES_COLS)
+    .eq('company_id', companyId).eq('id', entryId).single();
+  if (error || !data) throw new Error('Picagem indisponível.');
+  return data as TimeEntry;
+}
+
 export async function getAllTimeEntries(
   companyId?: string,
   options?: PaginationOptions
@@ -3562,7 +3570,7 @@ export async function getAllTimeEntries(
         let query = supabase
           .from('time_entries')
           .select(TIME_ENTRIES_COLS)
-          .order('recorded_at', { ascending: false });
+          .order('recorded_at', { ascending: false }).order('id', { ascending: false });
 
         if (companyId) {
           query = query.eq('company_id', companyId);
@@ -3602,7 +3610,7 @@ export async function getAllTimeEntries(
       }
     } catch {}
 
-    return entries;
+    return entries.sort((a, b) => Date.parse(b.recorded_at) - Date.parse(a.recorded_at) || b.id - a.id);
   });
 }
 
@@ -3678,7 +3686,8 @@ export async function updateEntryStatus(
       .update({ status, validated_at: new Date().toISOString() })
       .eq('id', id);
     if (activeCompanyId) q = q.eq('company_id', activeCompanyId);
-    await q;
+    const { error } = await q;
+    if (error) throw new Error(error.message);
   }
 
   // Atualiza também no local se existir

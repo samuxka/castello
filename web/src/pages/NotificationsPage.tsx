@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { client, rpc } from '../lib/access';
 
-type Notification = { id: string; title: string; content: string; created_at: string; review_task_id: string | null };
+type Notification = { id: string; title: string; content: string; created_at: string; review_task_id: string | null; review_entry_id?: number | null };
 type Props = {
   companyId: string;
   profileId?: string;
@@ -11,9 +11,10 @@ type Props = {
   target?: { page: number; id?: string } | null;
   onRead: () => void;
   onOpenTask?: (taskId: string) => Promise<void>;
+  onOpenEntry?: (entryId: number) => Promise<void>;
 };
 
-export function NotificationsPage({ companyId, profileId, revision, unread, target, onRead, onOpenTask }: Props) {
+export function NotificationsPage({ companyId, profileId, revision, unread, target, onRead, onOpenTask, onOpenEntry }: Props) {
   const { t, language } = useLanguage();
   const pageSize = target ? 100 : 20;
   const [page, setPage] = useState(target?.page ?? 0);
@@ -34,13 +35,14 @@ export function NotificationsPage({ companyId, profileId, revision, unread, targ
     async function load() {
       try {
         const start = page * pageSize;
-        const { data, error } = await client().from('company_notifications')
-          .select('id,title,content,created_at,review_task_id')
-          .eq('company_id', companyId)
-          .not('id', 'like', 'settings_%')
-          .not('title', 'like', '__CASTELLO%')
-          .order('created_at', { ascending: false }).order('id')
-          .range(start, start + pageSize);
+        const fields = 'id,title,content,created_at,review_task_id';
+        const fetchPage = (columns: string) => client().from('company_notifications').select(columns)
+          .eq('company_id', companyId).not('id', 'like', 'settings_%').not('title', 'like', '__CASTELLO%')
+          .order('created_at', { ascending: false }).order('id').range(start, start + pageSize).returns<Notification[]>();
+        let { data, error } = await fetchPage(fields + ',review_entry_id');
+        if (error?.code === '42703' && error.message.includes('review_entry_id')) {
+          ({ data, error } = await fetchPage(fields));
+        }
         if (error) throw error;
         let readIds: string[] = [];
         if (profileId && data?.length) {
@@ -81,14 +83,13 @@ export function NotificationsPage({ companyId, profileId, revision, unread, targ
     }
   }
 
-  async function openTask(row: Notification) {
-    if (!row.review_task_id || !onOpenTask) return;
-    setSaving(row.id);
+  async function openLinkedRecord(id: string, open: () => Promise<void>, errorMessage: string) {
+    setSaving(id);
     setError('');
     try {
-      await onOpenTask(row.review_task_id);
+      await open();
     } catch {
-      setError('Não foi possível abrir a tarefa.');
+      setError(errorMessage);
     } finally {
       setSaving(null);
     }
@@ -109,20 +110,29 @@ export function NotificationsPage({ companyId, profileId, revision, unread, targ
     {error && <p role="alert">{t(error)}</p>}
     {loading && <p role="status">{t('A carregar notificações…')}</p>}
     {!loading && !rows.length && !error && <p>{t('Nenhuma notificação encontrada.')}</p>}
-    {rows?.slice(0, pageSize).map(row => <article className="account-notification" key={row.id} id={'notification-' + row.id}>
-      <header>
-        <h2>{row.review_task_id ? t(row.title) : row.title}</h2>
-        {row.created_at && <time dateTime={row.created_at}>{new Date(row.created_at).toLocaleString(language)}</time>}
-      </header>
-      <p>{row.content}</p>
-      {((row.review_task_id && onOpenTask) || profileId) && <div className="account-notification-actions">
-        {row.review_task_id && onOpenTask && <button type="button" className="btn-flat-secondary" disabled={saving !== null}
-          onClick={() => void openTask(row)}>{t('Ver tarefa')}</button>}
-        {profileId && (reads.includes(row.id) ? <span>{t('Lida')}</span> :
-          <button type="button" className="btn-flat-secondary" disabled={saving !== null}
-            onClick={() => void markAsRead(row.id)}>{t('Marcar como lida')}</button>)}
-      </div>}
-    </article>)}
+    {rows?.slice(0, pageSize).map(row => {
+      const taskId = row.review_task_id;
+      const entryId = row.review_entry_id;
+      const link = taskId && onOpenTask
+        ? { label: 'Ver tarefa', open: () => onOpenTask(taskId), error: 'Não foi possível abrir a tarefa.' }
+        : entryId != null && onOpenEntry
+          ? { label: 'Ver picagem', open: () => onOpenEntry(entryId), error: 'Não foi possível abrir a picagem.' }
+          : null;
+      return <article className="account-notification" key={row.id} id={'notification-' + row.id}>
+        <header>
+          <h2>{taskId || entryId != null ? t(row.title) : row.title}</h2>
+          {row.created_at && <time dateTime={row.created_at}>{new Date(row.created_at).toLocaleString(language)}</time>}
+        </header>
+        <p>{row.content}</p>
+        {(link || profileId) && <div className="account-notification-actions">
+          {link && <button type="button" className="btn-flat-secondary" disabled={saving !== null}
+            onClick={() => void openLinkedRecord(row.id, link.open, link.error)}>{t(link.label)}</button>}
+          {profileId && (reads.includes(row.id) ? <span>{t('Lida')}</span> :
+            <button type="button" className="btn-flat-secondary" disabled={saving !== null}
+              onClick={() => void markAsRead(row.id)}>{t('Marcar como lida')}</button>)}
+        </div>}
+      </article>;
+    })}
     {(page > 0 || (rows?.length ?? 0) > pageSize) && <div className="access-toolbar">
       <button type="button" className="btn-flat-secondary" disabled={page === 0 || loading || saving !== null}
         onClick={() => navigate(page - 1)}>{t('Anterior')}</button>
