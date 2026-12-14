@@ -1,3 +1,4 @@
+import { getMobileThemeColors } from '../theme/designTokens';
 import React, { createContext, useContext, useState, useCallback, ReactNode, useEffect } from 'react';
 import {
   Modal,
@@ -5,7 +6,8 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  Dimensions,
+  ScrollView,
+  useWindowDimensions,
   Animated,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -141,16 +143,19 @@ export function DialogProvider({ children, isDark = true }: { children: ReactNod
     }
   };
 
+  const palette = getMobileThemeColors(isDark);
+  const { width, fontScale } = useWindowDimensions();
+  const stackActions = dialogState.buttons.length > 2 || width < 360 || fontScale > 1.15;
   const getIconData = () => {
     switch (dialogState.type) {
       case 'success':
-        return { name: 'checkmark-circle-outline' as const, color: '#16A34A', bg: isDark ? '#052E16' : '#DCFCE7' };
+        return { name: 'checkmark-circle-outline' as const, color: palette.success, bg: palette.successSubtle };
       case 'warning':
-        return { name: 'alert-circle-outline' as const, color: '#D97706', bg: isDark ? '#451A03' : '#FEF3C7' };
+        return { name: 'alert-circle-outline' as const, color: palette.warning, bg: palette.warningSubtle };
       case 'danger':
-        return { name: 'trash-outline' as const, color: '#DC2626', bg: isDark ? '#450A0A' : '#FEE2E2' };
+        return { name: 'trash-outline' as const, color: palette.danger, bg: palette.dangerSubtle };
       default:
-        return { name: 'information-circle-outline' as const, color: isDark ? '#5C7FFB' : '#0015D4', bg: isDark ? '#010F6B' : '#EEF1FF' };
+        return { name: 'information-circle-outline' as const, color: palette.primary, bg: palette.primarySubtle };
     }
   };
 
@@ -166,59 +171,62 @@ export function DialogProvider({ children, isDark = true }: { children: ReactNod
             style={[
               styles.card,
               {
-                backgroundColor: isDark ? '#111525' : '#FFFFFF',
-                borderColor: isDark ? '#30374A' : '#D2D8E4',
+                backgroundColor: palette.card,
+                borderColor: palette.border,
               },
             ]}
           >
-            {/* Ícone e Título */}
-            <View style={styles.headerRow}>
-              <View style={[styles.iconCircle, { backgroundColor: iconData.bg }]}>
-                <Ionicons name={iconData.name} size={24} color={iconData.color} />
+            <ScrollView style={styles.scroll} bounces={false} keyboardShouldPersistTaps="handled">
+              {/* Ícone e Título */}
+              <View style={styles.headerRow}>
+                <View style={[styles.iconCircle, { backgroundColor: iconData.bg }]}>
+                  <Ionicons name={iconData.name} size={24} color={iconData.color} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.title, { color: palette.textMain }]}>
+                    {dialogState.title}
+                  </Text>
+                </View>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.title, { color: isDark ? '#F1F4FA' : '#010106' }]}>
-                  {dialogState.title}
-                </Text>
+
+              {/* Mensagem */}
+              <Text style={[styles.message, { color: palette.textMuted }]}>
+                {dialogState.message}
+              </Text>
+
+              {/* Botões de Ação */}
+              <View style={[styles.actionsRow, stackActions && styles.actionsStack]}>
+                {dialogState.buttons.map((btn, idx) => {
+                  const isCancel = btn.style === 'cancel';
+                  const isDestructive = btn.style === 'destructive';
+
+                  let btnBg = palette.action;
+                  let textColor = '#FFFFFF';
+
+                  if (isCancel) {
+                    btnBg = palette.cardSubtle;
+                    textColor = palette.textMain;
+                  } else if (isDestructive) {
+                    btnBg = '#DC2626';
+                    textColor = '#FFFFFF';
+                  }
+
+                  return (
+                    <TouchableOpacity
+                      key={idx}
+                      accessibilityRole="button"
+                      activeOpacity={0.8}
+                      onPress={() => handleClose(btn)}
+                      style={[styles.button, { backgroundColor: btnBg }, !stackActions && dialogState.buttons.length > 1 && styles.buttonInline]}
+                    >
+                      <Text style={[styles.buttonText, { color: textColor }]}>
+                        {btn.text}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
-            </View>
-
-            {/* Mensagem */}
-            <Text style={[styles.message, { color: isDark ? '#AAB4C8' : '#64748B' }]}>
-              {dialogState.message}
-            </Text>
-
-            {/* Botões de Ação */}
-            <View style={styles.actionsRow}>
-              {dialogState.buttons.map((btn, idx) => {
-                const isCancel = btn.style === 'cancel';
-                const isDestructive = btn.style === 'destructive';
-
-                let btnBg = '#0015D4';
-                let textColor = '#FFFFFF';
-
-                if (isCancel) {
-                  btnBg = isDark ? '#30374A' : '#EEF1FF';
-                  textColor = isDark ? '#F1F4FA' : '#010106';
-                } else if (isDestructive) {
-                  btnBg = '#DC2626';
-                  textColor = '#FFFFFF';
-                }
-
-                return (
-                  <TouchableOpacity
-                    key={idx}
-                    activeOpacity={0.8}
-                    onPress={() => handleClose(btn)}
-                    style={[styles.button, { backgroundColor: btnBg, flex: dialogState.buttons.length > 1 ? 1 : undefined }]}
-                  >
-                    <Text style={[styles.buttonText, { color: textColor }]}>
-                      {btn.text}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -234,8 +242,6 @@ export function useCustomDialog() {
   return context;
 }
 
-const { width } = Dimensions.get('window');
-
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
@@ -245,7 +251,9 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   card: {
-    width: Math.min(width - 48, 380),
+    width: '100%',
+    maxWidth: 380,
+    maxHeight: '90%',
     borderRadius: 16,
     borderWidth: 1,
     padding: 22,
@@ -255,6 +263,7 @@ const styles = StyleSheet.create({
     shadowRadius: 18,
     elevation: 10,
   },
+  scroll: { flexGrow: 0, flexShrink: 1 },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -283,15 +292,19 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 10,
   },
+  actionsStack: { flexDirection: 'column' },
+  buttonInline: { flex: 1 },
   button: {
-    paddingVertical: 10,
+    minHeight: 48,
+    paddingVertical: 12,
     paddingHorizontal: 16,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   buttonText: {
-    fontSize: 13,
+    fontSize: 15,
+    textAlign: 'center',
     fontWeight: '700',
   },
 });

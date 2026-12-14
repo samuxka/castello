@@ -6,11 +6,13 @@ import {
   TextInput,
   TouchableOpacity,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
   Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { EmployeeProfile } from '../types';
-import { showCustomAlert } from '../context/DialogContext';
+import { PinInput } from '../components/PinInput';
 import { PrivacyPolicyScreen } from './PrivacyPolicyScreen';
 import { TermsOfServiceScreen } from './TermsOfServiceScreen';
 
@@ -52,40 +54,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   const handleBiometricPress = async () => {
-    if (!hasBiometricsSaved) {
-      if (email.trim() && code.trim()) {
-        setLoading(true);
-        setErrorMsg(null);
-        try {
-          const success = await onLogin(email.trim(), code.trim());
-          if (!success) {
-            setErrorMsg('Credenciais incorretas ou utilizador não encontrado.');
-            return;
-          }
-          showCustomAlert(
-            'Biometria Ativada!',
-            'Sessão iniciada com sucesso. A biometria foi ativada para os seus próximos acessos.',
-            [{ text: 'Continuar' }],
-            'success'
-          );
-          return;
-        } catch (err: any) {
-          setErrorMsg(err?.message || 'Erro de comunicação. Tente novamente.');
-          return;
-        } finally {
-          setLoading(false);
-        }
-      }
-
-      showCustomAlert(
-        'Ativação de Biometria',
-        'Para ativar o acesso por biometria ou Face ID, preencha o seu e-mail e código PIN e entre pela primeira vez. A partir daí, poderá aceder sempre com apenas um toque.',
-        [{ text: 'Entendido' }],
-        'info'
-      );
-      return;
-    }
-
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -98,98 +66,90 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.cardBox}>
-        {/* Logo Oficial */}
-        <View style={styles.brandRow}>
-          <Image
-            source={require('../../assets/brand-icon.png')}
-            style={styles.logoImage}
-            resizeMode="contain"
-          />
-          <Image source={require('../../assets/brand-name.png')} style={styles.wordmark} resizeMode="contain"
-            accessible accessibilityLabel="Castelo" />
-        </View>
-
-        <Text style={styles.formSubtitle}>
-          Acesso dos Colaboradores ao Registo de Ponto
-        </Text>
-
-        {errorMsg && (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorText}>{errorMsg}</Text>
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        <View style={styles.cardBox}>
+          {/* Logo Oficial */}
+          <View style={styles.brandRow}>
+            <Image
+              source={require('../../assets/brand-icon.png')}
+              style={styles.logoImage}
+              resizeMode="contain"
+            />
+            <Image source={require('../../assets/brand-name.png')} style={styles.wordmark} resizeMode="contain"
+              accessible accessibilityLabel="Castelo" />
           </View>
-        )}
 
-        <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>E-mail de Trabalho</Text>
-          <TextInput
-            style={styles.textInput}
-            placeholder="exemplo@castello.pt"
-            placeholderTextColor="#64748B"
-            autoCapitalize="none"
-            keyboardType="email-address"
-            value={email}
-            onChangeText={setEmail}
-          />
-        </View>
+          <Text accessibilityRole="header" style={styles.formTitle}>Entrar no Castello</Text>
+          <Text style={styles.formSubtitle}>Acede à tua conta para registar o ponto e consultar as tuas obras.</Text>
 
-        <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>Código PIN / Senha</Text>
-          <TextInput
-            style={styles.textInput}
-            placeholder="Código fornecido pelo patrão"
-            placeholderTextColor="#64748B"
-            secureTextEntry
-            value={code}
-            onChangeText={setCode}
-          />
-        </View>
-
-        <TouchableOpacity
-          style={styles.btnPrimary}
-          disabled={loading}
-          onPress={handleManualLogin}
-        >
-          {loading ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
-          ) : (
-            <Text style={styles.btnPrimaryText}>Entrar</Text>
+          {errorMsg && (
+            <View style={styles.errorBanner}>
+              <Text accessibilityLiveRegion="polite" style={styles.errorText}>{errorMsg}</Text>
+            </View>
           )}
-        </TouchableOpacity>
 
-        {/* Botão de Biometria / Face ID */}
-        <TouchableOpacity
-          style={styles.btnBiometrics}
-          disabled={loading}
-          onPress={handleBiometricPress}
-        >
-          <Ionicons name="finger-print-outline" size={22} color="#2563EB" />
-          <Text style={styles.btnBiometricsText}>
-            Aceder com Biometria / Face ID
-          </Text>
-        </TouchableOpacity>
+          <View style={styles.inputGroup}>
+            <Text style={styles.inputLabel}>E-mail de Trabalho</Text>
+            <TextInput
+              style={styles.textInput}
+              accessibilityLabel="E-mail de trabalho"
+              autoComplete="email"
+              placeholder="exemplo@castello.pt"
+              placeholderTextColor="#64748B"
+              autoCapitalize="none"
+              keyboardType="email-address"
+              value={email}
+              onChangeText={setEmail}
+            />
+          </View>
 
-        <View style={styles.footerNote}>
-          <Text style={styles.footerNoteText}>
-            Sistema de Gestão e Picagem de Ponto
-          </Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 10 }}>
-            <TouchableOpacity onPress={() => setPrivacyVisible(true)}>
-              <Text style={{ color: '#334E9C', fontSize: 12, textDecorationLine: 'underline', fontWeight: '600' }}>
-                Política de Privacidade
-              </Text>
-            </TouchableOpacity>
-            <Text style={{ color: '#475569', fontSize: 12 }}>•</Text>
-            <TouchableOpacity onPress={() => setTermsVisible(true)}>
-              <Text style={{ color: '#334E9C', fontSize: 12, textDecorationLine: 'underline', fontWeight: '600' }}>
-                Termos de Serviço
-              </Text>
-            </TouchableOpacity>
+          <View style={styles.inputGroup}>
+            <Text style={styles.inputLabel}>Código PIN</Text>
+            <PinInput value={code} onChangeText={setCode} disabled={loading} />
+          </View>
+
+          <TouchableOpacity
+            style={styles.btnPrimary}
+            disabled={loading}
+            onPress={handleManualLogin}
+          >
+            {loading ? (
+              <ActivityIndicator color="#FFFFFF" size="small" />
+            ) : (
+              <Text style={styles.btnPrimaryText}>Entrar</Text>
+            )}
+          </TouchableOpacity>
+
+          {hasBiometricsSaved && <TouchableOpacity
+            style={styles.btnBiometrics}
+            disabled={loading}
+            onPress={handleBiometricPress}
+          >
+            <Ionicons name="finger-print-outline" size={22} color="#2563EB" />
+            <Text style={styles.btnBiometricsText}>
+              Aceder com Biometria / Face ID
+            </Text>
+          </TouchableOpacity>}
+
+          <View style={styles.footerNote}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <TouchableOpacity onPress={() => setPrivacyVisible(true)}>
+                <Text style={{ color: '#334E9C', fontSize: 12, textDecorationLine: 'underline', fontWeight: '600' }}>
+                  Política de Privacidade
+                </Text>
+              </TouchableOpacity>
+              <Text style={{ color: '#475569', fontSize: 12 }}>•</Text>
+              <TouchableOpacity onPress={() => setTermsVisible(true)}>
+                <Text style={{ color: '#334E9C', fontSize: 12, textDecorationLine: 'underline', fontWeight: '600' }}>
+                  Termos de Serviço
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
-      </View>
 
+      </ScrollView>
       <PrivacyPolicyScreen
         visible={privacyVisible}
         onClose={() => setPrivacyVisible(false)}
@@ -209,18 +169,21 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         }}
         theme="light"
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#E6E8EE' },
   container: {
-    flex: 1,
-    backgroundColor: '#F3F6FB',
+    flexGrow: 1,
     justifyContent: 'center',
     padding: 20,
   },
   cardBox: {
+    width: '100%',
+    maxWidth: 460,
+    alignSelf: 'center',
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
@@ -231,7 +194,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginBottom: 8,
+    marginBottom: 20,
   },
   logoImage: {
     width: 40,
@@ -241,6 +204,7 @@ const styles = StyleSheet.create({
     width: 142,
     height: 32,
   },
+  formTitle: { color: '#08081B', fontSize: 26, fontWeight: '700', marginBottom: 5 },
   formSubtitle: {
     color: '#4A5B79',
     fontSize: 14,
@@ -268,7 +232,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
     marginBottom: 6,
-    textTransform: 'uppercase',
   },
   textInput: {
     minHeight: 44,
@@ -319,10 +282,6 @@ const styles = StyleSheet.create({
     borderTopColor: '#D5DEED',
     paddingTop: 14,
     alignItems: 'center',
-  },
-  footerNoteText: {
-    color: '#4A5B79',
-    fontSize: 11,
   },
 });
 

@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { ArrowLeft, ArrowUpRight, Bell, Building2, Check, Clock3, Eye, EyeOff, Users, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
-import { customAlert } from '../context/DialogContext';
+import { customAlert, customConfirm } from '../context/DialogContext';
 import { toSafeExternalUrl } from '../lib/urlSafety';
 import type { ConstructionSite, EmployeeProfile, FinancialRecord, TimeEntry } from '../types';
 import { AttendanceChart } from './AttendanceChart';
@@ -19,7 +19,8 @@ type Props = {
   sites: ConstructionSite[];
   employees: EmployeeProfile[];
   entries: TimeEntry[];
-  pending: { points: number; absences: number; teams: number };
+  pending: { points: number; absences: number; teams: number; tasks: number };
+  onOpenNotifications: () => void;
   validationPanel?: ReactNode;
   onToggleValidation: () => void;
   onValidateEntry: (id: number, status: 'aprovado' | 'rejeitado') => void;
@@ -34,7 +35,7 @@ const statusLabels = { pendente: 'Pendente', aprovado: 'Aprovado', rejeitado: 'R
 
 export function DashboardOverview({
   companyId, cashBalance, hideCashBalance, onToggleCash, financialRecords, sites, employees, entries,
-  pending, validationPanel, onToggleValidation, onValidateEntry, onOpenEmployee, onOpenSite, onOpenSection, onOpenCalendar,
+  pending, onOpenNotifications, validationPanel, onToggleValidation, onValidateEntry, onOpenEmployee, onOpenSite, onOpenSection, onOpenCalendar,
 }: Props) {
   const { t, language } = useLanguage();
   const recent = useMemo(() => [...entries].sort((a, b) => Date.parse(b.recorded_at) - Date.parse(a.recorded_at)).slice(0, 15), [entries]);
@@ -42,16 +43,31 @@ export function DashboardOverview({
   const activeSites = sites.filter(site => site.status === 'ativa').length;
   const number = new Intl.NumberFormat(language);
   const showCashLabel = t(hideCashBalance ? 'Mostrar valor em caixa' : 'Ocultar valor em caixa');
-  const alertCount = pending.points + pending.absences + pending.teams;
+  const alertCount = pending.points + pending.absences + pending.teams + pending.tasks;
+
+  async function showAlerts() {
+    const details = {
+      title: t('Pendências por Validar'),
+      message: t('Pontos: {points} · Faltas: {absences} · Equipas: {teams}', pending),
+      type: 'warning' as const,
+    };
+    if (!pending.tasks) {
+      await customAlert(details);
+      return;
+    }
+    const open = await customConfirm({
+      ...details,
+      message: details.message + '\n' + t('Tarefas a aguardar aprovação: {tasks}', pending),
+      confirmText: t('Ver notificações'),
+      cancelText: t('Fechar'),
+    });
+    if (open) onOpenNotifications();
+  }
   return (
     <div className="dashboard-overview">
       <div className="dashboard-row dashboard-row--top">
         <div className="dashboard-summary">
-          {alertCount > 0 && <button className="dashboard-alert" type="button" onClick={() => void customAlert({
-            title: t('Pendências por Validar'),
-            message: t('Pontos: {points} · Faltas: {absences} · Equipas: {teams}', pending),
-            type: 'warning',
-          })}>
+          {alertCount > 0 && <button className="dashboard-alert" type="button" onClick={() => void showAlerts()}>
             <Bell size={15} aria-hidden="true" />{t('Alertas')} <span>{number.format(alertCount)}</span>
           </button>}
           <section className="content-panel dashboard-card dashboard-balance">

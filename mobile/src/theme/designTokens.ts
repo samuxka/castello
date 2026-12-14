@@ -83,7 +83,7 @@ export const themes = {
     background: '#F5F7FB',
     surface: '#FFFFFF',
     text: '#010106',
-    textSecondary: '#64748B',
+    textSecondary: '#5B6980',
     border: '#D2D8E4',
     primary: '#0015D4',
     onPrimary: '#FFFFFF',
@@ -91,41 +91,46 @@ export const themes = {
     primarySubtle: '#EEF1FF',
   },
   dark: {
-    background: '#010106',
-    surface: '#111525',
-    text: '#F1F4FA',
-    textSecondary: '#AAB4C8',
-    border: '#30374A',
-    primary: '#5C7FFB',
-    onPrimary: '#010106',
-    primaryHover: '#8FA6FF',
-    primarySubtle: '#010F6B',
+    background: '#121416',
+    surface: '#1B1E22',
+    text: '#F2F4F7',
+    textSecondary: '#B1BAC6',
+    border: '#373D45',
+    primary: '#A9C3F4',
+    onPrimary: '#121416',
+    primaryHover: '#C0D4F8',
+    primarySubtle: '#293548',
   },
 } as const;
 
-export function getMobileThemeColors(isDark: boolean, customPrimary?: string) {
-  const t = isDark ? themes.dark : themes.light;
-  const activePrimary = customPrimary || t.primary;
+const accents: Record<string, { light: readonly [string, string, string, string]; dark: readonly [string, string, string, string] }> = {
+  azul: { light: ['#0015D4', '#0015D4', '#EEF1FF', '#B9C8FF'], dark: ['#A9C3F4', '#354F8C', '#293548', '#536B92'] },
+  vermelho: { light: ['#B91C1C', '#B91C1C', '#FEF2F2', '#FECACA'], dark: ['#F2A5A9', '#883742', '#3D292D', '#795058'] },
+  verde: { light: ['#166534', '#166534', '#F0FDF4', '#BBF7D0'], dark: ['#8AD5AD', '#276746', '#22372E', '#406452'] },
+  amarelo: { light: ['#854D0E', '#854D0E', '#FFFBEB', '#FDE68A'], dark: ['#EBC585', '#79521B', '#3A3023', '#745D3E'] },
+  laranja: { light: ['#9A3412', '#9A3412', '#FFF7ED', '#FED7AA'], dark: ['#F2AD85', '#853F22', '#3F2F29', '#795540'] },
+};
+
+export function getMobileThemeColors(isDark: boolean, themeColor?: string | null) {
+  const theme = isDark ? themes.dark : themes.light;
+  const accent = accents[themeColor ?? 'azul'] ?? accents.azul;
+  const [primary, action, primarySubtle, primaryBorder] = isDark ? accent.dark : accent.light;
   return {
-    bg: t.background,
-    card: t.surface,
-    border: t.border,
-    textMain: t.text,
-    textMuted: t.textSecondary,
-    primary: activePrimary,
-    brandPrimary: colors.primary,
-    deepBlue: colors.secondary,
-    skyBlue: colors.accent,
-    onPrimary: t.onPrimary,
-    primaryHover: t.primaryHover,
-    cardSubtle: t.primarySubtle,
-    primaryBorder: isDark ? colors.brand[500] : colors.brand[200],
-    badgeBg: t.primarySubtle,
-    success: colors.success,
-    successSubtle: isDark ? '#052E16' : colors.successBg,
-    warning: colors.warning,
-    warningSubtle: isDark ? '#451A03' : colors.warningBg,
-    danger: colors.danger,
-    dangerSubtle: isDark ? '#450A0A' : colors.dangerBg,
+    bg: theme.background,
+    card: theme.surface,
+    border: theme.border,
+    textMain: theme.text,
+    textMuted: theme.textSecondary,
+    primary,
+    action,
+    primarySubtle,
+    primaryBorder,
+    cardSubtle: isDark ? '#24282D' : '#F4F6FA',
+    success: isDark ? '#8AD5AD' : '#166534',
+    successSubtle: isDark ? '#22372E' : '#DCFCE7',
+    warning: isDark ? '#EBC585' : '#92400E',
+    warningSubtle: isDark ? '#3A3023' : '#FEF3C7',
+    danger: isDark ? '#F2A5A9' : '#B91C1C',
+    dangerSubtle: isDark ? '#3D292D' : '#FEE2E2',
   };
 }

@@ -49,7 +49,6 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
   : null;
 
 const CURRENT_EMPLOYEE_ID_KEY = '@castello:current_employee_id_v4';
-const BIOMETRIC_SAVED_CREDS_KEY = '@castello:biometric_saved_creds_v4';
 
 // ============================================================================
 // CACHE INTELIGENTE EM MEMÓRIA & PROTEÇÃO DE CONCORRÊNCIA (MOBILE PERFORMANCE)
@@ -232,14 +231,34 @@ export async function fetchCompanyMobile(companyId?: string | null): Promise<Com
   return null;
 }
 
+function employeeAuthPassword(code: string) {
+  // Preserva o formato usado para PINs legados de quatro ou cinco dígitos.
+  return code.length >= 6 ? code : code + '_cst';
+}
+
+export async function confirmCurrentEmployeePin(employee: EmployeeProfile, code: string): Promise<string> {
+  if (!supabase || !/^\d+$/.test(code)) throw new Error('Introduz um código PIN válido.');
+
+  const current = await supabase.auth.getUser();
+  const user = current.data.user;
+  if (current.error || !user?.email || user.id !== employee.auth_user_id) {
+    throw new Error('Não foi possível verificar a sessão. Entra novamente com e-mail e PIN.');
+  }
+
+  const result = await supabase.auth.signInWithPassword({ email: user.email, password: employeeAuthPassword(code) });
+  if (result.error || result.data.user?.id !== user.id || !result.data.session) {
+    throw new Error('Não foi possível confirmar o PIN. Verifica o código e a ligação.');
+  }
+  return user.email;
+}
+
 export async function authenticateEmployee(
   email: string,
   accessCode: string
 ): Promise<EmployeeProfile | null> {
   const cleanEmail = email.trim().toLowerCase();
   const cleanCode = accessCode.trim();
-  // Supabase Auth exige senha >= 6 chars; para PINs legados de 4-5 dígitos, aplica sufixo determinístico
-  const authPassword = cleanCode.length >= 6 ? cleanCode : `${cleanCode}_cst`;
+  const authPassword = employeeAuthPassword(cleanCode);
 
   if (!supabase) {
     throw new Error('Serviço de autenticação indisponível. Verifique a ligação à internet.');
@@ -339,11 +358,6 @@ export async function authenticateEmployee(
 
     if (profileByAuth?.role === 'funcionario') {
       await setActiveEmployeeId(profileByAuth.id);
-      // Guarda apenas metadados não sensíveis (nunca grava senha/PIN em texto puro no AsyncStorage)
-      await AsyncStorage.setItem(
-        BIOMETRIC_SAVED_CREDS_KEY,
-        JSON.stringify({ email: cleanEmail, id: profileByAuth.id })
-      );
       await AsyncStorage.setItem(`@castello:profile_${profileByAuth.id}`, JSON.stringify(profileByAuth));
       return profileByAuth;
     }
@@ -358,55 +372,6 @@ export async function authenticateEmployee(
       throw e;
     }
     console.warn('Erro ao autenticar no Supabase', e);
-    return null;
-  }
-}
-
-/**
- * Restaura sessão biométrica validando o refresh token JWT ativo no Supabase Auth
- * (sem armazenar nem retransmitir PIN em texto claro no AsyncStorage).
- */
-export async function authenticateBiometricSession(): Promise<EmployeeProfile | null> {
-  if (!supabase) return null;
-  try {
-    const {
-      data: { session },
-      error,
-    } = await supabase.auth.getSession();
-
-    if (error || !session || !session.user) {
-      return null;
-    }
-
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('id, company_id, auth_user_id, full_name, email, role, job_title, phone, hourly_rate, monthly_target_hours, avatar_url, admission_date, is_active, created_at')
-      .eq('is_active', true)
-      .eq('auth_user_id', session.user.id)
-      .eq('role', 'funcionario')
-      .maybeSingle();
-
-    if (profile) {
-      await setActiveEmployeeId(profile.id);
-      return profile as EmployeeProfile;
-    }
-  } catch (err) {
-    console.warn('Erro ao restaurar sessão biométrica:', err);
-  }
-  return null;
-}
-
-export async function getSavedBiometricCredentials(): Promise<{
-  email: string;
-  id: string;
-} | null> {
-  try {
-    const raw = await AsyncStorage.getItem(BIOMETRIC_SAVED_CREDS_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed?.email || !parsed?.id) return null;
-    return { email: String(parsed.email), id: String(parsed.id) };
-  } catch {
     return null;
   }
 }
@@ -537,20 +502,15 @@ export async function registerTimeEntry(
   };
 }
 
-export async function updateEmployeeAvatar(
-  employeeId: string,
-  cloudinaryUrl: string
-): Promise<void> {
-  if (supabase) {
-    try {
-      await supabase
-        .from('profiles')
-        .update({ avatar_url: cloudinaryUrl })
-        .eq('id', employeeId);
-    } catch (e) {
-      console.warn('Erro ao gravar avatar no Supabase:', e);
-    }
-  }
+export async function updateEmployeeAvatar(employeeId: string, cloudinaryUrl: string): Promise<void> {
+  if (!supabase) throw new Error('Serviço de perfil indisponível. Tenta novamente.');
+
+  const { data, error } = await supabase.from('profiles')
+    .update({ avatar_url: cloudinaryUrl })
+    .eq('id', employeeId)
+    .select('id')
+    .maybeSingle();
+  if (error || !data) throw new Error('Não foi possível guardar a foto no perfil.');
 }
 
 const TASK_META_REGEX_MOBILE = /\n?<!--CASTELLO_TASK_META:([\s\S]*?)-->/;
@@ -612,24 +572,17 @@ export async function completeTaskByWorker(
   workerName: string,
   completionPhotos?: string[]
 ): Promise<void> {
-  if (supabase) {
-    try {
-      const patch: any = {
-        status: 'concluida_funcionario',
-        completed_by_name: workerName,
-        completed_at: new Date().toISOString(),
-      };
-      if (completionPhotos && completionPhotos.length > 0) {
-        patch.completion_photos = completionPhotos;
-      }
-      await supabase
-        .from('site_tasks')
-        .update(patch)
-        .eq('id', taskId);
-    } catch (e) {
-      console.warn('Erro ao concluir tarefa:', e);
-    }
-  }
+  if (!supabase) throw new Error('Não foi possível ligar ao servidor.');
+
+  const patch = {
+    status: 'concluida_funcionario',
+    completed_by_name: workerName,
+    completed_at: new Date().toISOString(),
+    ...(completionPhotos?.length ? { completion_photos: completionPhotos } : {}),
+  };
+  const { error } = await supabase.from('site_tasks')
+    .update(patch).eq('id', taskId).select('id').single();
+  if (error) throw new Error(error.message);
 }
 
 // ============================================================================

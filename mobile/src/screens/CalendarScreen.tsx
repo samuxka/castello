@@ -1,3 +1,4 @@
+import { useMobilePalette } from '../theme/MobilePalette';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -73,18 +74,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
   onEntryAdded,
 }) => {
   const isDark = theme === 'dark';
-  const colors = {
-    bg: isDark ? '#010106' : '#F5F7FB',
-    card: isDark ? '#111525' : '#FFFFFF',
-    border: isDark ? '#30374A' : '#D2D8E4',
-    textMain: isDark ? '#F1F4FA' : '#010106',
-    textMuted: isDark ? '#AAB4C8' : '#64748B',
-    primary: isDark ? '#5C7FFB' : '#0015D4', // Azul quando trabalhou
-    absent: '#DC2626',     // Vermelho quando faltou
-    admission: '#16A34A',  // Verde para o dia de admissão
-    cardSubtle: isDark ? '#010F6B' : '#EEF1FF',
-    warning: '#D97706',
-  };
+  const colors = useMobilePalette(isDark);
 
   const today = new Date();
   const todayStr = getLocalDateString(today);
@@ -440,21 +430,21 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
         ]}
       >
         <View style={styles.legendItem}>
-          <View style={[styles.legendIndicator, { backgroundColor: colors.primary }]} />
+          <View style={[styles.legendIndicator, { backgroundColor: colors.action }]} />
           <Text style={[styles.legendText, { color: colors.textMain }]}>
             Compareceu ({presentDaysCount})
           </Text>
         </View>
 
         <View style={styles.legendItem}>
-          <View style={[styles.legendIndicator, { backgroundColor: colors.absent }]} />
+          <View style={[styles.legendIndicator, { backgroundColor: colors.danger }]} />
           <Text style={[styles.legendText, { color: colors.textMain }]}>
             Faltou ({absentDaysCount})
           </Text>
         </View>
 
         <View style={styles.legendItem}>
-          <View style={[styles.legendIndicator, { backgroundColor: colors.admission }]} />
+          <View style={[styles.legendIndicator, { backgroundColor: colors.success }]} />
           <Text style={[styles.legendText, { color: colors.textMain }]}>
             Admissão
           </Text>
@@ -496,23 +486,23 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
             // 1. Dia da admissão: cor diferente (Verde Esmeralda)
             // 2. Dias anteriores: ficam normais (neutros, sem vermelho)
             // 3. Dias seguintes: dinâmicos (Azul para trabalho, Vermelho para falta nos dias úteis passados)
-            let cellBg = colors.card;
-            let cellTextColor = colors.textMain;
+            let cellBg: string = colors.card;
+            let cellTextColor: string = colors.textMain;
 
             if (isAdmissionDay) {
-              cellBg = colors.admission; // Verde Esmeralda
-              cellTextColor = '#FFFFFF';
+              cellBg = colors.successSubtle;
+              cellTextColor = colors.success;
             } else if (isBeforeAdmission) {
               // Ficam normais / neutros
               cellBg = 'transparent';
               cellTextColor = colors.textMuted;
             } else if (isAfterAdmission) {
               if (hasWorked) {
-                cellBg = colors.primary; // Azul
+                cellBg = colors.action;
                 cellTextColor = '#FFFFFF';
               } else if (!isWeekend && isPastOrToday) {
-                cellBg = colors.absent; // Vermelho
-                cellTextColor = '#FFFFFF';
+                cellBg = colors.dangerSubtle;
+                cellTextColor = colors.danger;
               } else {
                 cellBg = colors.card;
                 cellTextColor = isWeekend ? colors.textMuted : colors.textMain;
@@ -527,8 +517,11 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                 style={[
                   styles.dayCell,
                   { backgroundColor: cellBg },
-                  isSelected && styles.dayCellSelectedRing,
+                  isSelected && [styles.dayCellSelectedRing, { borderColor: colors.primary }],
                 ]}
+                accessibilityRole="button"
+                accessibilityLabel={cell.dateStr}
+                accessibilityState={{ selected: isSelected }}
                 onPress={() => setSelectedDateStr(cell.dateStr!)}
               >
                 <Text style={[styles.dayCellText, { color: cellTextColor }]}>
@@ -561,13 +554,13 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
               styles.admissionBanner,
               {
                 backgroundColor: isDark ? '#064E3B' : '#ECFDF5',
-                borderColor: colors.admission,
+                borderColor: colors.success,
               },
             ]}
           >
-            <Ionicons name="ribbon-outline" size={18} color={colors.admission} />
+            <Ionicons name="ribbon-outline" size={18} color={colors.success} />
             <View style={{ flex: 1 }}>
-              <Text style={{ color: colors.admission, fontWeight: '700', fontSize: 13 }}>
+              <Text style={{ color: colors.success, fontWeight: '700', fontSize: 13 }}>
                 Data de Admissão no Castello
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 11 }}>
@@ -661,7 +654,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                               paddingHorizontal: 6,
                               paddingVertical: 2,
                               borderRadius: 4,
-                              backgroundColor: colors.primary,
+                              backgroundColor: colors.action,
                             }}
                           >
                             <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '700' }}>
@@ -709,7 +702,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                       paddingVertical: 10,
                       paddingHorizontal: 16,
                       borderRadius: 6,
-                      backgroundColor: colors.primary,
+                      backgroundColor: colors.action,
                       marginTop: 6,
                     }}
                     onPress={() => handleOpenPunchModal(selectedDateStr)}
@@ -729,7 +722,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
             Dia anterior à admissão do colaborador (Sem atividade).
           </Text>
         ) : selectedDateStr === admissionDateStr ? (
-          <Text style={{ color: colors.admission, fontSize: 13, fontWeight: '600', marginTop: 4 }}>
+          <Text style={{ color: colors.success, fontSize: 13, fontWeight: '600', marginTop: 4 }}>
             Primeiro dia oficial na empresa.
           </Text>
         ) : selectedDateStr > todayStr ? (
@@ -884,9 +877,9 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                   backgroundColor: 'rgba(220, 38, 38, 0.1)',
                 }}
               >
-                <Ionicons name="alert-circle-outline" size={18} color={colors.absent} />
+                <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: colors.absent, fontSize: 13, fontWeight: '700' }}>
+                  <Text style={{ color: colors.danger, fontSize: 13, fontWeight: '700' }}>
                     Sem registo de ponto (Falta)
                   </Text>
                   <Text style={{ color: colors.textMuted, fontSize: 11 }}>
@@ -905,7 +898,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                   paddingVertical: 12,
                   paddingHorizontal: 16,
                   borderRadius: 6,
-                  backgroundColor: colors.primary,
+                  backgroundColor: colors.action,
                 }}
                 onPress={() => handleOpenPunchModal(selectedDateStr)}
                 activeOpacity={0.8}
@@ -1083,7 +1076,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.btnSubmit, { backgroundColor: colors.primary }]}
+                style={[styles.btnSubmit, { backgroundColor: colors.action }]}
                 onPress={handleSubmitJustification}
                 disabled={submittingJustif}
                 activeOpacity={0.8}
@@ -1151,7 +1144,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                       borderWidth: 1,
                       alignItems: 'center',
                       borderColor: punchType === t ? colors.primary : colors.border,
-                      backgroundColor: punchType === t ? colors.primary : colors.cardSubtle,
+                      backgroundColor: punchType === t ? colors.action : colors.cardSubtle,
                     }}
                     onPress={() => setPunchType(t)}
                   >
@@ -1283,7 +1276,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.btnSubmit, { backgroundColor: colors.primary }]}
+                style={[styles.btnSubmit, { backgroundColor: colors.action }]}
                 onPress={handleSubmitRetroactivePunch}
                 disabled={submittingPunch}
                 activeOpacity={0.8}

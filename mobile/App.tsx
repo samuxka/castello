@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   StatusBar,
   ActivityIndicator,
-  Image,
   Modal,
   Alert,
   TextInput,
@@ -22,16 +21,15 @@ import {
   Outfit_700Bold,
 } from '@expo-google-fonts/outfit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as LocalAuthentication from 'expo-local-authentication';
+import { canUseBiometricLogin, getBiometricLoginProfile, hasSavedBiometricLogin, readBiometricLogin, removeBiometricLogin, saveBiometricLogin } from './src/lib/biometricLogin';
 import {
-  authenticateBiometricSession,
   authenticateEmployee,
   clearActiveEmployee,
+  confirmCurrentEmployeePin,
   fetchEmployees,
   fetchEmployeeTimeEntries,
   fetchSites,
   getActiveEmployee,
-  getSavedBiometricCredentials,
   registerTimeEntry,
   updateEmployeeAvatar,
   fetchCompanyNotifications,
@@ -62,9 +60,14 @@ import { VehicleScreen } from './src/screens/VehicleScreen';
 import { setupAlarmNotifications } from './src/utils/alarmService';
 import { DialogProvider, showCustomAlert } from './src/context/DialogContext';
 
-type TabKey = 'inicio' | 'obras' | 'carrinha' | 'calendario' | 'perfil';
+import { MobileWorkspace, type MobilePage } from './src/components/MobileWorkspace';
+import { MobilePaletteContext } from './src/theme/MobilePalette';
+import { getMobileThemeColors } from './src/theme/designTokens';
+
+type ThemeMode = 'light' | 'dark';
 
 export default function App() {
+  const [theme, setTheme] = useState<ThemeMode>('light');
   useEffect(() => {
     Font.loadAsync({
       Outfit: Outfit_400Regular,
@@ -91,18 +94,17 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <DialogProvider>
-        <MainApp />
+      <DialogProvider isDark={theme === 'dark'}>
+        <MainApp theme={theme} setTheme={setTheme} />
       </DialogProvider>
     </SafeAreaProvider>
   );
 }
 
-function MainApp() {
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+function MainApp({ theme, setTheme }: { theme: ThemeMode; setTheme: (theme: ThemeMode) => void }) {
   const isDark = theme === 'dark';
 
-  const [activeTab, setActiveTab] = useState<TabKey>('inicio');
+  const [activeTab, setActiveTab] = useState<MobilePage>('inicio');
   const [selectedSiteDetail, setSelectedSiteDetail] = useState<ConstructionSite | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [sites, setSites] = useState<ConstructionSite[]>([]);
@@ -226,51 +228,7 @@ function MainApp() {
     setPendingAbsenceDate(null);
   };
 
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour >= 5 && hour < 12) {
-      return 'Bom dia,';
-    } else if (hour >= 12 && hour < 18) {
-      return 'Boa tarde,';
-    } else {
-      return 'Boa noite,';
-    }
-  };
-
-  const getFirstAndLastName = (fullName?: string) => {
-    if (!fullName) return 'Colaborador';
-    const parts = fullName.trim().split(/\s+/);
-    if (parts.length <= 1) return parts[0];
-    return `${parts[0]} ${parts[parts.length - 1]}`;
-  };
-
-  const THEME_PRIMARY_COLORS: Record<string, string> = {
-    azul: isDark ? '#5C7FFB' : '#0015D4',
-    vermelho: '#DC2626',
-    verde: '#16A34A',
-    amarelo: '#D97706',
-    laranja: '#EA580C',
-  };
-
-  const primaryAccent =
-    (company?.theme_color && THEME_PRIMARY_COLORS[company.theme_color]) ||
-    (isDark ? '#5C7FFB' : '#0015D4');
-
-  const colors = {
-    bg: isDark ? '#010106' : '#F5F7FB',
-    card: isDark ? '#111525' : '#FFFFFF',
-    border: isDark ? '#30374A' : '#D2D8E4',
-    textMain: isDark ? '#F1F4FA' : '#010106',
-    textMuted: isDark ? '#AAB4C8' : '#64748B',
-    primary: primaryAccent,
-    cardSubtle: isDark
-      ? company?.theme_color === 'vermelho'
-        ? '#450A0A'
-        : '#010F6B'
-      : company?.theme_color === 'vermelho'
-      ? '#FEE2E2'
-      : '#EEF1FF',
-  };
+  const colors = getMobileThemeColors(isDark, company?.theme_color);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -280,7 +238,7 @@ function MainApp() {
 
       const [activeEmp, bioCreds] = await Promise.all([
         getActiveEmployee(),
-        getSavedBiometricCredentials(),
+        hasSavedBiometricLogin().catch(() => false),
       ]);
       setCurrentEmployee(activeEmp);
       setHasBiometricsSaved(Boolean(bioCreds));
@@ -315,12 +273,8 @@ function MainApp() {
     loadData();
   }, [loadData]);
 
-  // Login manual
-  const handleLogin = async (email: string, code: string): Promise<boolean> => {
-    const emp = await authenticateEmployee(email, code);
-    if (!emp) return false;
+  const loadEmployeeWorkspace = async (emp: EmployeeProfile) => {
     setCurrentEmployee(emp);
-    setHasBiometricsSaved(true);
     const [loadedSites, empEntries, loadedNotifs, veh, comp] = await Promise.all([
       fetchSites(true),
       fetchEmployeeTimeEntries(emp.id),
@@ -335,102 +289,82 @@ function MainApp() {
     if (comp) {
       setCompany(comp);
     }
+  };
+
+  const handleLogin = async (email: string, code: string): Promise<boolean> => {
+    const employee = await authenticateEmployee(email, code);
+    if (!employee) return false;
+
+    const savedProfile = await getBiometricLoginProfile().catch(() => null);
+    if (savedProfile && savedProfile !== employee.id) await removeBiometricLogin().catch(() => {});
+    setHasBiometricsSaved(savedProfile === employee.id);
+    await loadEmployeeWorkspace(employee);
     return true;
   };
 
-  // Login biométrico (com prompt nativo FaceID / Digital)
+  const handleBiometricSetting = async (code?: string) => {
+    if (code === undefined) {
+      await removeBiometricLogin();
+      setHasBiometricsSaved(false);
+      return;
+    }
+    if (!currentEmployee) throw new Error('Entra novamente para ativar a biometria.');
+    const email = await confirmCurrentEmployeePin(currentEmployee, code);
+    setHasBiometricsSaved(false);
+    await saveBiometricLogin(currentEmployee.id, email, code);
+    setHasBiometricsSaved(true);
+  };
+
   const handleBiometricLogin = async (): Promise<boolean> => {
     try {
-      const hasHardware = await LocalAuthentication.hasHardwareAsync();
-      if (!hasHardware) {
+      if (!canUseBiometricLogin()) {
         showCustomAlert(
-          'Biometria Não Suportada',
-          'O seu dispositivo não possui sensor de impressão digital ou Face ID compatível.',
+          'Biometria indisponível',
+          'Configure uma impressão digital ou Face ID nas definições do dispositivo.',
           [{ text: 'Entendido' }],
           'warning'
         );
         return false;
       }
 
-      const isEnrolled = await LocalAuthentication.isEnrolledAsync();
-      if (!isEnrolled) {
+      const credentials = await readBiometricLogin();
+      if (!credentials) {
+        setHasBiometricsSaved(false);
         showCustomAlert(
-          'Biometria Não Registada',
-          'Não há impressões digitais ou Face ID registadas no seu telemóvel. Por favor, configure uma digital nas definições de segurança do aparelho primeiro.',
-          [{ text: 'Entendido' }],
-          'warning'
-        );
-        return false;
-      }
-
-      const creds = await getSavedBiometricCredentials();
-      if (!creds) {
-        showCustomAlert(
-          'Primeiro Acesso Necessário',
-          'Por favor, inicie sessão com o seu e-mail e código PIN uma primeira vez para ativar o login por biometria.',
+          'Primeiro acesso necessário',
+          'Entra com o e-mail e o PIN e ativa a biometria nas Configurações.',
           [{ text: 'Entendido' }],
           'info'
         );
         return false;
       }
 
-      const authRes = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Entrar no Castello',
-        cancelLabel: 'Cancelar',
-        disableDeviceFallback: true,
-      });
-
-      if (!authRes.success) {
-        if (authRes.error === 'user_cancel' || authRes.error === 'system_cancel') {
-          return false;
-        }
-        if (authRes.error === 'lockout') {
-          showCustomAlert(
-            'Sensor Bloqueado',
-            'O sensor biométrico foi bloqueado temporariamente por excesso de tentativas. Entre com o seu código PIN.',
-            [{ text: 'Entendido' }],
-            'warning'
-          );
-        }
-        return false;
-      }
-
-      // Autentica validando a sessão JWT segura do Supabase Auth (sem PIN em texto claro no AsyncStorage)
-      const emp = await authenticateBiometricSession();
-      if (!emp) {
+      const employee = await authenticateEmployee(credentials.email, credentials.code);
+      if (!employee) {
         showCustomAlert(
-          'Credenciais Inválidas',
-          'As suas credenciais foram alteradas no sistema ou o utilizador não foi encontrado. Por favor, introduza o seu e-mail e código PIN.',
+          'Não foi possível iniciar sessão',
+          'Entra com o e-mail e o PIN atual e configura novamente a biometria.',
           [{ text: 'Entendido' }],
           'warning'
         );
         return false;
       }
-
-      setCurrentEmployee(emp);
-      setHasBiometricsSaved(true);
-      const [loadedSites, empEntries, loadedNotifs, veh, comp] = await Promise.all([
-        fetchSites(true),
-        fetchEmployeeTimeEntries(emp.id),
-        fetchCompanyNotifications(emp.company_id),
-        fetchAssignedVehicle(emp.id, emp.full_name, emp.company_id),
-        fetchCompanyMobile(emp.company_id),
-      ]);
-      setSites(loadedSites);
-      setEntries(empEntries);
-      setNotifications(loadedNotifs);
-      setAssignedVehicle(veh);
-      if (comp) {
-        setCompany(comp);
+      if (credentials.employeeId && credentials.employeeId !== employee.id) {
+        await clearActiveEmployee();
+        await removeBiometricLogin();
+        setHasBiometricsSaved(false);
+        showCustomAlert('Acesso alterado', 'Entra com o e-mail e o PIN para voltar a ativar a biometria nas Configurações.');
+        return false;
       }
+      await loadEmployeeWorkspace(employee);
       return true;
-    } catch (err: any) {
-      console.warn('Erro ao autenticar biometricamente:', err);
+    } catch (error) {
+      if (error instanceof Error && /cancel(?:ed|led)/i.test(error.message)) return false;
       showCustomAlert(
-        'Erro na Biometria',
-        'Ocorreu um erro ao aceder ao sensor biométrico: ' + (err?.message || 'Tente novamente.'),
-        [{ text: 'Fechar' }],
-        'danger'
+        'Não foi possível entrar com biometria',
+        'Tente novamente ou entre com e-mail e código.',
+        [{ text: 'Entendido' }],
+        'warning'
       );
       return false;
     }
@@ -438,6 +372,10 @@ function MainApp() {
 
   const handleLogout = async () => {
     await clearActiveEmployee();
+    setSettingsOpen(false);
+    setNotificationsOpen(false);
+    setSelectedSiteDetail(null);
+    setActiveTab('inicio');
     setCurrentEmployee(null);
   };
 
@@ -464,7 +402,7 @@ function MainApp() {
     return (
       <SafeAreaView style={[styles.loadingScreen, { backgroundColor: colors.bg }]}>
         <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-        <ActivityIndicator size="small" color="#2563EB" />
+        <ActivityIndicator size="small" color={colors.primary} />
         <Text style={[styles.loadingText, { color: colors.textMuted }]}>
           A carregar castello...
         </Text>
@@ -490,360 +428,180 @@ function MainApp() {
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bg }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
-      {/* Top Header do Utilizador (Substitui o antigo quadrado C e barra) */}
-      <View
-        style={[
-          styles.topBar,
-          { backgroundColor: colors.card, borderBottomColor: colors.border },
-        ]}
-      >
-        <View style={styles.userInfoRow}>
-          {/* Círculo com foto de perfil */}
-          {currentEmployee.avatar_url ? (
-            <Image
-              source={{ uri: currentEmployee.avatar_url }}
-              style={styles.avatarCircle}
-            />
-          ) : (
-            <View style={[styles.avatarCircleFallback, { backgroundColor: colors.primary }]}>
-              <Text style={styles.avatarCircleText}>
-                {currentEmployee.full_name
-                  .split(' ')
-                  .map((n) => n[0])
-                  .slice(0, 2)
-                  .join('')
-                  .toUpperCase()}
-              </Text>
-            </View>
-          )}
-
-          {/* Cumprimento baseado na hora e Primeiro e Último Nome */}
-          <View style={styles.userTextCol}>
-            <Text style={[styles.greetingText, { color: colors.textMuted }]}>
-              {getGreeting()}
-            </Text>
-            <Text
-              style={[styles.userNameText, { color: colors.textMain }]}
-              numberOfLines={1}
-            >
-              {getFirstAndLastName(currentEmployee.full_name)}
-            </Text>
-          </View>
-        </View>
-
-        {/* Logo da Firma e Sino de Notificações */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 8,
-              overflow: 'hidden',
-              backgroundColor: '#FFFFFF',
-              borderWidth: 1,
-              borderColor: colors.border,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Image
-              source={company?.logo_url ? { uri: company.logo_url } : require('./assets/brand-icon.png')}
-              style={{ width: '100%', height: '100%' }}
-              resizeMode={company?.logo_url ? 'cover' : 'contain'}
-            />
-          </View>
-
-          {/* Sino de Notificações / Mensagens da Empresa */}
-          <TouchableOpacity
-            style={[styles.bellBtn, { borderColor: colors.border }]}
-            onPress={() => setNotificationsOpen(true)}
-            activeOpacity={0.7}
-          >
-            <Ionicons
-              name={unreadNotificationsCount > 0 ? 'notifications' : 'notifications-outline'}
-              size={22}
-              color={unreadNotificationsCount > 0 ? colors.primary : colors.textMain}
-            />
-            {unreadNotificationsCount > 0 && (
-              <View style={[styles.unreadBadgeDot, { backgroundColor: colors.primary }]} />
-            )}
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Navegação entre Telas */}
-      <View style={styles.screenArea}>
-        {activeTab === 'inicio' && (
-          <HomeScreen
-            employee={currentEmployee}
-            currentSite={currentSite}
-            entries={entries}
-            onRegisterEntry={handleRegisterEntry}
-            theme={theme}
-          />
-        )}
-        {activeTab === 'obras' && (
-          selectedSiteDetail ? (
-            <SiteDetailScreen
-              site={selectedSiteDetail}
-              employee={currentEmployee}
-              theme={theme}
-              onBack={() => setSelectedSiteDetail(null)}
-            />
-          ) : (
-            <ObrasScreen
-              sites={sites}
-              theme={theme}
-              onSelectSite={(site) => setSelectedSiteDetail(site)}
-            />
-          )
-        )}
-        {activeTab === 'calendario' && (
-          <CalendarScreen
-            entries={entries}
-            employee={currentEmployee}
-            theme={theme}
-            initialDate={calendarInitialDate}
-            autoOpenJustification={calendarAutoOpenJustif}
-            onEntryAdded={(newEntry) => setEntries((prev) => [...prev, newEntry])}
-          />
-        )}
-        {activeTab === 'carrinha' && currentEmployee && (
-          <VehicleScreen
-            employee={currentEmployee}
-            theme={theme}
-          />
-        )}
-        {activeTab === 'perfil' && (
-          <ProfileScreen
-            employee={currentEmployee}
-            currentSite={currentSite}
-            entries={entries}
-            theme={theme}
-            onToggleTheme={toggleTheme}
-            onLogout={handleLogout}
-            onUpdateAvatar={handleUpdateAvatar}
-            onOpenSettings={() => setSettingsOpen(true)}
-          />
-        )}
-      </View>
-
-      {/* Barra de Tabs Flat */}
-      <View
-        style={[
-          styles.tabBar,
-          { backgroundColor: colors.card, borderTopColor: colors.border },
-        ]}
-      >
-        <TouchableOpacity
-          style={styles.tabItem}
-          onPress={() => setActiveTab('inicio')}
-        >
-          <Ionicons
-            name={activeTab === 'inicio' ? 'time' : 'time-outline'}
-            size={20}
-            color={activeTab === 'inicio' ? colors.primary : colors.textMuted}
-          />
-          <Text
-            style={[
-              styles.tabLabel,
-              { color: activeTab === 'inicio' ? colors.primary : colors.textMuted },
-            ]}
-          >
-            Início
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.tabItem}
-          onPress={() => {
-            setActiveTab('obras');
-            setSelectedSiteDetail(null);
+      <MobilePaletteContext.Provider value={colors}>
+        <MobileWorkspace
+          page={activeTab} dark={isDark} name={currentEmployee.full_name}
+          avatar={currentEmployee.avatar_url} companyName={company?.name} logo={company?.logo_url}
+          unread={unreadNotificationsCount} onNotifications={() => setNotificationsOpen(true)}
+          onNavigate={page => {
+            if (page === 'obras') setSelectedSiteDetail(null);
+            setActiveTab(page);
           }}
         >
-          <Ionicons
-            name={activeTab === 'obras' ? 'business' : 'business-outline'}
-            size={20}
-            color={activeTab === 'obras' ? colors.primary : colors.textMuted}
-          />
-          <Text
-            style={[
-              styles.tabLabel,
-              { color: activeTab === 'obras' ? colors.primary : colors.textMuted },
-            ]}
-          >
-            Obras
-          </Text>
-        </TouchableOpacity>
+          {activeTab === 'inicio' && (
+            <HomeScreen
+              employee={currentEmployee}
+              currentSite={currentSite}
+              entries={entries}
+              onRegisterEntry={handleRegisterEntry}
+              theme={theme}
+            />
+          )}
+          {activeTab === 'obras' && (
+            selectedSiteDetail ? (
+              <SiteDetailScreen
+                site={selectedSiteDetail}
+                employee={currentEmployee}
+                theme={theme}
+                onBack={() => setSelectedSiteDetail(null)}
+              />
+            ) : (
+              <ObrasScreen
+                sites={sites}
+                theme={theme}
+                onSelectSite={(site) => setSelectedSiteDetail(site)}
+              />
+            )
+          )}
+          {activeTab === 'calendario' && (
+            <CalendarScreen
+              entries={entries}
+              employee={currentEmployee}
+              theme={theme}
+              initialDate={calendarInitialDate}
+              autoOpenJustification={calendarAutoOpenJustif}
+              onEntryAdded={(newEntry) => setEntries((prev) => [...prev, newEntry])}
+            />
+          )}
+          {activeTab === 'carrinha' && currentEmployee && (
+            <VehicleScreen
+              employee={currentEmployee}
+              theme={theme}
+            />
+          )}
+          {activeTab === 'perfil' && (
+            <ProfileScreen
+              employee={currentEmployee}
+              currentSite={currentSite}
+              entries={entries}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              onLogout={handleLogout}
+              onUpdateAvatar={handleUpdateAvatar}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          )}
+        </MobileWorkspace>
 
-        <TouchableOpacity
-          style={styles.tabItem}
-          onPress={() => setActiveTab('calendario')}
+        {/* Modal / Página de Configurações */}
+        <SettingsModal
+          visible={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          employee={currentEmployee}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onRefreshData={loadData}
+          biometricEnabled={hasBiometricsSaved}
+          onBiometricSetting={handleBiometricSetting}
+          onLogout={handleLogout}
+          onUpdateAvatar={handleUpdateAvatar}
+        />
+
+        {/* Modal Tela de Notificações da Empresa */}
+        <Modal
+          visible={notificationsOpen}
+          animationType="slide"
+          onRequestClose={() => setNotificationsOpen(false)}
         >
-          <Ionicons
-            name={activeTab === 'calendario' ? 'calendar' : 'calendar-outline'}
-            size={20}
-            color={activeTab === 'calendario' ? colors.primary : colors.textMuted}
-          />
-          <Text
-            style={[
-              styles.tabLabel,
-              {
-                color:
-                  activeTab === 'calendario' ? colors.primary : colors.textMuted,
-              },
-            ]}
-          >
-            Calendário
-          </Text>
-        </TouchableOpacity>
+          <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+            <NotificationsScreen
+              notifications={notifications}
+              theme={theme}
+              onBack={() => setNotificationsOpen(false)}
+              onNotificationRead={async (id) => {
+                await markNotificationAsRead(id);
+                setNotifications((prev) =>
+                  prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))
+                );
+              }}
+            />
+          </SafeAreaView>
+        </Modal>
 
-        {/* Tab de Carrinha / Frota */}
-        <TouchableOpacity
-          style={styles.tabItem}
-          onPress={() => setActiveTab('carrinha')}
+        {/* POPUP DE LEMBRETE DE JUSTIFICATIVA DE FALTA */}
+        <Modal
+          visible={Boolean(pendingAbsenceDate)}
+          transparent
+          animationType="fade"
+          onRequestClose={handleSnoozeAbsence}
         >
-          <Ionicons
-            name={activeTab === 'carrinha' ? 'car-sport' : 'car-sport-outline'}
-            size={20}
-            color={activeTab === 'carrinha' ? colors.primary : colors.textMuted}
-          />
-          <Text
-            style={[
-              styles.tabLabel,
-              { color: activeTab === 'carrinha' ? colors.primary : colors.textMuted },
-            ]}
-          >
-            Carrinha
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.tabItem}
-          onPress={() => setActiveTab('perfil')}
-        >
-          <Ionicons
-            name={activeTab === 'perfil' ? 'person' : 'person-outline'}
-            size={20}
-            color={activeTab === 'perfil' ? colors.primary : colors.textMuted}
-          />
-          <Text
-            style={[
-              styles.tabLabel,
-              { color: activeTab === 'perfil' ? colors.primary : colors.textMuted },
-            ]}
-          >
-            Perfil
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Modal / Página de Configurações */}
-      <SettingsModal
-        visible={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        employee={currentEmployee}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onRefreshData={loadData}
-        onLogout={handleLogout}
-        onUpdateAvatar={handleUpdateAvatar}
-      />
-
-      {/* Modal Tela de Notificações da Empresa */}
-      <Modal
-        visible={notificationsOpen}
-        animationType="slide"
-        onRequestClose={() => setNotificationsOpen(false)}
-      >
-        <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
-          <NotificationsScreen
-            notifications={notifications}
-            theme={theme}
-            onBack={() => setNotificationsOpen(false)}
-            onNotificationRead={async (id) => {
-              await markNotificationAsRead(id);
-              setNotifications((prev) =>
-                prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))
-              );
-            }}
-          />
-        </SafeAreaView>
-      </Modal>
-
-      {/* POPUP DE LEMBRETE DE JUSTIFICATIVA DE FALTA */}
-      <Modal
-        visible={Boolean(pendingAbsenceDate)}
-        transparent
-        animationType="fade"
-        onRequestClose={handleSnoozeAbsence}
-      >
-        <View style={styles.popupBackdrop}>
-          <View
-            style={[
-              styles.popupCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
-            <View style={styles.popupHeaderRow}>
-              <View style={[styles.popupIconCircle, { backgroundColor: 'rgba(220, 38, 38, 0.15)' }]}>
-                <Ionicons name="alert-circle" size={24} color="#DC2626" />
+          <View style={styles.popupBackdrop}>
+            <View
+              style={[
+                styles.popupCard,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              <View style={styles.popupHeaderRow}>
+                <View style={[styles.popupIconCircle, { backgroundColor: 'rgba(220, 38, 38, 0.15)' }]}>
+                  <Ionicons name="alert-circle" size={24} color="#DC2626" />
+                </View>
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={[styles.popupTitle, { color: colors.textMain }]}>
+                    Falta Pendente de Justificativa
+                  </Text>
+                  <Text style={{ fontSize: 11, color: colors.textMuted }}>
+                    Aviso do Sistema Castello
+                  </Text>
+                </View>
               </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={[styles.popupTitle, { color: colors.textMain }]}>
-                  Falta Pendente de Justificativa
-                </Text>
-                <Text style={{ fontSize: 11, color: colors.textMuted }}>
-                  Aviso do Sistema Castello
-                </Text>
-              </View>
-            </View>
 
-            <Text style={[styles.popupMessage, { color: colors.textMain }]}>
-              Identificámos que não houve registo de ponto no dia{' '}
-              <Text style={{ fontWeight: '800', color: colors.primary }}>
-                {pendingAbsenceDate ? pendingAbsenceDate.split('-').reverse().join('/') : ''}
+              <Text style={[styles.popupMessage, { color: colors.textMain }]}>
+                Identificámos que não houve registo de ponto no dia{' '}
+                <Text style={{ fontWeight: '800', color: colors.primary }}>
+                  {pendingAbsenceDate ? pendingAbsenceDate.split('-').reverse().join('/') : ''}
+                </Text>
+                . Por favor, submeta a sua justificativa escrita e comprovativos pelo aplicativo.
               </Text>
-              . Por favor, submeta a sua justificativa escrita e comprovativos pelo aplicativo.
-            </Text>
 
-            <View style={styles.popupActionsCol}>
-              {/* Opção 1: Justificar (leva à tela de justificativa da falta) */}
-              <TouchableOpacity
-                style={[styles.btnPopupPrimary, { backgroundColor: colors.primary }]}
-                onPress={handleJustifyAbsence}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="document-text-outline" size={16} color="#FFFFFF" />
-                <Text style={styles.btnPopupPrimaryText}>Justificar</Text>
-              </TouchableOpacity>
+              <View style={styles.popupActionsCol}>
+                {/* Opção 1: Justificar (leva à tela de justificativa da falta) */}
+                <TouchableOpacity
+                  style={[styles.btnPopupPrimary, { backgroundColor: colors.action }]}
+                  onPress={handleJustifyAbsence}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="document-text-outline" size={16} color="#FFFFFF" />
+                  <Text style={styles.btnPopupPrimaryText}>Justificar</Text>
+                </TouchableOpacity>
 
-              {/* Opção 2: Lembre-me mais tarde (reaparece após 5h) */}
-              <TouchableOpacity
-                style={[styles.btnPopupSecondary, { borderColor: colors.border, backgroundColor: colors.cardSubtle }]}
-                onPress={handleSnoozeAbsence}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="time-outline" size={16} color={colors.textMain} />
-                <Text style={[styles.btnPopupSecondaryText, { color: colors.textMain }]}>
-                  Lembre-me Mais Tarde
-                </Text>
-              </TouchableOpacity>
+                {/* Opção 2: Lembre-me mais tarde (reaparece após 5h) */}
+                <TouchableOpacity
+                  style={[styles.btnPopupSecondary, { borderColor: colors.border, backgroundColor: colors.cardSubtle }]}
+                  onPress={handleSnoozeAbsence}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="time-outline" size={16} color={colors.textMain} />
+                  <Text style={[styles.btnPopupSecondaryText, { color: colors.textMain }]}>
+                    Lembre-me Mais Tarde
+                  </Text>
+                </TouchableOpacity>
 
-              {/* Opção 3: Esquecer (não exibe mais o popup para esta falta) */}
-              <TouchableOpacity
-                style={styles.btnPopupDismiss}
-                onPress={handleForgetAbsence}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.btnPopupDismissText, { color: colors.textMuted }]}>
-                  Esquecer
-                </Text>
-              </TouchableOpacity>
+                {/* Opção 3: Esquecer (não exibe mais o popup para esta falta) */}
+                <TouchableOpacity
+                  style={styles.btnPopupDismiss}
+                  onPress={handleForgetAbsence}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.btnPopupDismissText, { color: colors.textMuted }]}>
+                    Esquecer
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
-        </View>
-      </Modal>
+        </Modal>
+      </MobilePaletteContext.Provider>
     </SafeAreaView>
   );
 }
@@ -860,96 +618,6 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 13,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-  },
-  userInfoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-    marginRight: 10,
-  },
-  avatarCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-  },
-  avatarCircleFallback: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarCircleText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 16,
-  },
-  userTextCol: {
-    justifyContent: 'center',
-    flex: 1,
-  },
-  greetingText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  userNameText: {
-    fontSize: 16,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-    marginTop: 1,
-  },
-  hamburgerBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bellBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  unreadBadgeDot: {
-    position: 'absolute',
-    top: 7,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#DC2626',
-  },
-  screenArea: {
-    flex: 1,
-  },
-  tabBar: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    paddingVertical: 8,
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-  },
-  tabLabel: {
-    fontSize: 11,
-    fontWeight: '600',
   },
   popupBackdrop: {
     flex: 1,

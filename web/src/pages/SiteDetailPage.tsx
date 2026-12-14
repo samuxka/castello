@@ -78,6 +78,7 @@ interface SiteDetailPageProps {
   onBack: () => void;
   onEdit?: () => void;
   onOpenFinancialModule?: () => void;
+  onTaskReviewed?: () => void;
   showNotice?: (msg: string) => void;
 }
 
@@ -90,6 +91,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
   onBack,
   onEdit,
   onOpenFinancialModule,
+  onTaskReviewed,
   showNotice,
 }) => {
   const { t, language } = useLanguage();
@@ -429,6 +431,7 @@ export const SiteDetailPage: React.FC<SiteDetailPageProps> = ({
         undefined,
         approveForClient
       );
+      onTaskReviewed?.();
     } catch (err) {
       console.warn('Erro ao aprovar tarefa:', err);
     } finally {

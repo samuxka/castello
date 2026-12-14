@@ -1,3 +1,4 @@
+import { useMobilePalette } from '../theme/MobilePalette';
 import React from 'react';
 import {
   View,
@@ -25,15 +26,7 @@ export const TermsOfServiceScreen: React.FC<TermsOfServiceScreenProps> = ({
   theme = 'dark',
 }) => {
   const isDark = theme === 'dark';
-  const colors = {
-    bg: isDark ? '#010106' : '#F5F7FB',
-    card: isDark ? '#111525' : '#FFFFFF',
-    border: isDark ? '#30374A' : '#D2D8E4',
-    textMain: isDark ? '#F1F4FA' : '#010106',
-    textMuted: isDark ? '#AAB4C8' : '#64748B',
-    primary: isDark ? '#5C7FFB' : '#0015D4',
-    badgeBg: isDark ? '#010F6B' : '#EEF1FF',
-  };
+  const colors = useMobilePalette(isDark);
 
   return (
     <Modal
@@ -89,7 +82,7 @@ export const TermsOfServiceScreen: React.FC<TermsOfServiceScreenProps> = ({
               },
             ]}
           >
-            <View style={[styles.badge, { backgroundColor: colors.badgeBg }]}>
+            <View style={[styles.badge, { backgroundColor: colors.primarySubtle }]}>
               <Text style={[styles.badgeText, { color: colors.primary }]}>
                 CONDIÇÕES DE UTILIZAÇÃO • ATUALIZADO EM 27/11/2026
               </Text>
@@ -180,7 +173,7 @@ export const TermsOfServiceScreen: React.FC<TermsOfServiceScreenProps> = ({
             )}
 
             <TouchableOpacity
-              style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
+              style={[styles.primaryBtn, { backgroundColor: colors.action }]}
               onPress={onClose}
             >
               <Text style={styles.primaryBtnText}>Fechar</Text>

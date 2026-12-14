@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AlertTriangle, ArrowUpRight, Building2, Check, FileText, Image as ImageIcon, KeyRound, Languages, Loader2, Lock, LogOut, Mail, Moon, Palette, Save, ShieldCheck, Sun, Trash2, Upload, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, Building2, Check, DatabaseBackup, FileText, Image as ImageIcon, KeyRound, Languages, Loader2, Lock, LogOut, Mail, Moon, Palette, Save, ShieldCheck, Sun, Trash2, Upload, type LucideIcon } from 'lucide-react';
 import { Company, ThemeColor, ThemeMode } from '../types';
 import {
   changeCompanyPassword,
@@ -11,6 +11,7 @@ import {
 import { uploadImageToCloudinary } from '../lib/cloudinary';
 import { IMAGE_MIME_TYPES, toSafeExternalUrl, validateUploadFile } from '../lib/urlSafety';
 
+import { CompanyBackupSettings } from './CompanyBackupSettings';
 import { AccessSettings } from './AccessSettings';
 import { useMember } from '../lib/access';
 import { SettingsTabs } from '../components/SettingsTabs';
@@ -24,6 +25,7 @@ const settingsTabs = [
   { id: 'acessos', label: 'Usuários e acessos', icon: ShieldCheck },
   { id: 'aparencia', label: 'Preferências', icon: Palette },
   { id: 'seguranca', label: 'Segurança', icon: Lock },
+  { id: 'backups', label: 'Backups', icon: DatabaseBackup },
 ] as const;
 type SettingsTab = typeof settingsTabs[number]['id'];
 
@@ -79,7 +81,7 @@ export function SettingsPage({
   const { t } = useLanguage();
   const [selectedTab, setSelectedTab] = useState<SettingsTab>(() => hasPendingGoogleConnection() ? 'seguranca' : 'empresa');
   const canManageAccess = member?.role === 'patrao' && member.active;
-  const availableTabs = settingsTabs.filter(tab => tab.id !== 'acessos' || canManageAccess);
+  const availableTabs = settingsTabs.filter(tab => (tab.id !== 'acessos' && tab.id !== 'backups') || canManageAccess);
   const activeTab = availableTabs.some(tab => tab.id === selectedTab) ? selectedTab : 'empresa';
   // Dados básicos
   const [name, setName] = useState(company.name || '');
@@ -435,6 +437,14 @@ export function SettingsPage({
           <LanguageSelect />
         </article>
       </section>
+
+      {canManageAccess && <section id="settings-panel-backups" role="tabpanel" aria-labelledby="settings-tab-backups"
+        className="settings-content settings-layout" hidden={activeTab !== 'backups'}>
+        {activeTab === 'backups' && <article className="settings-card">
+          <SettingsCardHeading icon={DatabaseBackup} title={t('Backups automáticos')} />
+          <CompanyBackupSettings key={company.id} companyId={company.id} />
+        </article>}
+      </section>}
 
       <section id="settings-panel-seguranca" role="tabpanel" aria-labelledby="settings-tab-seguranca"
         className="settings-content settings-layout" hidden={activeTab !== 'seguranca'}>

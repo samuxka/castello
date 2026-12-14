@@ -1,3 +1,4 @@
+import { useMobilePalette } from '../theme/MobilePalette';
 import { showCustomAlert, showCustomConfirm } from '../context/DialogContext';
 import React, { useEffect, useState } from 'react';
 import {
@@ -53,17 +54,7 @@ export const SiteDetailScreen: React.FC<SiteDetailScreenProps> = ({
   onBack,
 }) => {
   const isDark = theme === 'dark';
-  const colors = {
-    bg: isDark ? '#010106' : '#F5F7FB',
-    card: isDark ? '#111525' : '#FFFFFF',
-    border: isDark ? '#30374A' : '#D2D8E4',
-    textMain: isDark ? '#F1F4FA' : '#010106',
-    textMuted: isDark ? '#AAB4C8' : '#64748B',
-    primary: isDark ? '#5C7FFB' : '#0015D4',
-    cardSubtle: isDark ? '#010F6B' : '#EEF1FF',
-    success: '#16A34A',
-    warning: '#D97706',
-  };
+  const colors = useMobilePalette(isDark);
 
   const [tasks, setTasks] = useState<SiteTask[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(false);
@@ -661,7 +652,7 @@ export const SiteDetailScreen: React.FC<SiteDetailScreenProps> = ({
 
             <TouchableOpacity
               style={{
-                backgroundColor: colors.primary,
+                backgroundColor: colors.action,
                 paddingHorizontal: 12,
                 paddingVertical: 7,
                 borderRadius: 6,
@@ -727,7 +718,7 @@ export const SiteDetailScreen: React.FC<SiteDetailScreenProps> = ({
                         paddingHorizontal: 10,
                         paddingVertical: 5,
                         borderRadius: 6,
-                        backgroundColor: colors.primary,
+                        backgroundColor: colors.action,
                         alignItems: 'center',
                         justifyContent: 'center',
                         minWidth: 46,
@@ -1118,7 +1109,7 @@ export const SiteDetailScreen: React.FC<SiteDetailScreenProps> = ({
 
                 <View
                   style={{
-                    backgroundColor: colors.primary,
+                    backgroundColor: colors.action,
                     paddingHorizontal: 8,
                     paddingVertical: 4,
                     borderRadius: 6,
@@ -1192,7 +1183,7 @@ export const SiteDetailScreen: React.FC<SiteDetailScreenProps> = ({
             {/* Botões de Ação de Foto */}
             <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
               <TouchableOpacity
-                style={[styles.photoActionBtn, { backgroundColor: colors.primary }]}
+                style={[styles.photoActionBtn, { backgroundColor: colors.action }]}
                 onPress={handleTakePhoto}
                 disabled={uploading}
               >
@@ -1434,7 +1425,7 @@ export const SiteDetailScreen: React.FC<SiteDetailScreenProps> = ({
             <TouchableOpacity
               style={[
                 styles.btnConfirmModal,
-                { backgroundColor: savingSession ? colors.border : colors.primary },
+                { backgroundColor: savingSession ? colors.border : colors.action },
               ]}
               disabled={savingSession}
               onPress={handleSaveTeamSession}
@@ -1516,7 +1507,7 @@ export const SiteDetailScreen: React.FC<SiteDetailScreenProps> = ({
                             paddingHorizontal: 10,
                             paddingVertical: 5,
                             borderRadius: 6,
-                            backgroundColor: isSelected ? colors.primary : colors.cardSubtle,
+                            backgroundColor: isSelected ? colors.action : colors.cardSubtle,
                             borderWidth: 1,
                             borderColor: isSelected ? colors.primary : colors.border,
                           }}
@@ -1949,7 +1940,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   card: {
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
     padding: 16,
     marginBottom: 14,

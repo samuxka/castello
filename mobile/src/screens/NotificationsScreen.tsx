@@ -1,3 +1,4 @@
+import { useMobilePalette } from '../theme/MobilePalette';
 import React, { useState } from 'react';
 import {
   View,
@@ -24,16 +25,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
   onNotificationRead,
 }) => {
   const isDark = theme === 'dark';
-  const colors = {
-    bg: isDark ? '#010106' : '#F5F7FB',
-    card: isDark ? '#111525' : '#FFFFFF',
-    border: isDark ? '#30374A' : '#D2D8E4',
-    textMain: isDark ? '#F1F4FA' : '#010106',
-    textMuted: isDark ? '#AAB4C8' : '#64748B',
-    primary: isDark ? '#5C7FFB' : '#0015D4',
-    cardSubtle: isDark ? '#010F6B' : '#EEF1FF',
-    warning: '#D97706',
-  };
+  const colors = useMobilePalette(isDark);
 
   const [selectedNotification, setSelectedNotification] =
     useState<CompanyNotification | null>(null);
@@ -221,7 +213,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
             {/* Rodapé com botão Fechar */}
             <View style={[styles.readerFooter, { borderTopColor: colors.border }]}>
               <TouchableOpacity
-                style={[styles.btnOk, { backgroundColor: colors.primary }]}
+                style={[styles.btnOk, { backgroundColor: colors.action }]}
                 onPress={() => setSelectedNotification(null)}
                 activeOpacity={0.8}
               >

@@ -1,5 +1,9 @@
+import Constants from 'expo-constants';
+import { useMobilePalette } from '../theme/MobilePalette';
 import { showCustomAlert, showCustomConfirm } from '../context/DialogContext';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { PinInput } from '../components/PinInput';
+import { canUseBiometricLogin } from '../lib/biometricLogin';
 import {
   View,
   Text,
@@ -9,13 +13,11 @@ import {
   TouchableOpacity,
   Image,
   Switch,
-  Alert,
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
 import { EmployeeProfile } from '../types';
-import { uploadImageToCloudinary } from '../services/cloudinary';
+import { useProfilePhoto } from '../hooks/useProfilePhoto';
 import { PrivacyPolicyScreen } from './PrivacyPolicyScreen';
 import { TermsOfServiceScreen } from './TermsOfServiceScreen';
 
@@ -26,6 +28,8 @@ interface SettingsModalProps {
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   onRefreshData: () => Promise<void>;
+  biometricEnabled: boolean;
+  onBiometricSetting: (pin?: string) => Promise<void>;
   onLogout: () => void;
   onUpdateAvatar?: (avatarUri: string) => Promise<void>;
 }
@@ -37,96 +41,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   theme,
   onToggleTheme,
   onRefreshData,
+  biometricEnabled,
+  onBiometricSetting,
   onLogout,
   onUpdateAvatar,
 }) => {
   const isDark = theme === 'dark';
-  const colors = {
-    bg: isDark ? '#010106' : '#F5F7FB',
-    card: isDark ? '#111525' : '#FFFFFF',
-    border: isDark ? '#30374A' : '#D2D8E4',
-    textMain: isDark ? '#F1F4FA' : '#010106',
-    textMuted: isDark ? '#AAB4C8' : '#64748B',
-    primary: isDark ? '#5C7FFB' : '#0015D4',
-    cardSubtle: isDark ? '#010F6B' : '#EEF1FF',
-    danger: '#DC2626',
-    dangerSubtle: isDark ? '#450A0A' : '#FEE2E2',
-  };
+  const colors = useMobilePalette(isDark);
 
   const [refreshing, setRefreshing] = useState(false);
-  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const { uploading: uploadingAvatar, openPhotoOptions } = useProfilePhoto(onUpdateAvatar);
   const [privacyVisible, setPrivacyVisible] = useState(false);
   const [termsVisible, setTermsVisible] = useState(false);
+  const [editingBiometric, setEditingBiometric] = useState(false);
+  const [biometricPin, setBiometricPin] = useState('');
+  const [biometricError, setBiometricError] = useState('');
+  const [savingBiometric, setSavingBiometric] = useState(false);
 
-  const processAndUploadPhoto = async (asset: ImagePicker.ImagePickerAsset) => {
-    if (!onUpdateAvatar) return;
-    setUploadingAvatar(true);
-    try {
-      let fileInput: any;
-      if (asset.base64) {
-        fileInput = `data:image/jpeg;base64,${asset.base64}`;
-      } else {
-        fileInput = {
-          uri: asset.uri,
-          name: asset.fileName || 'profile.jpg',
-          type: asset.mimeType || 'image/jpeg',
-        };
-      }
-      const secureUrl = await uploadImageToCloudinary(fileInput, 'castello_profiles');
-      await onUpdateAvatar(secureUrl);
-      showCustomAlert('Sucesso', 'Foto de perfil atualizada no Cloudinary com sucesso!');
-    } catch (e: any) {
-      showCustomAlert('Erro no Upload', e.message || 'Falha ao atualizar a foto de perfil.');
-    } finally {
-      setUploadingAvatar(false);
+  useEffect(() => {
+    if (!visible) {
+      setEditingBiometric(false);
+      setBiometricPin('');
+      setBiometricError('');
     }
-  };
+  }, [visible]);
 
-  const handleChangeAvatar = () => {
-    if (!onUpdateAvatar) return;
-    showCustomAlert('Foto de Perfil', 'Escolha como pretende alterar a sua foto:', [
-      {
-        text: 'Tirar Foto (Câmara)',
-        onPress: async () => {
-          const { status } = await ImagePicker.requestCameraPermissionsAsync();
-          if (status !== 'granted') {
-            showCustomAlert('Permissão', 'Permissão de câmara necessária.');
-            return;
-          }
-          const res = await ImagePicker.launchCameraAsync({
-            allowsEditing: true,
-            aspect: [1, 1],
-            quality: 0.8,
-            base64: true,
-          });
-          if (!res.canceled && res.assets && res.assets.length > 0) {
-            await processAndUploadPhoto(res.assets[0]);
-          }
-        },
-      },
-      {
-        text: 'Escolher da Galeria',
-        onPress: async () => {
-          const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-          if (status !== 'granted') {
-            showCustomAlert('Permissão', 'Permissão de galeria necessária.');
-            return;
-          }
-          const res = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ['images'],
-            allowsEditing: true,
-            aspect: [1, 1],
-            quality: 0.8,
-            base64: true,
-          });
-          if (!res.canceled && res.assets && res.assets.length > 0) {
-            await processAndUploadPhoto(res.assets[0]);
-          }
-        },
-      },
-      { text: 'Cancelar', style: 'cancel' },
-    ]);
-  };
+  async function changeBiometric(pin?: string) {
+    if (savingBiometric) return;
+    setSavingBiometric(true);
+    setBiometricError('');
+    try {
+      await onBiometricSetting(pin);
+      setEditingBiometric(false);
+      setBiometricPin('');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      setBiometricError(/cancel(?:ed|led)/i.test(message)
+        ? 'A confirmação biométrica foi cancelada.'
+        : message || 'Não foi possível guardar a configuração biométrica.');
+    } finally {
+      setSavingBiometric(false);
+    }
+  }
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -196,6 +152,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <ScrollView
           style={styles.scrollArea}
           contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
           {/* Card do Utilizador */}
@@ -206,7 +163,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             ]}
           >
             <TouchableOpacity
-              onPress={handleChangeAvatar}
+              onPress={openPhotoOptions}
               disabled={uploadingAvatar}
               activeOpacity={0.7}
               style={{ position: 'relative' }}
@@ -214,7 +171,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {employee.avatar_url ? (
                 <Image source={{ uri: employee.avatar_url }} style={styles.avatarImg} />
               ) : (
-                <View style={[styles.avatarFallback, { backgroundColor: colors.primary }]}>
+                <View style={[styles.avatarFallback, { backgroundColor: colors.action }]}>
                   <Text style={styles.avatarFallbackText}>{initials}</Text>
                 </View>
               )}
@@ -223,7 +180,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   position: 'absolute',
                   bottom: -2,
                   right: -2,
-                  backgroundColor: colors.primary,
+                  backgroundColor: colors.action,
                   width: 20,
                   height: 20,
                   borderRadius: 10,
@@ -321,6 +278,60 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </TouchableOpacity>
           </View>
 
+          <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>SEGURANÇA</Text>
+          <View style={[styles.settingsGroup, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.settingRow}>
+              <View style={[styles.settingIconLabel, styles.biometricIdentity]}>
+                <View style={[styles.iconWrap, { backgroundColor: colors.cardSubtle }]}>
+                  <Ionicons name="finger-print-outline" size={18} color={colors.primary} />
+                </View>
+                <View style={styles.biometricIdentity}>
+                  <Text style={[styles.settingLabel, { color: colors.textMain }]}>Biometria</Text>
+                  <Text style={[styles.settingSub, { color: colors.textMuted }]}>
+                    {biometricEnabled ? 'Ativa neste dispositivo' : 'Inicia sessão com impressão digital ou Face ID'}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity accessibilityRole="button"
+                accessibilityLabel={biometricEnabled ? 'Desativar biometria' : 'Ativar biometria'}
+                disabled={savingBiometric || editingBiometric}
+                onPress={() => {
+                  setBiometricError('');
+                  if (biometricEnabled) void changeBiometric();
+                  else if (canUseBiometricLogin()) setEditingBiometric(true);
+                  else setBiometricError('Configura a impressão digital ou o Face ID neste dispositivo.');
+                }} style={[styles.biometricAction, { backgroundColor: colors.primarySubtle }]}>
+                <Text style={[styles.biometricActionText, { color: colors.primary }]}>{biometricEnabled ? 'Desativar' : 'Ativar'}</Text>
+              </TouchableOpacity>
+            </View>
+
+            {editingBiometric && <View style={[styles.biometricForm, { borderTopColor: colors.border }]}>
+              <Text style={[styles.settingLabel, { color: colors.textMain }]}>Confirma o teu PIN para ativar a biometria</Text>
+              <PinInput dark={isDark} value={biometricPin} disabled={savingBiometric} onChangeText={setBiometricPin} />
+              <View style={styles.biometricActions}>
+                <TouchableOpacity accessibilityRole="button" disabled={savingBiometric}
+                  style={styles.biometricAction} onPress={() => {
+                    setEditingBiometric(false);
+                    setBiometricPin('');
+                    setBiometricError('');
+                  }}>
+                  <Text style={[styles.biometricActionText, { color: colors.textMuted }]}>Cancelar</Text>
+                </TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" disabled={savingBiometric || !biometricPin}
+                  style={[styles.biometricAction, { backgroundColor: colors.action, opacity: biometricPin ? 1 : 0.6 }]}
+                  onPress={() => void changeBiometric(biometricPin)}>
+                  <Text style={[styles.biometricActionText, { color: '#FFFFFF' }]}>
+                    {savingBiometric ? 'A confirmar…' : 'Confirmar PIN'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>}
+
+            {!!biometricError && <Text accessibilityLiveRegion="polite" style={[styles.biometricError, { color: colors.danger }]}>
+              {biometricError}
+            </Text>}
+          </View>
+
           {/* Secção: Informações do Aplicativo */}
           <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
             SOBRE O SISTEMA
@@ -348,7 +359,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 Versão
               </Text>
               <Text style={{ fontSize: 13, color: colors.textMuted }}>
-                1.0.5
+                {Constants.expoConfig?.version ?? '—'}
               </Text>
             </View>
 
@@ -437,6 +448,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 };
 
 const styles = StyleSheet.create({
+  biometricIdentity: { flex: 1, minWidth: 0 },
+  biometricAction: { paddingHorizontal: 10, borderRadius: 8, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  biometricActionText: { fontSize: 13, fontWeight: '700' },
+  biometricForm: { borderTopWidth: 1, gap: 10, padding: 14 },
+  biometricActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
+  biometricError: { paddingHorizontal: 14, paddingBottom: 12, fontSize: 13 },
   container: {
     flex: 1,
   },

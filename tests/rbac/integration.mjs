@@ -7,7 +7,19 @@ import { createHash, randomUUID } from 'node:crypto';
 const db = new PGlite({ extensions: { pgcrypto } });
 const root = new URL('../../supabase/', import.meta.url);
 async function script(file) {
-  try { await db.exec(await readFile(new URL(file, root), 'utf8')); }
+  try {
+    let sql = await readFile(new URL(file, root), 'utf8');
+    // PGlite has no background workers. Record the cron registration and call the job directly.
+    if (file.endsWith('_company_backup_schedule.sql')) {
+      sql = sql.replace('create extension if not exists pg_cron;', () => `
+        create schema cron;
+        create table cron.job(name text, schedule text, command text);
+        create function cron.schedule(text,text,text) returns bigint language sql as
+          $$insert into cron.job values ($1,$2,$3) returning 1::bigint$$;
+      `);
+    }
+    await db.exec(sql);
+  }
   catch(e) { throw new Error(file+' — '+e.message); }
 }
 async function scalar(sql,args=[]) {
@@ -27,7 +39,7 @@ try {
     grant select,insert,update,delete on storage.objects to anon,authenticated;
     create schema auth; create schema extensions; create extension pgcrypto schema extensions;
     create table auth.users(id uuid primary key,email text unique,email_confirmed_at timestamptz,encrypted_password text,created_at timestamptz default now(),deleted_at timestamptz);
-    create table auth.identities(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users on delete cascade);
+    create table auth.identities(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users on delete cascade,provider text);
     create table auth.sessions(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users on delete cascade);
     create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
     grant usage on schema auth to authenticated,anon;`);
@@ -48,6 +60,9 @@ try {
     await script('migrations/'+migrations.find(file=>file.endsWith('_delete_owned_company_account.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_delete_owner_auth_with_company.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_light_theme_and_superadmin_overview.sql')));
+    await script('migrations/'+migrations.find(file=>file.endsWith('_company_backup_schedule.sql')));
+    await script('migrations/'+migrations.find(file=>file.endsWith('_manual_company_backup.sql')));
+    await script('migrations/'+migrations.find(file=>file.endsWith('_fix_company_backup_reference_types.sql')));
   } else for(const file of migrations.filter(x=>x>='20261202')) await script('migrations/'+file);
   await login(oldOwner);assert.equal((await scalar('select member_context()')).company_id,oldCompany);
   const oldFinance=await scalar("select module_rows('finance')");
@@ -234,6 +249,55 @@ try {
   await db.exec('reset role; set role anon');
   await assert.rejects(scalar('select delete_company_account($1)',[company]), /permission denied/);
   await db.exec('reset role');
+  for (const [tenant, doc] of [[company, 'backup-own-doc'],[foreignCompany, 'backup-foreign-doc']]) {
+    await db.query("insert into site_documents(id,site_id,name,doc_type) select $2, id, 'Backup fixture', 'outro' from construction_sites where company_id=$1 limit 1", [tenant, doc]);
+  }
+  await db.query("insert into auth.identities(user_id,provider) values ($1,'google')",[owner]);
+  await login(owner);
+  const manualBackup=await scalar('select export_company_backup($1)',[company]);
+  assert.equal(manualBackup.company_id,company);
+  assert.ok(manualBackup.tables.site_documents.some(doc=>doc.id==='backup-own-doc'));
+  assert.ok(!manualBackup.tables.site_documents.some(doc=>doc.id==='backup-foreign-doc'));
+  assert.deepEqual(manualBackup.account_access.find(account=>account.role==='patrao').login_providers,['google']);
+  assert.ok(manualBackup.tables.profiles.every(profile=>!('access_code' in profile)));
+  await assert.rejects(scalar('select export_company_backup($1)',[foreignCompany]), /Somente o proprietário/);
+  await login(member);
+  await assert.rejects(scalar('select export_company_backup($1)',[company]), /Somente o proprietário/);
+  await db.exec('reset role; set role anon');
+  await assert.rejects(scalar('select export_company_backup($1)',[company]), /permission denied/);
+  await db.exec('reset role');
+  assert.equal(await scalar("select schedule from cron.job where name='castello-company-backups'"), '*/15 * * * *');
+  for (const [frequency, interval] of Object.entries({
+    daily: '1 day', weekly: '7 days', fortnightly: '15 days', monthly: '1 month',
+    quarterly: '3 months', semiannual: '6 months', annual: '1 year'
+  })) {
+    await login(owner);
+    await db.query(`insert into company_backup_settings (company_id,frequency) values ($1,$2)
+      on conflict (company_id) do update set frequency=excluded.frequency`, [company,frequency]);
+    await assert.rejects(db.query('update company_backup_settings set next_run_at=now()'), /permission denied/);
+    await assert.rejects(db.query('insert into company_backup_settings(company_id,frequency) values ($1,$2)', [foreignCompany,frequency]), /row-level security/);
+    await db.exec('reset role; select private.run_company_backups()');
+    assert.equal(await scalar(`select next_run_at = (select max(created_at) from company_backup_snapshots where company_id=$1) + $2::interval
+      from company_backup_settings where company_id=$1`, [company,interval]), true);
+  }
+  await login(owner);
+  assert.equal(await scalar('select count(*)::int from company_backup_snapshots'), 3);
+  const backup = await scalar('select data from company_backup_snapshots order by created_at desc limit 1');
+  assert.equal(backup.company_id, company);
+  assert.ok(backup.tables.construction_sites.length > 0);
+  assert.ok(backup.tables.construction_sites.every(site => site.company_id === company && !('share_code' in site)));
+  assert.ok(backup.tables.profiles.every(profile => !('access_code' in profile)));
+  assert.ok(!('password_hash' in backup.tables.companies[0]));
+  await db.query("update company_backup_settings set frequency='disabled' where company_id=$1", [company]);
+  assert.equal(await scalar('select next_run_at from company_backup_settings'), null);
+  for (const account of [member,stranger]) {
+    await login(account);
+    assert.equal(await scalar('select count(*)::int from company_backup_snapshots'), 0);
+    assert.equal(await scalar('select count(*)::int from company_backup_settings'), 0);
+  }
+  await db.exec('reset role; select private.run_company_backups()');
+  assert.equal(await scalar('select count(*)::int from company_backup_snapshots where company_id=$1',[company]), 3);
+
   const memberCount=await scalar('select count(*)::int from profiles where company_id=$1',[company]);
   await db.exec('create table public.test_company_dependency(company_id uuid references public.companies)');
   await db.query('insert into public.test_company_dependency values($1)',[company]);
@@ -253,7 +317,7 @@ try {
   await login(owner);
   assert.equal(await scalar('select delete_company_account($1)',[company]),true);
   await db.exec('reset role');
-  for (const table of ['profiles','company_invitations','company_roles','audit_logs','construction_sites','financial_transactions']) {
+  for (const table of ['profiles','company_invitations','company_roles','audit_logs','construction_sites','financial_transactions','company_backup_settings','company_backup_snapshots']) {
     assert.equal(await scalar('select count(*)::int from '+table+' where company_id=$1',[company]),0);
   }
   assert.equal(await scalar('select count(*)::int from companies where id=$1',[company]),0);

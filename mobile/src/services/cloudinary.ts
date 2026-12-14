@@ -10,7 +10,7 @@ interface CloudinarySignResponse {
 }
 
 const SIGN_API_BASE =
-  process.env.EXPO_PUBLIC_API_URL || 'https://www.erpcastle.com';
+  (process.env.EXPO_PUBLIC_API_URL?.trim() || 'https://www.erpcastle.com').replace(/\/+$/, '');
 
 /**
  * Obtém parâmetros e assinatura criptográfica segura gerados no backend serverless,
@@ -44,9 +44,9 @@ async function getSecureUploadParams(folder: string): Promise<CloudinarySignResp
   if (res.status === 401) {
     throw new Error('Autenticação obrigatória para enviar imagens.');
   }
-  if (!res.ok) {
-    throw new Error('Falha ao gerar credencial segura para envio de imagem.');
-  }
+  if (res.status === 403) throw new Error('Este perfil não tem permissão para enviar a imagem.');
+  if (res.status === 404) throw new Error('O endereço de upload ainda não está publicado no servidor.');
+  if (!res.ok) throw new Error('O servidor de upload está indisponível. Tenta novamente.');
 
   const data = await res.json();
   if (data.signature && data.timestamp && data.api_key && data.cloud_name) {

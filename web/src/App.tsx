@@ -105,6 +105,7 @@ import { AdminTopbar, usePanelIdentity } from './components/AdminTopbar';
 import { AdminNavigation, AdminNavigationToggle, useAdminDrawer, type AdminNavItem } from './components/AdminNavigation';
 import { UserProfilePage } from './pages/UserProfilePage';
 import { NotificationsPage } from './pages/NotificationsPage';
+import { usePanelNotifications } from './lib/panelNotifications';
 import { HelpCenterPage, helpNavigation, helpPageLabels, type HelpPageId } from './pages/HelpCenterPage';
 import type { SearchResult } from './lib/globalSearch';
 
@@ -260,6 +261,7 @@ export default function App() {
 
   const [activeCompany, setActiveCompany] = useState<Company | null>(null);
   const member=useMember();
+  const panelNotifications = usePanelNotifications(activeCompany?.id, member?.id);
   const identity = usePanelIdentity(member?.name === activeCompany?.name ? undefined : member?.name,
     member?.email || activeCompany?.owner_email, member?.phone);
 
@@ -272,6 +274,19 @@ export default function App() {
     setSelectedSiteForDetail(null);
     setSelectedEmployeeForDetail(null);
     setSelectedVehicleForDetail(null);
+  }
+
+  async function openNotificationTask(taskId: string) {
+    if (!supabase || !activeCompany) throw new Error('Empresa indisponível.');
+    const { data: task, error } = await supabase.from('site_tasks')
+      .select('site_id').eq('id', taskId).single();
+    if (error || !task) throw new Error('Tarefa indisponível.');
+    const site = sites.find(item => item.id === task.site_id)
+      ?? (await getSites(activeCompany.id, true)).find(item => item.id === task.site_id);
+    if (!site) throw new Error('Obra indisponível.');
+    navigatePanel('obras');
+    setSelectedSiteForDetail(site);
+    setSearchTarget({ page: 'obras', taskId });
   }
 
   const [returnFromProfile, setReturnFromProfile] = useState<Page>('dashboard');
@@ -907,7 +922,8 @@ export default function App() {
           identity={identity} results={searchResults} onSearchOpen={loadSearchSources}
           theme={theme} onTheme={toggleThemeMode} onLogout={handleLogout}
           navigationToggle={<AdminNavigationToggle drawer={drawer} />}
-          onOpenNotifications={() => setCurrentPage('notificacoes')}
+          onOpenNotifications={() => navigatePanel('notificacoes')}
+          unreadNotifications={panelNotifications.unread}
           onOpenProfile={() => {
             if (currentPage === 'perfil') return;
             setReturnFromProfile(currentPage);
@@ -943,7 +959,8 @@ export default function App() {
           {currentPage === 'perfil' ? (
             <UserProfilePage identity={identity} member={member} onBack={() => setCurrentPage(returnFromProfile)} />
           ) : currentPage === 'notificacoes' ? (
-            <NotificationsPage key={activeCompany.id} companyId={activeCompany.id} profileId={member?.id} />
+            <NotificationsPage key={activeCompany.id} companyId={activeCompany.id} profileId={member?.id}
+              revision={panelNotifications.revision} onRead={panelNotifications.refresh} onOpenTask={openNotificationTask} />
           ) : currentPage === 'perguntas-frequentes' || currentPage === 'suporte' ? (
             <HelpCenterPage page={currentPage} onNavigate={navigatePanel} />
           ) : selectedSiteForDetail ? (
@@ -961,6 +978,7 @@ export default function App() {
                 setCurrentPage('financeiro');
               }}
               showNotice={showNotice}
+              onTaskReviewed={panelNotifications.refresh}
             />
           ) : selectedEmployeeForDetail && currentPage === 'funcionarios' ? (
             <EmployeeDetailPage
@@ -997,7 +1015,9 @@ export default function App() {
                   sites={sites}
                   employees={employees}
                   entries={entries}
-                  pending={{ points: pendingEntries.length, absences: pendingJustifs.length, teams: pendingWorkSessions.length }}
+                  pending={{ points: pendingEntries.length, absences: pendingJustifs.length, teams: pendingWorkSessions.length,
+                    tasks: panelNotifications.pendingTasks }}
+                  onOpenNotifications={() => navigatePanel('notificacoes')}
                   onToggleValidation={() => setShowDashboardValidation(previous => !previous)}
                   onValidateEntry={handleValidateEntry}
                   onOpenEmployee={employee => { navigatePanel('funcionarios'); setSelectedEmployeeForDetail(employee); }}

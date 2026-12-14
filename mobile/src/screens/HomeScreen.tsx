@@ -1,3 +1,4 @@
+import { useMobilePalette } from '../theme/MobilePalette';
 import React, { useEffect, useState, useRef } from 'react';
 import {
   View,
@@ -10,6 +11,7 @@ import {
   AppStateStatus,
   Alert,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ConstructionSite, EmployeeProfile, EntryType, Team, TimeEntry } from '../types';
@@ -78,17 +80,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   theme,
 }) => {
   const isDark = theme === 'dark';
-  const colors = {
-    bg: isDark ? '#010106' : '#F5F7FB',
-    card: isDark ? '#111525' : '#FFFFFF',
-    border: isDark ? '#30374A' : '#D2D8E4',
-    textMain: isDark ? '#F1F4FA' : '#010106',
-    textMuted: isDark ? '#AAB4C8' : '#64748B',
-    primary: isDark ? '#5C7FFB' : '#0015D4',
-    cardSubtle: isDark ? '#010F6B' : '#EEF1FF',
-    primaryBorder: isDark ? '#304CF0' : '#B9C8FF',
-    success: '#16A34A',
-  };
+  const colors = useMobilePalette(isDark);
+  const { width } = useWindowDimensions();
+  const columns = width >= 740;
 
   const [now, setNow] = useState<Date>(new Date());
   const [dialogVisible, setDialogVisible] = useState(false);
@@ -379,205 +373,200 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       showsVerticalScrollIndicator={false}
     >
       {feedbackBanner && (
-        <View style={styles.feedbackBanner}>
-          <Ionicons name="checkmark-circle-outline" size={18} color="#2563EB" />
-          <Text style={styles.feedbackText}>{feedbackBanner}</Text>
+        <View accessibilityLiveRegion="polite" style={[styles.feedbackBanner, { backgroundColor: colors.primarySubtle, borderColor: colors.primaryBorder }]}>
+          <Ionicons name="checkmark-circle-outline" size={18} color={colors.primary} />
+          <Text style={[styles.feedbackText, { color: colors.primary }]}>{feedbackBanner}</Text>
         </View>
       )}
 
-      {/* CARD 1: QUANTAS HORAS TRABALHOU NO MÊS */}
-      <View
-        style={[
-          styles.flatCard,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
-        <View style={styles.cardHeaderRow}>
-          <View>
-            <Text style={[styles.cardTagLabel, { color: colors.textMuted }]}>
-              TOTAL DE HORAS TRABALHADAS EM {MONTHS_PT[currentMonth].toUpperCase()}
-            </Text>
-            <Text style={[styles.cardBigHours, { color: colors.textMain }]}>
-              {monthlyStats.totalFormatted}
-            </Text>
-          </View>
-          <View style={styles.tagEuroBadge}>
-            <Text style={styles.tagEuroText}>€ {estimatedEarned}</Text>
-          </View>
-        </View>
-
-        {/* Barra de Progresso Flat */}
-        <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-          <View
-            style={[styles.progressIndicator, { width: `${progressPercent}%` }]}
-          />
-        </View>
-
-        <View style={styles.metaRow}>
-          <Text style={[styles.metaText, { color: colors.textMuted }]}>
-            Meta mensal: {employee.monthly_target_hours}h ({progressPercent}%)
-          </Text>
-          <Text style={[styles.metaText, { color: colors.textMuted }]}>
-            {monthlyStats.daysWorkedCount} dias efetuados
-          </Text>
-        </View>
-      </View>
-
-      {/* CARD 2: RELÓGIO DIGITAL FLAT (OU TIMER DE 1H SE EM ALMOÇO) */}
-      {lunchTimer && lunchTimer.isActive ? (
-        <View
-          style={[
-            styles.flatCard,
-            styles.timerCardActive,
-            { backgroundColor: colors.cardSubtle, borderColor: colors.primaryBorder },
-          ]}
-        >
-          <View style={styles.timerHeaderRow}>
-            <Text style={styles.timerBadgeLabel}>PAUSA DE ALMOÇO (1 HORA)</Text>
-            <Text style={[styles.timerReturnSub, { color: colors.primary }]}>
-              Regresso: {formatIsoToTime(new Date(lunchTimer.endTimeMs).toISOString())}
-            </Text>
-          </View>
-
-          <Text style={[styles.timerDigitalValue, { color: colors.primary }]}>
-            {formatSecondsToTimer(remainingSeconds)}
-          </Text>
-
-          <Text style={[styles.timerHintText, { color: colors.textMuted }]}>
-            O alarme soará automaticamente no término da 1h de descanso
-          </Text>
-
-          <View style={styles.timerActionsRow}>
-            <TouchableOpacity
-              style={styles.btnSmallAction}
-              onPress={async () => {
-                alarmTriggeredRef.current = false;
-                const state = await startLunchTimer(5);
-                setLunchTimer(state);
-                setRemainingSeconds(5);
-                showFeedback('Teste de alarme configurado para 5 segundos.');
-              }}
+      <View style={[styles.dashboardGrid, columns && styles.dashboardGridWide]}>
+        <View style={columns && styles.dashboardColumn}>
+          {/* Relógio e pausa de almoço */}
+          {lunchTimer && lunchTimer.isActive ? (
+            <View
+              style={[
+                styles.flatCard,
+                styles.timerCardActive,
+                { backgroundColor: colors.cardSubtle, borderColor: colors.primaryBorder },
+              ]}
             >
-              <Text style={styles.btnSmallActionText}>Testar Alarme (5s)</Text>
-            </TouchableOpacity>
+              <View style={styles.timerHeaderRow}>
+                <Text style={[styles.timerBadgeLabel, { color: colors.primary }]}>PAUSA DE ALMOÇO (1 HORA)</Text>
+                <Text style={[styles.timerReturnSub, { color: colors.primary }]}>
+                  Regresso: {formatIsoToTime(new Date(lunchTimer.endTimeMs).toISOString())}
+                </Text>
+              </View>
 
-            <TouchableOpacity style={styles.btnSmallCancel} onPress={handleStopAlarm}>
-              <Text style={styles.btnSmallCancelText}>Cancelar Timer</Text>
-            </TouchableOpacity>
-          </View>
+              <Text style={[styles.timerDigitalValue, { color: colors.primary }]}>
+                {formatSecondsToTimer(remainingSeconds)}
+              </Text>
+
+              <Text style={[styles.timerHintText, { color: colors.textMuted }]}>
+                O alarme soará automaticamente no término da 1h de descanso
+              </Text>
+
+              <View style={styles.timerActionsRow}>
+                <TouchableOpacity style={styles.btnSmallCancel} onPress={handleStopAlarm}>
+                  <Text style={styles.btnSmallCancelText}>Cancelar Timer</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <View
+              style={[
+                styles.flatCard,
+                styles.clockCenteredCard,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.clockLabel, { color: colors.textMuted }]}>
+                Hora local
+              </Text>
+
+              <View style={styles.clockDigitsRow}>
+                <Text style={[styles.clockMainDigits, { color: colors.textMain }]}>
+                  {hoursStr}:{minutesStr}
+                </Text>
+                <Text style={[styles.clockSecondsDigit, { color: colors.primary }]}>:{secondsStr}</Text>
+              </View>
+
+              <Text style={[styles.clockDateFormatted, { color: colors.textMuted }]}>
+                {formattedDate}
+              </Text>
+            </View>
+          )}
+
+          {/* Ação de picagem */}
+          <TouchableOpacity
+            style={[
+              styles.btnRegisterBig,
+              { backgroundColor: allCompletedToday ? '#166534' : colors.action },
+            ]}
+            accessibilityRole="button"
+            activeOpacity={0.9}
+            onPress={() => setDialogVisible(true)}
+          >
+            <Ionicons
+              name={allCompletedToday ? 'checkmark-done-circle-outline' : 'time-outline'}
+              size={24}
+              color="#FFFFFF"
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.btnRegisterTitle}>
+                {allCompletedToday ? 'Picagens Concluídas Hoje' : 'Registar Ponto'}
+              </Text>
+              <Text style={styles.btnRegisterSub}>
+                {!hasEntrada
+                  ? 'Próximo: Registar Entrada'
+                  : !hasSaida
+                  ? 'Próximo: Almoço ou Saída'
+                  : 'Entrada e Saída já efetuadas'}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color="#FFFFFF" />
+          </TouchableOpacity>
+
         </View>
-      ) : (
-        <View
-          style={[
-            styles.flatCard,
-            styles.clockCenteredCard,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.clockLabel, { color: colors.textMuted }]}>
-            HORA OFICIAL
-          </Text>
-
-          <View style={styles.clockDigitsRow}>
-            <Text style={[styles.clockMainDigits, { color: colors.textMain }]}>
-              {hoursStr}:{minutesStr}
-            </Text>
-            <Text style={styles.clockSecondsDigit}>:{secondsStr}</Text>
-          </View>
-
-          <Text style={[styles.clockDateFormatted, { color: colors.textMuted }]}>
-            {formattedDate}
-          </Text>
-        </View>
-      )}
-
-      {/* CARD 3: BOTÃO REGISTAR PONTO */}
-      <TouchableOpacity
-        style={[
-          styles.btnRegisterBig,
-          allCompletedToday && { backgroundColor: '#16A34A', opacity: 0.85 },
-        ]}
-        activeOpacity={0.9}
-        onPress={() => setDialogVisible(true)}
-      >
-        <Ionicons
-          name={allCompletedToday ? 'checkmark-done-circle-outline' : 'time-outline'}
-          size={24}
-          color="#FFFFFF"
-        />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.btnRegisterTitle}>
-            {allCompletedToday ? 'Picagens Concluídas Hoje' : 'Registar Ponto'}
-          </Text>
-          <Text style={styles.btnRegisterSub}>
-            {!hasEntrada
-              ? 'Próximo: Registar Entrada'
-              : !hasSaida
-              ? 'Próximo: Almoço ou Saída'
-              : 'Entrada e Saída já efetuadas'}
-          </Text>
-        </View>
-        <Ionicons name="chevron-forward" size={20} color="#FFFFFF" />
-      </TouchableOpacity>
-
-      {/* REGISTOS DE HOJE */}
-      <View
-        style={[
-          styles.flatCard,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
-        <View style={styles.todayHeader}>
-          <Text style={[styles.todayTitle, { color: colors.textMain }]}>
-            Registos de Hoje
-          </Text>
-          <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>
-            {todaySummary.workedFormatted}
-          </Text>
-        </View>
-
-        <View style={styles.punchesGrid}>
+        <View style={columns && styles.dashboardColumn}>
+          {/* REGISTOS DE HOJE */}
           <View
             style={[
-              styles.punchColumn,
-              { backgroundColor: colors.cardSubtle, borderColor: colors.primaryBorder },
+              styles.flatCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
             ]}
           >
-            <Text style={[styles.punchColLabel, { color: colors.textMuted }]}>
-              Entrada
-            </Text>
-            <Text style={[styles.punchColValue, { color: colors.textMain }]}>
-              {todaySummary.entradaTime || '--:--'}
-            </Text>
+            <View style={styles.todayHeader}>
+              <Text style={[styles.todayTitle, { color: colors.textMain }]}>
+                Registos de Hoje
+              </Text>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>
+                {todaySummary.workedFormatted}
+              </Text>
+            </View>
+
+            <View style={styles.punchesGrid}>
+              <View
+                style={[
+                  styles.punchColumn,
+                  { backgroundColor: colors.cardSubtle, borderColor: colors.primaryBorder },
+                ]}
+              >
+                <Text style={[styles.punchColLabel, { color: colors.textMuted }]}>
+                  Entrada
+                </Text>
+                <Text style={[styles.punchColValue, { color: colors.textMain }]}>
+                  {todaySummary.entradaTime || '--:--'}
+                </Text>
+              </View>
+
+              <View
+                style={[
+                  styles.punchColumn,
+                  { backgroundColor: colors.cardSubtle, borderColor: colors.primaryBorder },
+                ]}
+              >
+                <Text style={[styles.punchColLabel, { color: colors.textMuted }]}>
+                  Almoço
+                </Text>
+                <Text style={[styles.punchColValue, { color: colors.textMain }]}>
+                  {todaySummary.almocoTime || '--:--'}
+                </Text>
+              </View>
+
+              <View
+                style={[
+                  styles.punchColumn,
+                  { backgroundColor: colors.cardSubtle, borderColor: colors.primaryBorder },
+                ]}
+              >
+                <Text style={[styles.punchColLabel, { color: colors.textMuted }]}>
+                  Saída
+                </Text>
+                <Text style={[styles.punchColValue, { color: colors.textMain }]}>
+                  {todaySummary.saidaTime || '--:--'}
+                </Text>
+              </View>
+            </View>
           </View>
 
+          {/* Resumo mensal */}
           <View
             style={[
-              styles.punchColumn,
-              { backgroundColor: colors.cardSubtle, borderColor: colors.primaryBorder },
+              styles.flatCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
             ]}
           >
-            <Text style={[styles.punchColLabel, { color: colors.textMuted }]}>
-              Almoço
-            </Text>
-            <Text style={[styles.punchColValue, { color: colors.textMain }]}>
-              {todaySummary.almocoTime || '--:--'}
-            </Text>
+            <View style={styles.cardHeaderRow}>
+              <View style={styles.monthlyHeading}>
+                <Text style={[styles.cardTagLabel, { color: colors.textMuted }]}>
+                  Horas em {MONTHS_PT[currentMonth].toLowerCase()}
+                </Text>
+                <Text style={[styles.cardBigHours, { color: colors.textMain }]}>
+                  {monthlyStats.totalFormatted}
+                </Text>
+              </View>
+              <View style={[styles.tagEuroBadge, { backgroundColor: colors.primarySubtle }]}>
+                <Text style={[styles.tagEuroText, { color: colors.primary }]}>€ {estimatedEarned}</Text>
+              </View>
+            </View>
+
+            {/* Barra de Progresso Flat */}
+            <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+              <View
+                style={[styles.progressIndicator, { backgroundColor: colors.primary, width: `${progressPercent}%` }]}
+              />
+            </View>
+
+            <View style={styles.metaRow}>
+              <Text style={[styles.metaText, { color: colors.textMuted }]}>
+                Meta mensal: {employee.monthly_target_hours}h ({progressPercent}%)
+              </Text>
+              <Text style={[styles.metaText, { color: colors.textMuted }]}>
+                {monthlyStats.daysWorkedCount} dias efetuados
+              </Text>
+            </View>
           </View>
 
-          <View
-            style={[
-              styles.punchColumn,
-              { backgroundColor: colors.cardSubtle, borderColor: colors.primaryBorder },
-            ]}
-          >
-            <Text style={[styles.punchColLabel, { color: colors.textMuted }]}>
-              Saída
-            </Text>
-            <Text style={[styles.punchColValue, { color: colors.textMain }]}>
-              {todaySummary.saidaTime || '--:--'}
-            </Text>
-          </View>
         </View>
       </View>
 
@@ -622,7 +611,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               {isTeamLeader && (
                 <View
                   style={{
-                    backgroundColor: colors.primary,
+                    backgroundColor: colors.action,
                     paddingHorizontal: 6,
                     paddingVertical: 2,
                     borderRadius: 4,
@@ -964,7 +953,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                               onPress={() => setSiteSelectModalVisible(true)}
                               disabled={teamActionLoading}
                               style={{
-                                backgroundColor: colors.primary,
+                                backgroundColor: colors.action,
                                 paddingVertical: 10,
                                 borderRadius: 8,
                                 flexDirection: 'row',
@@ -1006,7 +995,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                             onPress={() => setSiteSelectModalVisible(true)}
                             disabled={teamActionLoading}
                             style={{
-                              backgroundColor: colors.primary,
+                              backgroundColor: colors.action,
                               paddingVertical: 12,
                               borderRadius: 8,
                               flexDirection: 'row',
@@ -1055,7 +1044,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           width: 38,
                           height: 38,
                           borderRadius: 19,
-                          backgroundColor: colors.primary,
+                          backgroundColor: colors.action,
                           alignItems: 'center',
                           justifyContent: 'center',
                         }}
@@ -1202,7 +1191,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         {isSelected ? (
                           <View
                             style={{
-                              backgroundColor: colors.primary,
+                              backgroundColor: colors.action,
                               paddingHorizontal: 8,
                               paddingVertical: 3,
                               borderRadius: 4,
@@ -1236,6 +1225,10 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 32,
   },
+  dashboardGrid: { width: '100%' },
+  dashboardGridWide: { flexDirection: 'row', gap: 14 },
+  dashboardColumn: { flex: 1, minWidth: 0 },
+  monthlyHeading: { flex: 1, minWidth: 0, paddingEnd: 8 },
   feedbackBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1254,7 +1247,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   flatCard: {
-    borderRadius: 8,
+    borderRadius: 12,
     borderWidth: 1,
     padding: 18,
     marginBottom: 14,
@@ -1298,6 +1291,8 @@ const styles = StyleSheet.create({
   },
   metaRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
     justifyContent: 'space-between',
   },
   metaText: {
@@ -1402,8 +1397,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   btnRegisterBig: {
-    backgroundColor: '#2563EB',
-    borderRadius: 8,
+    borderRadius: 12,
+    minHeight: 64,
     paddingVertical: 14,
     paddingHorizontal: 16,
     flexDirection: 'row',
@@ -1417,7 +1412,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   btnRegisterSub: {
-    color: '#BFDBFE',
+    color: '#FFFFFF',
     fontSize: 12,
   },
   todayHeader: {

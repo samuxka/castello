@@ -6,6 +6,7 @@ import { AdminTopbar, usePanelIdentity } from '../components/AdminTopbar';
 import { SettingsTabs } from '../components/SettingsTabs';
 import { GoogleConnection, hasPendingGoogleConnection } from '../components/GoogleConnection';
 import { UserProfilePage } from './UserProfilePage';
+import { usePanelNotifications } from '../lib/panelNotifications';
 import { HelpCenterPage, helpNavigation, helpPageLabels, type HelpPageId } from './HelpCenterPage';
 import './memberWorkspace.css';
 import { normalizeSearch, type SearchResult } from '../lib/globalSearch';
@@ -150,6 +151,7 @@ export function MemberDashboard({member}:{member:Member}){
   const currentPage = pages.find(page => page.tabs.some(module => module.module === selected)) ?? pages[0];
   const current = currentPage?.tabs.find(module => module.module === selected) ?? currentPage?.tabs[0];
   const canOpenNotifications = visible.some(module => module.module === 'notifications');
+  const panelNotifications = usePanelNotifications(canOpenNotifications ? member.company_id : undefined, member.id);
   const searchResults: SearchResult[] = [
     ...helpNavigation.map(page => ({ key: page.id, title: t(page.label), category: t('Página'), open: () => openHelp(page.id) })),
     ...visible.map(module => ({ key: module.module, title: t(module.label), category: t('Página'),
@@ -179,6 +181,7 @@ export function MemberDashboard({member}:{member:Member}){
         identity={identity} results={searchResults}
         theme={prefs.theme} onTheme={() => void toggleTheme()} onLogout={() => void client().auth.signOut()}
         navigationToggle={<AdminNavigationToggle drawer={drawer} />}
+        unreadNotifications={panelNotifications.unread}
         onOpenNotifications={canOpenNotifications ? () => openModule({ module: 'notifications', page: 0 }) : undefined}
         onOpenProfile={() => setProfilePage(true)} onSearchOpen={() => setSearchOpen(true)} loading={searchLoading} />
       <div className="main-content-area member-workspace">
@@ -191,6 +194,11 @@ export function MemberDashboard({member}:{member:Member}){
           {profilePage && <GoogleConnection />}
         </div>
         {error && <p role="status">{error}</p>}
+        {!profilePage && !helpPage && current?.module !== 'notifications' && panelNotifications.pendingTasks > 0 &&
+          <button type="button" className="btn-flat-secondary"
+            onClick={() => openModule({ module: 'notifications', page: 0 })}>
+            <Bell size={16} aria-hidden="true" /> {t('Tarefas a aguardar aprovação: {tasks}', { tasks: panelNotifications.pendingTasks })}
+          </button>}
         {!profilePage && (helpPage ? <HelpCenterPage page={helpPage} onNavigate={openHelp} /> : <>
           {currentPage && currentPage.tabs.length > 1 && <SettingsTabs scope="member-module" label={currentPage.label}
             tabs={currentPage.tabs.map(tab => ({ id: tab.module, label: tab.label, icon: currentPage.icon }))}
@@ -200,7 +208,10 @@ export function MemberDashboard({member}:{member:Member}){
           role={currentPage.tabs.length > 1 ? 'tabpanel' : undefined}
           aria-labelledby={currentPage.tabs.length > 1 ? 'member-module-tab-' + current.module : undefined}>
           <ModuleView key={current.module} module={current} member={member}
-            hit={hit?.module === current.module ? hit : null} onRecordsChanged={() => refreshSearch(n => n + 1)} />
+            hit={hit?.module === current.module ? hit : null}
+            notificationRevision={current.module === 'notifications' ? panelNotifications.revision : undefined}
+            onRecordsChanged={() => { refreshSearch(n => n + 1); panelNotifications.refresh(); }}
+            onNotificationRead={panelNotifications.refresh} />
         </div> : <p role="status">{loadingPages ? t("A carregar páginas…")
           : error ? 'A lista de páginas está indisponível.' : t("Nenhuma página disponível para este cargo.")}</p>}
         </>)}
@@ -209,8 +220,10 @@ export function MemberDashboard({member}:{member:Member}){
     </main>
   </div>;
 }
-function ModuleView({ module, member, hit, onRecordsChanged }: {
+function ModuleView({ module, member, hit, onRecordsChanged, notificationRevision, onNotificationRead }: {
   module: AccessModule; member: Member; hit: ModuleHit | null; onRecordsChanged: () => void;
+  notificationRevision?: string;
+  onNotificationRead: () => void;
 }) {
   const { t, language } = useLanguage();
   const { hasPermission } = permissionChecks(member);
@@ -257,7 +270,7 @@ function ModuleView({ module, member, hit, onRecordsChanged }: {
       });
     }
     return () => { active = false; };
-  }, [module.module, page, revision]);
+  }, [module.module, page, revision, notificationRevision]);
 
   useEffect(() => {
     const keys = [...module.fields, ...module.editable, ...(managesStock ? ['item_id', 'vehicle_id'] : [])];
@@ -287,6 +300,7 @@ function ModuleView({ module, member, hit, onRecordsChanged }: {
   }, [module, member.permissions, managesStock, revision]);
 
   function fieldValue(key: string, value: Row[string]) {
+    if (module.module === 'notifications' && key === 'title' && value === 'Tarefa enviada para aprovação') return t(value);
     const reference = references[key];
     if (!reference) return displayValue(key, value, language, t);
     return String(lookups[reference.module]?.find(row => String(row.id) === String(value))?.[reference.title] ?? '—');
@@ -460,7 +474,8 @@ function ModuleView({ module, member, hit, onRecordsChanged }: {
                 else if (action !== 'delete' || confirm('Excluir este registro?')) void run(() => mutate(action, row));
               }}>{t(operations[action])}</button>)}
             {module.module === 'notifications' && <button type="button" className="btn-flat-secondary" disabled={busy || reads.includes(String(row.id))}
-              onClick={() => void run(async () => { await rpc('mark_notification_read', { p_id: row.id }); reload(n => n + 1); })}>
+              onClick={() => void run(async () => { await rpc('mark_notification_read', { p_id: row.id });
+                setReads(previous => [...previous, String(row.id)]); onNotificationRead(); })}>
               {reads.includes(String(row.id)) ? t("Lida") : t("Marcar como lida")}</button>}
           </div></td>}
         </tr>)}</tbody>

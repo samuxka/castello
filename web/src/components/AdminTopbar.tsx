@@ -69,6 +69,7 @@ interface AdminTopbarProps {
   loading?: boolean;
   onOpenProfile?: () => void;
   onOpenNotifications?: () => void;
+  unreadNotifications?: number;
   theme: ThemeMode;
   onTheme: () => void;
   onLogout: () => void;
@@ -77,9 +78,12 @@ interface AdminTopbarProps {
 
 export function AdminTopbar({
   title, identity, results, onSearchOpen, loading, onOpenProfile, onOpenNotifications,
-  theme, onTheme, onLogout, navigationToggle,
+  unreadNotifications = 0, theme, onTheme, onLogout, navigationToggle,
 }: AdminTopbarProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const hasUnread = Boolean(onOpenNotifications && unreadNotifications > 0);
+  const count = new Intl.NumberFormat(language).format(unreadNotifications);
+  const unreadLabel = t("{count} notificações não lidas", { count });
   const search = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
@@ -213,7 +217,7 @@ export function AdminTopbar({
         }
       }}>
       <button type="button" className="admin-topbar-user" ref={profileTrigger}
-        aria-label={identity.name + ' · ' + t('Menu da conta')} aria-expanded={profileOpen} aria-controls={profileOpen ? profileMenuId : undefined}
+        aria-label={[identity.name, t('Menu da conta'), hasUnread && unreadLabel].filter(Boolean).join(' · ')} aria-expanded={profileOpen} aria-controls={profileOpen ? profileMenuId : undefined}
         onClick={event => setProfileOpen(event.detail && window.matchMedia('(hover: hover)').matches ? true : !profileOpen)}>
         <span className="admin-topbar-avatar" aria-hidden="true">
           {identity.avatar && brokenAvatar !== identity.avatar
@@ -222,13 +226,16 @@ export function AdminTopbar({
         </span>
         <span className="admin-topbar-user-name" title={identity.name}>{identity.name}</span>
         <ChevronDown className="admin-profile-chevron" size={14} aria-hidden="true" />
+        {hasUnread && <span className="admin-profile-notification-dot" aria-hidden="true" />}
       </button>
       {profileOpen && <div className="admin-profile-dropdown" id={profileMenuId}>
         {onOpenProfile && <button type="button" onClick={() => openAccountPage(onOpenProfile)}>
           <UserRound size={16} aria-hidden="true" /> {t("Meu perfil")}
         </button>}
-        {onOpenNotifications && <button type="button" onClick={() => openAccountPage(onOpenNotifications)}>
+        {onOpenNotifications && <button type="button" onClick={() => openAccountPage(onOpenNotifications)}
+          aria-label={hasUnread ? unreadLabel : t("Notificações")}>
           <Bell size={16} aria-hidden="true" /> {t("Notificações")}
+          {hasUnread && <span className="admin-profile-notification-count" aria-hidden="true">{count}</span>}
         </button>}
         <div className="admin-profile-session">
           <button type="button" onClick={() => openAccountPage(onLogout)}>

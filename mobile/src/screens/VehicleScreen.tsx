@@ -1,3 +1,4 @@
+import { useMobilePalette } from '../theme/MobilePalette';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -42,21 +43,7 @@ interface VehicleScreenProps {
 
 export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
   const isDark = theme === 'dark';
-  const colors = {
-    bg: isDark ? '#010106' : '#F5F7FB',
-    card: isDark ? '#111525' : '#FFFFFF',
-    text: isDark ? '#F1F4FA' : '#010106',
-    textMuted: isDark ? '#AAB4C8' : '#64748B',
-    border: isDark ? '#30374A' : '#D2D8E4',
-    primary: isDark ? '#5C7FFB' : '#0015D4',
-    primarySubtle: isDark ? '#010F6B' : '#EEF1FF',
-    success: '#16A34A',
-    successSubtle: isDark ? 'rgba(22, 163, 74, 0.16)' : '#DCFCE7',
-    warning: '#D97706',
-    warningSubtle: isDark ? 'rgba(217, 119, 6, 0.16)' : '#FEF3C7',
-    danger: '#DC2626',
-    dangerSubtle: isDark ? 'rgba(220, 38, 38, 0.16)' : '#FEE2E2',
-  };
+  const colors = useMobilePalette(isDark);
 
   const [loading, setLoading] = useState(true);
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
@@ -306,12 +293,12 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
     return (
       <View style={[styles.centered, { backgroundColor: colors.bg, padding: 24 }]}>
         <Ionicons name="car-outline" size={64} color={colors.textMuted} />
-        <Text style={[styles.emptyTitle, { color: colors.text }]}>Sem Carrinha Atribuída</Text>
+        <Text style={[styles.emptyTitle, { color: colors.textMain }]}>Sem Carrinha Atribuída</Text>
         <Text style={[styles.emptyText, { color: colors.textMuted }]}>
           O seu perfil não possui uma carrinha atribuída no momento. Caso seja motorista ou responsável por um veículo, solicite a alocação à gerência.
         </Text>
         <TouchableOpacity
-          style={[styles.primaryButton, { backgroundColor: colors.primary, marginTop: 20 }]}
+          style={[styles.primaryButton, { backgroundColor: colors.action, marginTop: 20 }]}
           onPress={loadData}
         >
           <Ionicons name="refresh" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
@@ -340,7 +327,7 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
         ) : null}
         <View style={styles.headerTop}>
           <View style={styles.plateContainer}>
-            <Text style={[styles.plateText, { color: colors.text }]}>{vehicle.license_plate}</Text>
+            <Text style={[styles.plateText, { color: colors.textMain }]}>{vehicle.license_plate}</Text>
           </View>
           <View
             style={[
@@ -377,7 +364,7 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
           </View>
         </View>
 
-        <Text style={[styles.vehicleModel, { color: colors.text }]}>
+        <Text style={[styles.vehicleModel, { color: colors.textMain }]}>
           {vehicle.brand} {vehicle.model} {vehicle.year ? `(${vehicle.year})` : ''}
         </Text>
 
@@ -390,7 +377,7 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
           </View>
           <View style={styles.infoCol}>
             <Text style={[styles.infoLabel, { color: colors.textMuted }]}>Combustível</Text>
-            <Text style={[styles.infoValue, { color: colors.text }]}>
+            <Text style={[styles.infoValue, { color: colors.textMain }]}>
               {vehicle.fuel_type || 'Diesel'}
             </Text>
           </View>
@@ -409,7 +396,7 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
           style={[
             styles.tabButton,
             activeSection === 'inventario' && {
-              backgroundColor: colors.primary,
+              backgroundColor: colors.action,
             },
           ]}
           onPress={() => setActiveSection('inventario')}
@@ -434,7 +421,7 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
           style={[
             styles.tabButton,
             activeSection === 'reports' && {
-              backgroundColor: colors.primary,
+              backgroundColor: colors.action,
             },
           ]}
           onPress={() => setActiveSection('reports')}
@@ -462,11 +449,11 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
       {activeSection === 'inventario' && (
         <ScrollView style={styles.scrollArea} contentContainerStyle={{ paddingBottom: 30 }}>
           <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>
+            <Text style={[styles.sectionTitle, { color: colors.textMain }]}>
               Materiais & Ferramentas a Bordo
             </Text>
             <TouchableOpacity
-              style={[styles.actionButton, { backgroundColor: colors.primary }]}
+              style={[styles.actionButton, { backgroundColor: colors.action }]}
               onPress={() => setLoadModalOpen(true)}
             >
               <Ionicons name="add" size={16} color="#FFFFFF" style={{ marginRight: 4 }} />
@@ -488,7 +475,7 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
                 style={[styles.itemCard, { backgroundColor: colors.card, borderColor: colors.border }]}
               >
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={[styles.itemName, { color: colors.text }]}>{item.item_name}</Text>
+                  <Text style={[styles.itemName, { color: colors.textMain }]}>{item.item_name}</Text>
                   <Text style={[styles.itemCategory, { color: colors.textMuted }]}>
                     {item.category} {item.serial_number ? `• S/N: ${item.serial_number}` : ''}
                   </Text>
@@ -529,9 +516,9 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
       {activeSection === 'reports' && (
         <ScrollView style={styles.scrollArea} contentContainerStyle={{ paddingBottom: 30 }}>
           <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Histórico de Relatórios</Text>
+            <Text style={[styles.sectionTitle, { color: colors.textMain }]}>Histórico de Relatórios</Text>
             <TouchableOpacity
-              style={[styles.actionButton, { backgroundColor: colors.primary }]}
+              style={[styles.actionButton, { backgroundColor: colors.action }]}
               onPress={() => {
                 setReportDescription('');
                 setReportPhotos([]);
@@ -568,11 +555,11 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
                   </Text>
                 </View>
 
-                <Text style={[styles.reportDesc, { color: colors.text }]}>{rep.description}</Text>
+                <Text style={[styles.reportDesc, { color: colors.textMain }]}>{rep.description}</Text>
 
                 {rep.current_km ? (
                   <Text style={[styles.reportKmText, { color: colors.textMuted }]}>
-                    Quilometragem informada: <Text style={{ color: colors.text, fontWeight: '700' }}>{rep.current_km.toLocaleString('pt-PT')} km</Text>
+                    Quilometragem informada: <Text style={{ color: colors.textMain, fontWeight: '700' }}>{rep.current_km.toLocaleString('pt-PT')} km</Text>
                   </Text>
                 ) : null}
 
@@ -598,7 +585,7 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>Carregar do Estoque Central</Text>
+              <Text style={[styles.modalTitle, { color: colors.textMain }]}>Carregar do Estoque Central</Text>
               <TouchableOpacity onPress={() => setLoadModalOpen(false)}>
                 <Ionicons name="close" size={24} color={colors.textMuted} />
               </TouchableOpacity>
@@ -626,7 +613,7 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
                       onPress={() => setSelectedStockItem(item)}
                     >
                       <View style={{ flex: 1 }}>
-                        <Text style={[styles.stockItemName, { color: colors.text }]}>{item.name}</Text>
+                        <Text style={[styles.stockItemName, { color: colors.textMain }]}>{item.name}</Text>
                         <Text style={[styles.stockItemCat, { color: colors.textMuted }]}>{item.category}</Text>
                       </View>
                       <Text style={[styles.stockQty, { color: colors.primary }]}>
@@ -639,11 +626,11 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
 
             {selectedStockItem && (
               <View style={styles.formGroup}>
-                <Text style={[styles.inputLabel, { color: colors.text }]}>
+                <Text style={[styles.inputLabel, { color: colors.textMain }]}>
                   Quantidade a Carregar (Max: {selectedStockItem.available_quantity})
                 </Text>
                 <TextInput
-                  style={[styles.input, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
+                  style={[styles.input, { backgroundColor: colors.bg, color: colors.textMain, borderColor: colors.border }]}
                   keyboardType="numeric"
                   value={loadQuantity}
                   onChangeText={setLoadQuantity}
@@ -663,7 +650,7 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
                 disabled={!selectedStockItem || loadingAction}
                 style={[
                   styles.confirmBtn,
-                  { backgroundColor: selectedStockItem ? colors.primary : colors.border },
+                  { backgroundColor: selectedStockItem ? colors.action : colors.border },
                 ]}
                 onPress={handleConfirmLoadItem}
               >
@@ -685,7 +672,7 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>Devolver ao Estoque Central</Text>
+              <Text style={[styles.modalTitle, { color: colors.textMain }]}>Devolver ao Estoque Central</Text>
               <TouchableOpacity onPress={() => setReturnModalOpen(false)}>
                 <Ionicons name="close" size={24} color={colors.textMuted} />
               </TouchableOpacity>
@@ -693,17 +680,17 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
 
             {selectedVehicleItem && (
               <Text style={[styles.modalSub, { color: colors.textMuted }]}>
-                Devolver <Text style={{ color: colors.text, fontWeight: '700' }}>{selectedVehicleItem.item_name}</Text> da carrinha para o estoque da empresa.
+                Devolver <Text style={{ color: colors.textMain, fontWeight: '700' }}>{selectedVehicleItem.item_name}</Text> da carrinha para o estoque da empresa.
               </Text>
             )}
 
             {selectedVehicleItem && (
               <View style={styles.formGroup}>
-                <Text style={[styles.inputLabel, { color: colors.text }]}>
+                <Text style={[styles.inputLabel, { color: colors.textMain }]}>
                   Quantidade a Devolver (Presente: {selectedVehicleItem.quantity} un.)
                 </Text>
                 <TextInput
-                  style={[styles.input, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
+                  style={[styles.input, { backgroundColor: colors.bg, color: colors.textMain, borderColor: colors.border }]}
                   keyboardType="numeric"
                   value={returnQuantity}
                   onChangeText={setReturnQuantity}
@@ -742,14 +729,14 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalBox, { backgroundColor: colors.card, borderColor: colors.border, maxHeight: '90%' }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>Novo Report da Carrinha</Text>
+              <Text style={[styles.modalTitle, { color: colors.textMain }]}>Novo Report da Carrinha</Text>
               <TouchableOpacity onPress={() => setReportModalOpen(false)}>
                 <Ionicons name="close" size={24} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={[styles.inputLabel, { color: colors.text }]}>Tipo de Relatório</Text>
+              <Text style={[styles.inputLabel, { color: colors.textMain }]}>Tipo de Relatório</Text>
               <View style={styles.typeSelectorGrid}>
                 {[
                   { key: 'anomalia', label: 'Avaria / Anomalia' },
@@ -763,7 +750,7 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
                     style={[
                       styles.typePill,
                       {
-                        backgroundColor: reportType === t.key ? colors.primary : colors.bg,
+                        backgroundColor: reportType === t.key ? colors.action : colors.bg,
                         borderColor: reportType === t.key ? colors.primary : colors.border,
                       },
                     ]}
@@ -782,9 +769,9 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={[styles.inputLabel, { color: colors.text }]}>KM Atual no Odómetro</Text>
+                <Text style={[styles.inputLabel, { color: colors.textMain }]}>KM Atual no Odómetro</Text>
                 <TextInput
-                  style={[styles.input, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
+                  style={[styles.input, { backgroundColor: colors.bg, color: colors.textMain, borderColor: colors.border }]}
                   keyboardType="numeric"
                   placeholder="Ex: 142500"
                   placeholderTextColor={colors.textMuted}
@@ -794,11 +781,11 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={[styles.inputLabel, { color: colors.text }]}>Descrição / Observações *</Text>
+                <Text style={[styles.inputLabel, { color: colors.textMain }]}>Descrição / Observações *</Text>
                 <TextInput
                   style={[
                     styles.textArea,
-                    { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border },
+                    { backgroundColor: colors.bg, color: colors.textMain, borderColor: colors.border },
                   ]}
                   multiline
                   numberOfLines={4}
@@ -809,7 +796,7 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
                 />
               </View>
 
-              <Text style={[styles.inputLabel, { color: colors.text, marginTop: 8 }]}>Fotos / Comprovativos</Text>
+              <Text style={[styles.inputLabel, { color: colors.textMain, marginTop: 8 }]}>Fotos / Comprovativos</Text>
               <View style={styles.photoActionsRow}>
                 <TouchableOpacity style={[styles.photoBtn, { backgroundColor: colors.primarySubtle }]} onPress={handleTakePhoto}>
                   <Ionicons name="camera" size={18} color={colors.primary} />
@@ -817,8 +804,8 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
                 </TouchableOpacity>
 
                 <TouchableOpacity style={[styles.photoBtn, { backgroundColor: colors.bg, borderColor: colors.border, borderWidth: 1 }]} onPress={handlePickPhoto}>
-                  <Ionicons name="images" size={18} color={colors.text} />
-                  <Text style={[styles.photoBtnText, { color: colors.text }]}>Galeria</Text>
+                  <Ionicons name="images" size={18} color={colors.textMain} />
+                  <Text style={[styles.photoBtnText, { color: colors.textMain }]}>Galeria</Text>
                 </TouchableOpacity>
               </View>
 
@@ -849,7 +836,7 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
 
               <TouchableOpacity
                 disabled={uploadingReport}
-                style={[styles.confirmBtn, { backgroundColor: colors.primary }]}
+                style={[styles.confirmBtn, { backgroundColor: colors.action }]}
                 onPress={handleSubmitReport}
               >
                 {uploadingReport ? (
@@ -931,7 +918,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   plateContainer: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#1E293B',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 6,
