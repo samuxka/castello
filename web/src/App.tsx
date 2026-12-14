@@ -960,7 +960,8 @@ export default function App() {
             <UserProfilePage identity={identity} member={member} onBack={() => setCurrentPage(returnFromProfile)} />
           ) : currentPage === 'notificacoes' ? (
             <NotificationsPage key={activeCompany.id} companyId={activeCompany.id} profileId={member?.id}
-              revision={panelNotifications.revision} onRead={panelNotifications.refresh} onOpenTask={openNotificationTask} />
+              revision={panelNotifications.revision} unread={panelNotifications.unread}
+              onRead={panelNotifications.refresh} onOpenTask={openNotificationTask} />
           ) : currentPage === 'perguntas-frequentes' || currentPage === 'suporte' ? (
             <HelpCenterPage page={currentPage} onNavigate={navigatePanel} />
           ) : selectedSiteForDetail ? (

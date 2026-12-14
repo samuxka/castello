@@ -6,6 +6,7 @@ import { AdminTopbar, usePanelIdentity } from '../components/AdminTopbar';
 import { SettingsTabs } from '../components/SettingsTabs';
 import { GoogleConnection, hasPendingGoogleConnection } from '../components/GoogleConnection';
 import { UserProfilePage } from './UserProfilePage';
+import { NotificationsPage } from './NotificationsPage';
 import { usePanelNotifications } from '../lib/panelNotifications';
 import { HelpCenterPage, helpNavigation, helpPageLabels, type HelpPageId } from './HelpCenterPage';
 import './memberWorkspace.css';
@@ -31,7 +32,7 @@ function employeeRecord(row: Row, companyId: string): EmployeeProfile {
     created_at: typeof row.created_at === 'string' ? row.created_at : undefined,
   };
 }
-type ModuleHit = { module: string; page: number; id?: string };
+type ModuleHit = { module: string; page: number; id?: string; record?: Row };
 const workPages = [
   { id: 'funcionarios', label: 'Funcionários', icon: User, modules: ['employees'] },
   { id: 'equipas', label: 'Equipas', icon: Users, modules: ['teams', 'sessions'] },
@@ -206,6 +207,11 @@ export function MemberDashboard({member}:{member:Member}){
   const current = currentPage?.tabs.find(module => module.module === selected) ?? currentPage?.tabs[0];
   const canOpenNotifications = visible.some(module => module.module === 'notifications');
   const panelNotifications = usePanelNotifications(canOpenNotifications ? member.company_id : undefined, member.id);
+  const canOpenTask = visible.some(module => module.module === 'tasks');
+  async function openNotificationTask(id: string) {
+    const record = await rpc<Row>('module_record', { p_module: 'tasks', p_id: id });
+    openModule({ module: 'tasks', page: 0, record });
+  }
   const searchResults: SearchResult[] = [
     ...helpNavigation.map(page => ({ key: page.id, title: t(page.label), category: t('Página'), open: () => openHelp(page.id) })),
     ...visible.map(module => ({ key: module.module, title: t(module.label), category: t('Página'),
@@ -261,11 +267,14 @@ export function MemberDashboard({member}:{member:Member}){
           className={'access-panel member-module' + (prefs.compact ? ' compact' : '')}
           role={currentPage.tabs.length > 1 ? 'tabpanel' : undefined}
           aria-labelledby={currentPage.tabs.length > 1 ? 'member-module-tab-' + current.module : undefined}>
-          <ModuleView key={current.module} module={current} member={member}
+          {current.module === 'notifications' ?
+            <NotificationsPage key={hit?.id ?? 'notifications'} companyId={member.company_id} profileId={member.id}
+              revision={panelNotifications.revision} unread={panelNotifications.unread} onRead={panelNotifications.refresh}
+              target={hit?.module === 'notifications' ? hit : { page: 0 }}
+              onOpenTask={canOpenTask ? openNotificationTask : undefined} /> :
+            <ModuleView key={current.module} module={current} member={member}
             hit={hit?.module === current.module ? hit : null}
-            notificationRevision={current.module === 'notifications' ? panelNotifications.revision : undefined}
-            onRecordsChanged={() => { refreshSearch(n => n + 1); panelNotifications.refresh(); }}
-            onNotificationRead={panelNotifications.refresh} />
+            onRecordsChanged={() => { refreshSearch(n => n + 1); panelNotifications.refresh(); }} />}
         </div> : <p role="status">{loadingPages ? t("A carregar páginas…")
           : error ? 'A lista de páginas está indisponível.' : t("Nenhuma página disponível para este cargo.")}</p>}
         </>)}
@@ -274,10 +283,8 @@ export function MemberDashboard({member}:{member:Member}){
     </main>
   </div>;
 }
-function ModuleView({ module, member, hit, onRecordsChanged, notificationRevision, onNotificationRead }: {
+function ModuleView({ module, member, hit, onRecordsChanged }: {
   module: AccessModule; member: Member; hit: ModuleHit | null; onRecordsChanged: () => void;
-  notificationRevision?: string;
-  onNotificationRead: () => void;
 }) {
   const { t, language } = useLanguage();
   const { hasPermission } = permissionChecks(member);
@@ -289,13 +296,12 @@ function ModuleView({ module, member, hit, onRecordsChanged, notificationRevisio
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [edit, setEdit] = useState<{ action: string; row: Row } | null>(null);
-  const [detail, setDetail] = useState<Row | null>(null);
+  const [detail, setDetail] = useState<Row | null>(hit?.record ?? null);
   const [employeeEditor, setEmployeeEditor] = useState<{ row?: Row } | null>(null);
   const employeeModule = module.module === 'employees';
   const canViewSalary = hasPermission('employees.view_salary');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [reads, setReads] = useState<string[]>([]);
   const [lookups, setLookups] = useState<Record<string, Row[]>>({});
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupErrors, setLookupErrors] = useState<string[]>([]);
@@ -326,13 +332,8 @@ function ModuleView({ module, member, hit, onRecordsChanged, notificationRevisio
     }).catch(error => {
       if (active) setMessage(error.message);
     }).finally(() => { if (active) setLoading(false); });
-    if (module.module === 'notifications') {
-      void client().from('notification_reads').select('notification_id').then(({ data }) => {
-        if (active) setReads((data ?? []).map(row => row.notification_id));
-      });
-    }
     return () => { active = false; };
-  }, [module.module, page, revision, notificationRevision]);
+  }, [module.module, page, revision]);
 
   useEffect(() => {
     const keys = [...module.fields, ...module.editable, ...(module.creatable ?? []),
@@ -364,7 +365,6 @@ function ModuleView({ module, member, hit, onRecordsChanged, notificationRevisio
   }, [module, member.permissions, employeeModule, managesStock, revision]);
 
   function fieldValue(key: string, value: Row[string]) {
-    if (module.module === 'notifications' && key === 'title' && value === 'Tarefa enviada para aprovação') return t(value);
     if (key === 'member_ids' && Array.isArray(value)) {
       return (lookups.employees ?? []).filter(person => value.includes(String(person.id)))
         .map(person => String(person.full_name)).join(', ') || '—';
@@ -651,10 +651,6 @@ function ModuleView({ module, member, hit, onRecordsChanged, notificationRevisio
                 else if (action === 'register_payment') setEdit({ action, row });
                 else if (action !== 'delete' || confirm('Excluir este registro?')) void run(() => mutate(action, row));
               }}>{t(operations[action])}</button>)}
-            {module.module === 'notifications' && <button type="button" className="btn-flat-secondary" disabled={busy || reads.includes(String(row.id))}
-              onClick={() => void run(async () => { await rpc('mark_notification_read', { p_id: row.id });
-                setReads(previous => [...previous, String(row.id)]); onNotificationRead(); })}>
-              {reads.includes(String(row.id)) ? t("Lida") : t("Marcar como lida")}</button>}
           </div></td>
         </tr>)}</tbody>
       </table>
