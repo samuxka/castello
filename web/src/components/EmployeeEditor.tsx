@@ -10,11 +10,14 @@ import './employeeEditor.css';
 
 type EmployeeDraft = Omit<EmployeeProfile, 'id'> & { id?: string };
 
-export function EmployeeEditor({ employee, existingJobs, onSave, onClose }: {
+export function EmployeeEditor({ employee, existingJobs, onSave, onClose, showCompensation = true, canEditEmail = true, showStatus = true }: {
   employee?: EmployeeProfile;
   existingJobs: string[];
   onSave: (draft: EmployeeDraft) => Promise<void>;
   onClose: () => void;
+  showCompensation?: boolean;
+  canEditEmail?: boolean;
+  showStatus?: boolean;
 }) {
   const { t } = useLanguage();
   const id = useId();
@@ -160,15 +163,15 @@ export function EmployeeEditor({ employee, existingJobs, onSave, onClose }: {
             <div className="employee-editor-fields">
               <div className="flat-form-group">
                 <label htmlFor={id + '-email'}>{t('E-mail (Login App) *')}</label>
-                <input id={id + '-email'} type="email" required autoComplete="email" value={form.email}
+                <input id={id + '-email'} type="email" required autoComplete="email" value={form.email} readOnly={!canEditEmail}
                   onChange={event => update('email', event.target.value)} />
               </div>
-              <div className="flat-form-group">
+              {(!employee || employee.access_code) && <div className="flat-form-group">
                 <label htmlFor={id + '-pin'}>{t(employee ? 'PIN / Código de Acesso (Bloqueado)' : 'PIN / Código de Acesso *')}</label>
                 <input id={id + '-pin'} type={employee ? 'password' : 'text'} autoComplete="off" inputMode="numeric"
                   required={!employee} readOnly={Boolean(employee)} value={form.pin}
                   onChange={event => update('pin', event.target.value)} />
-              </div>
+              </div>}
             </div>
           </fieldset>
           <fieldset className="employee-editor-group" disabled={saving}>
@@ -179,23 +182,23 @@ export function EmployeeEditor({ employee, existingJobs, onSave, onClose }: {
                 <input id={id + '-date'} type="date" required={!employee} value={form.admission}
                   onChange={event => update('admission', event.target.value)} />
               </div>
-              <div className="flat-form-group">
+              {showStatus && <div className="flat-form-group">
                 <label htmlFor={id + '-status'}>{t('Estado')}</label>
                 <select id={id + '-status'} value={form.active ? 'active' : 'inactive'}
                   onChange={event => update('active', event.target.value === 'active')}>
                   <option value="active">{t('Ativo')}</option><option value="inactive">{t('Inativo')}</option>
                 </select>
-              </div>
-              <div className="flat-form-group">
+              </div>}
+              {showCompensation && <div className="flat-form-group">
                 <label htmlFor={id + '-rate'}>{t('Taxa Horária (€ / hora)')}</label>
                 <input id={id + '-rate'} type="number" step="0.01" min={0} required value={form.rate}
                   onChange={event => update('rate', event.target.value)} />
-              </div>
-              <div className="flat-form-group">
+              </div>}
+              {showCompensation && <div className="flat-form-group">
                 <label htmlFor={id + '-target'}>{t('Meta Mensal (horas)')}</label>
                 <input id={id + '-target'} type="number" min={0} required value={form.target}
                   onChange={event => update('target', event.target.value)} />
-              </div>
+              </div>}
             </div>
           </fieldset>
         </div>

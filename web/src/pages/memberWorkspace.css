@@ -26,3 +26,38 @@
   .member-module { padding: 12px; }
   .member-module-tools > .member-module-actions { width: 100%; margin-left: 0; }
 }
+.member-record-details {
+  display: grid;
+  gap: 14px;
+  padding: clamp(14px, 3vw, 24px);
+  margin-bottom: 16px;
+}
+
+.member-record-details h2,
+.member-record-details dl,
+.member-record-details dd { margin: 0; }
+.member-record-details dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 12px;
+}
+.member-record-details dl > div {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+.member-record-details dt { font-size: .85rem; color: var(--text-muted); }
+.member-record-details dd { margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.member-record-files { display: flex; flex-wrap: wrap; gap: 6px; }
+.member-team-members { display: grid; max-height: 160px; overflow-y: auto; }
+.member-module-editor textarea {
+  width: 100%;
+  padding: .55rem;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  font: inherit;
+  resize: vertical;
+}
