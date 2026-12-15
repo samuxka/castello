@@ -46,6 +46,7 @@ try {
     create table auth.identities(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users on delete cascade,provider text);
     create table auth.sessions(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users on delete cascade);
     create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+    create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
     grant usage on schema auth to authenticated,anon;`);
   const migrations=(await readdir(new URL('migrations/',root))).filter(x=>x.endsWith('.sql'));
   const order=x=>x.replace('20261122_fix_employee','20261122_zfix_employee');
@@ -66,6 +67,7 @@ try {
     await script('migrations/'+migrations.find(file=>file.endsWith('_delete_owner_auth_with_company.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_light_theme_and_superadmin_overview.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_platform_company_directory.sql')));
+    await script('migrations/'+migrations.find(file=>file.endsWith('_platform_email_verification.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_company_backup_schedule.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_manual_company_backup.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_fix_company_backup_reference_types.sql')));
@@ -455,7 +457,30 @@ try {
   await db.query('insert into private.platform_administrators(user_id) values($1)',[stranger]);
   const companyCount = await scalar('select count(*)::int from companies');
   const accountCount = await scalar('select count(*)::int from auth.users where deleted_at is null');
-  await login(stranger);
+  const serverKey = 'a'.repeat(64), codeHash = 'b'.repeat(64), wrongHash = 'c'.repeat(64);
+  const passwordSession = await scalar('insert into auth.sessions(user_id) values($1) returning id',[stranger]);
+  const otherSession = await scalar('insert into auth.sessions(user_id) values($1) returning id',[stranger]);
+  await db.query("insert into private.platform_email_verification_config(key_hash) values(sha256(convert_to($1,'UTF8')))",[serverKey]);
+  const useSession = async (id, method='password') => {
+    await login(stranger);
+    await scalar("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({session_id:id,amr:[{method}]})]);
+  };
+  const challenge = (action, hash=codeHash, key=serverKey) => scalar('select platform_email_challenge($1,$2,$3)',[action,key,hash]);
+  await useSession(passwordSession, 'otp');
+  await assert.rejects(scalar('select platform_overview()'), {code:'42501'});
+  await assert.rejects(challenge('send'), {code:'42501'});
+  await useSession(passwordSession);
+  await assert.rejects(scalar('select platform_overview()'), {code:'PT428'});
+  await assert.rejects(scalar('select platform_companies()'), {code:'PT428'});
+  await assert.rejects(challenge('send',codeHash,'d'.repeat(64)), {code:'42501'});
+  assert.deepEqual(await challenge('send'), {status:'send',email:'other@test.invalid'});
+  await useSession(otherSession);
+  assert.equal((await challenge('send')).status,'limited');
+  assert.equal((await challenge('verify')).status,'expired');
+  await useSession(passwordSession);
+  assert.equal((await challenge('verify',wrongHash)).status,'invalid');
+  await assert.rejects(scalar('select platform_overview()'), {code:'PT428'});
+  assert.equal((await challenge('verify')).status,'verified');
   const overview = await scalar('select platform_overview()');
   assert.deepEqual(Object.keys(overview).sort(), ['accounts','active_members','companies','onboarded_companies']);
   assert.equal(overview.companies, companyCount);
@@ -470,6 +495,20 @@ try {
   assert.equal(firstCompanies.length, 2);
   assert.equal(nextCompanies[0].id, firstCompanies[1].id);
   assert.notEqual(firstCompanies[0].id, nextCompanies[0].id);
+  await useSession(otherSession);
+  await assert.rejects(scalar('select platform_overview()'), {code:'PT428'});
+  await db.exec('reset role');
+  await db.query("update private.platform_email_delivery_limits set last_sent=now()-interval '61 seconds' where user_id=$1",[stranger]);
+  await useSession(otherSession);
+  assert.equal((await challenge('send')).status,'send');
+  for (let attempt=0;attempt<5;attempt++) {
+    assert.equal((await challenge('verify',wrongHash)).status,attempt===4?'expired':'invalid');
+  }
+  assert.equal((await challenge('verify')).status,'expired');
+  await db.exec('reset role');
+  await db.query('delete from auth.sessions where id=$1',[passwordSession]);
+  await useSession(passwordSession);
+  await assert.rejects(scalar('select platform_overview()'), {code:'42501'});
   await db.exec('reset role; delete from private.platform_administrators');
   await login(stranger);
   await assert.rejects(scalar('select platform_overview()'), /administração da plataforma/);
