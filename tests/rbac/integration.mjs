@@ -65,6 +65,7 @@ try {
     await script('migrations/'+migrations.find(file=>file.endsWith('_delete_owned_company_account.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_delete_owner_auth_with_company.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_light_theme_and_superadmin_overview.sql')));
+    await script('migrations/'+migrations.find(file=>file.endsWith('_platform_company_directory.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_company_backup_schedule.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_manual_company_backup.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_fix_company_backup_reference_types.sql')));
@@ -445,9 +446,11 @@ try {
   assert.equal(await scalar('insert into user_preferences(profile_id) values($1) returning theme',[foreignOwnerProfile]),'light');
   await login(stranger);
   await assert.rejects(scalar('select platform_overview()'), /administração da plataforma/);
+  await assert.rejects(scalar('select platform_companies()'), /administração da plataforma/);
   await assert.rejects(db.query('insert into private.platform_administrators(user_id) values($1)',[stranger]), /permission denied/);
   await db.exec('reset role; set role anon');
   await assert.rejects(scalar('select platform_overview()'), /permission denied/);
+  await assert.rejects(scalar('select platform_companies()'), /permission denied/);
   await db.exec('reset role');
   await db.query('insert into private.platform_administrators(user_id) values($1)',[stranger]);
   const companyCount = await scalar('select count(*)::int from companies');
@@ -457,8 +460,19 @@ try {
   assert.deepEqual(Object.keys(overview).sort(), ['accounts','active_members','companies','onboarded_companies']);
   assert.equal(overview.companies, companyCount);
   assert.equal(overview.accounts, accountCount);
+  const { rows: matchedCompanies } = await db.query("select * from platform_companies('  LEGACY@OLD.INVALID  ')");
+  assert.deepEqual(matchedCompanies.map(item => item.id), [oldCompany]);
+  assert.deepEqual(Object.keys(matchedCompanies[0]).sort(), ['active_members','created_at','id','name','onboarding_completed','owner_email']);
+  assert.equal(matchedCompanies[0].active_members, 2);
+  assert.equal(await scalar("select count(*)::int from platform_companies('%')"), 0);
+  const { rows: firstCompanies } = await db.query("select * from platform_companies('',0,1)");
+  const { rows: nextCompanies } = await db.query("select * from platform_companies('',1,1)");
+  assert.equal(firstCompanies.length, 2);
+  assert.equal(nextCompanies[0].id, firstCompanies[1].id);
+  assert.notEqual(firstCompanies[0].id, nextCompanies[0].id);
   await db.exec('reset role; delete from private.platform_administrators');
   await login(stranger);
   await assert.rejects(scalar('select platform_overview()'), /administração da plataforma/);
+  await assert.rejects(scalar('select platform_companies()'), /administração da plataforma/);
   console.log('OK: RBAC, convites, isolamento, rollback e exclusão restrita de empresa de teste.');
 } finally { await db.close(); }

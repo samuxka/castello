@@ -6,18 +6,17 @@ import './index.css';
 import { LanguageProvider } from './context/LanguageContext';
 import { initPerformanceTelemetry } from './lib/telemetry';
 
-const SuperAdminPage = React.lazy(() => import('./pages/SuperAdminPage'));
 const isSuperAdminRoute = /^\/superadmin\/?$/.test(location.pathname);
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <LanguageProvider>
-      {isSuperAdminRoute
-        ? <React.Suspense fallback={null}><SuperAdminPage /></React.Suspense>
-        : <AccessGate><App /></AccessGate>}
-    </LanguageProvider>
-  </React.StrictMode>
-);
+if (isSuperAdminRoute) {
+  location.replace('https://admin.erpcastle.com/');
+} else {
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <LanguageProvider><AccessGate><App /></AccessGate></LanguageProvider>
+    </React.StrictMode>
+  );
+}
 
 // Inicializa telemetria de Web Vitals e requisições >500ms fora do caminho crítico de renderização
 if (typeof window !== 'undefined') {

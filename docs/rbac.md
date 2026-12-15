@@ -16,7 +16,11 @@ O Vite também atende `/api/invite-member` em desenvolvimento. A rota usa o mesm
 
 O endpoint `/api/invite-member` usa Resend. Configure as variáveis do servidor `RESEND_API_KEY`, `INVITATION_FROM` e `APP_ORIGIN`, além de `SUPABASE_URL` e uma chave pública do Supabase conforme o ambiente existente. Use o domínio do painel em `APP_ORIGIN` e um remetente habilitado para envio. Inclua a URL de retorno `/convite` desse domínio na configuração de redirecionamentos do Supabase Auth.
 
-O banco guarda o SHA-256 do token. O convite expira após 72 horas e o reenvio invalida o anterior. Para aceitar, o convidado deve autenticar a conta com o e-mail confirmado que recebeu o convite. O banco bloqueia convites já utilizados, expirados e revogados. O limite administrativo por empresa está preparado em `private.company_seat_limits`. Cobrança e superadmin ficam reservados para versões futuras.
+O banco guarda o SHA-256 do token. O convite expira após 72 horas e o reenvio invalida o anterior. Para aceitar, o convidado deve autenticar a conta com o e-mail confirmado que recebeu o convite. O banco bloqueia convites já utilizados, expirados e revogados. O limite administrativo por empresa está preparado em `private.company_seat_limits`.
+
+## Administração da plataforma
+
+O painel em [admin.erpcastle.com](https://admin.erpcastle.com) tem [repositório privado próprio](https://github.com/samuxka/castello-superadmin). As migrações e os testes do Supabase partilhado ficam neste repositório. As funções `platform_overview` e `platform_companies` exigem uma conta autorizada em `private.platform_administrators`.
 
 ## Migração e rollback
 
