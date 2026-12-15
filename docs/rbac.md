@@ -20,7 +20,7 @@ O banco guarda o SHA-256 do token. O convite expira após 72 horas e o reenvio i
 
 ## Administração da plataforma
 
-O painel em [admin.erpcastle.com](https://admin.erpcastle.com) tem [repositório privado próprio](https://github.com/samuxka/castello-superadmin). As migrações e os testes do Supabase partilhado ficam neste repositório. As funções `platform_overview` e `platform_companies` exigem uma conta autorizada em `private.platform_administrators` e uma sessão iniciada com senha e confirmada por código de e-mail.
+O painel em [admin.erpcastle.com](https://admin.erpcastle.com) tem [repositório privado próprio](https://github.com/samuxka/castello-superadmin). As migrações e os testes do Supabase partilhado ficam neste repositório. As funções `platform_overview`, `platform_companies` e `platform_users` exigem uma conta autorizada em `private.platform_administrators` e uma sessão iniciada com senha e confirmada por código de e-mail.
 
 Cada código é válido por dez minutos, tem até cinco tentativas e é consumido após a confirmação. O banco associa a confirmação à sessão do Supabase Auth. A autorização dura até oito horas e é invalidada ao encerrar a sessão. O envio usa uma chave de aplicação configurada na Vercel. O banco guarda apenas o hash SHA-256 dessa chave.
 

@@ -68,6 +68,7 @@ try {
     await script('migrations/'+migrations.find(file=>file.endsWith('_light_theme_and_superadmin_overview.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_platform_company_directory.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_platform_email_verification.sql')));
+    await script('migrations/'+migrations.find(file=>file.endsWith('_platform_user_directory.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_company_backup_schedule.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_manual_company_backup.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_fix_company_backup_reference_types.sql')));
@@ -449,10 +450,12 @@ try {
   await login(stranger);
   await assert.rejects(scalar('select platform_overview()'), /administração da plataforma/);
   await assert.rejects(scalar('select platform_companies()'), /administração da plataforma/);
+  await assert.rejects(scalar('select platform_users()'), {code:'42501'});
   await assert.rejects(db.query('insert into private.platform_administrators(user_id) values($1)',[stranger]), /permission denied/);
   await db.exec('reset role; set role anon');
   await assert.rejects(scalar('select platform_overview()'), /permission denied/);
   await assert.rejects(scalar('select platform_companies()'), /permission denied/);
+  await assert.rejects(scalar('select platform_users()'), /permission denied/);
   await db.exec('reset role');
   await db.query('insert into private.platform_administrators(user_id) values($1)',[stranger]);
   const companyCount = await scalar('select count(*)::int from companies');
@@ -472,6 +475,7 @@ try {
   await useSession(passwordSession);
   await assert.rejects(scalar('select platform_overview()'), {code:'PT428'});
   await assert.rejects(scalar('select platform_companies()'), {code:'PT428'});
+  await assert.rejects(scalar('select platform_users()'), {code:'PT428'});
   await assert.rejects(challenge('send',codeHash,'d'.repeat(64)), {code:'42501'});
   assert.deepEqual(await challenge('send'), {status:'send',email:'other@test.invalid'});
   await useSession(otherSession);
@@ -485,6 +489,14 @@ try {
   assert.deepEqual(Object.keys(overview).sort(), ['accounts','active_members','companies','onboarded_companies']);
   assert.equal(overview.companies, companyCount);
   assert.equal(overview.accounts, accountCount);
+  const { rows: matchedUsers } = await db.query("select * from platform_users('  OTHER@TEST.INVALID  ')");
+  assert.deepEqual(matchedUsers.map(user=>user.id), [stranger]);
+  assert.deepEqual(Object.keys(matchedUsers[0]).sort(), ['created_at','email','email_confirmed','id','platform_administrator']);
+  assert.equal(matchedUsers[0].platform_administrator, true);
+  const { rows: firstUsers } = await db.query("select id from platform_users('',0,1)");
+  const { rows: nextUsers } = await db.query("select id from platform_users('',1,1)");
+  assert.equal(firstUsers.length, 2);
+  assert.equal(nextUsers[0].id, firstUsers[1].id);
   const { rows: matchedCompanies } = await db.query("select * from platform_companies('  LEGACY@OLD.INVALID  ')");
   assert.deepEqual(matchedCompanies.map(item => item.id), [oldCompany]);
   assert.deepEqual(Object.keys(matchedCompanies[0]).sort(), ['active_members','created_at','id','name','onboarding_completed','owner_email']);
