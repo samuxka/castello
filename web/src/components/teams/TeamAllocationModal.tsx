@@ -41,8 +41,8 @@ export const TeamAllocationModal: React.FC<TeamAllocationModalProps> = ({
   const [endTime, setEndTime] = useState('');
   const [transferReason, setTransferReason] = useState('');
   const [notes, setNotes] = useState('');
-  const [recordSessionOnFinish, setRecordSessionOnFinish] = useState(true);
-  const [finishHours, setFinishHours] = useState('8');
+  const [recordSessionOnFinish, setRecordSessionOnFinish] = useState(false);
+  const [finishHours, setFinishHours] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
 
@@ -58,15 +58,8 @@ export const TeamAllocationModal: React.FC<TeamAllocationModalProps> = ({
     setEndTime(team.allocation_end_time || '');
     setTransferReason('');
     setNotes('');
-    setRecordSessionOnFinish(true);
-
-    if (team.allocated_at) {
-      const diff = (Date.now() - new Date(team.allocated_at).getTime()) / (1000 * 60 * 60);
-      const calc = Math.min(12, Math.max(0.5, Math.round(diff * 10) / 10));
-      setFinishHours(String(calc));
-    } else {
-      setFinishHours('8');
-    }
+    setRecordSessionOnFinish(false);
+    setFinishHours('');
     setIsDirty(false);
   }, [isOpen, team, mode, defaultDate]);
 

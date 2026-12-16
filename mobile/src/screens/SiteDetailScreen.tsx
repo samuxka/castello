@@ -1023,9 +1023,9 @@ export const SiteDetailScreen: React.FC<SiteDetailScreenProps> = ({
                   )}
 
                   {task.status === 'concluida_funcionario' && (
-                    <Text style={{ fontSize: 11, color: colors.primary, fontWeight: '600' }}>
-                      Concluído por: {task.completed_by_name}
-                    </Text>
+                    <View style={styles.badgePendingValidation}>
+                      <Text style={styles.badgePendingValidationText}>Em validação</Text>
+                    </View>
                   )}
 
                   {task.status === 'confirmada_chefe' && (
@@ -1036,18 +1036,16 @@ export const SiteDetailScreen: React.FC<SiteDetailScreenProps> = ({
                 </View>
               </View>
 
-              {task.status === 'pendente' ? (
+              {task.status !== 'confirmada_chefe' ? (
                 <TouchableOpacity
                   style={styles.btnCompleteTask}
                   onPress={() => handleOpenCompleteModal(task)}
                 >
                   <Ionicons name="camera" size={13} color="#FFFFFF" />
-                  <Text style={styles.btnCompleteTaskText}>Concluir</Text>
+                  <Text style={styles.btnCompleteTaskText}>
+                    {task.status === 'concluida_funcionario' ? 'Adicionar fotos' : 'Concluir'}
+                  </Text>
                 </TouchableOpacity>
-              ) : task.status === 'concluida_funcionario' ? (
-                <View style={styles.badgePendingValidation}>
-                  <Text style={styles.badgePendingValidationText}>Aguardando Chefe</Text>
-                </View>
               ) : (
                 <View style={styles.badgeConfirmed}>
                   <Text style={styles.badgeConfirmedText}>Validada</Text>
@@ -1145,7 +1143,7 @@ export const SiteDetailScreen: React.FC<SiteDetailScreenProps> = ({
             <View style={styles.modalHeader}>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.modalTitle, { color: colors.textMain }]}>
-                  Concluir Tarefa
+                  {completingTask?.status === 'concluida_funcionario' ? 'Adicionar fotos' : 'Concluir tarefa'}
                 </Text>
                 <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 2 }}>
                   {completingTask?.title}

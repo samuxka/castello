@@ -2017,7 +2017,7 @@ export async function getPublicSitePortal(
         tasks: Array.isArray(raw.tasks) ? raw.tasks.map(decodeTaskRow) : [],
         daily_logs: Array.isArray(raw.daily_logs) ? (raw.daily_logs as SiteDailyLog[]) : [],
         work_sessions: Array.isArray(raw.work_sessions)
-          ? raw.work_sessions.map(decodeSessionRow)
+          ? decodeWorkSessions(raw.work_sessions)
           : [],
         documents: Array.isArray(raw.documents) ? (raw.documents as SiteDocument[]) : [],
         accidents: Array.isArray(raw.accidents) ? (raw.accidents as SiteAccident[]) : [],
@@ -2141,6 +2141,13 @@ function decodeSessionRow(row: Record<string, unknown>): SiteWorkSession {
   };
 }
 
+function decodeWorkSessions(rows: Record<string, unknown>[]): SiteWorkSession[] {
+  return rows.map(decodeSessionRow).filter(({ description }) =>
+    !description?.startsWith('Sessão concluída antes da transferência para ') &&
+    !/^Turno (cumprido|finalizado) das \d{2}:\d{2} às \d{2}:\d{2} \(\d+(\.\d+)?h(\) antes da deslocação para .+| trabalhadas no local\))$/.test(description ?? '')
+  );
+}
+
 export async function getSiteWorkSessions(siteId: string): Promise<SiteWorkSession[]> {
   const localKey = getWorkSessionsStorageKey(siteId);
   if (supabase) {
@@ -2151,7 +2158,7 @@ export async function getSiteWorkSessions(siteId: string): Promise<SiteWorkSessi
         .eq('site_id', siteId)
         .order('work_date', { ascending: false });
       if (!error && data) {
-        const decoded = (data as Record<string, unknown>[]).map(decodeSessionRow);
+        const decoded = decodeWorkSessions(data);
         localStorage.setItem(localKey, JSON.stringify(decoded));
         return decoded;
       }
@@ -2162,7 +2169,7 @@ export async function getSiteWorkSessions(siteId: string): Promise<SiteWorkSessi
   const stored = localStorage.getItem(localKey);
   if (stored) {
     try {
-      return (JSON.parse(stored) as Record<string, unknown>[]).map(decodeSessionRow);
+      return decodeWorkSessions(JSON.parse(stored));
     } catch (err) {
       console.warn('Erro ao ler sessões locais:', err);
     }
@@ -2216,7 +2223,7 @@ export async function getTeamWorkSessions(params: {
 
       const { data, error } = await query;
       if (!error && data) {
-        candidateRows = (data as Record<string, unknown>[]).map(decodeSessionRow);
+        candidateRows = decodeWorkSessions(data);
       }
     } catch (e) {
       console.warn('Erro ao consultar sessões da equipa no Supabase:', e);
@@ -2229,7 +2236,7 @@ export async function getTeamWorkSessions(params: {
     try {
       const raw = localStorage.getItem(getWorkSessionsStorageKey(sId));
       if (raw) {
-        const localList = (JSON.parse(raw) as Record<string, unknown>[]).map(decodeSessionRow);
+        const localList = decodeWorkSessions(JSON.parse(raw));
         for (const item of localList) {
           if (!seenIds.has(item.id)) {
             seenIds.add(item.id);
@@ -2369,7 +2376,7 @@ export async function getCompanyWorkSessions(companyId?: string): Promise<SiteWo
         }
         const { data, error } = await query;
         if (!error && data) {
-          const decoded = (data as Record<string, unknown>[]).map(decodeSessionRow);
+          const decoded = decodeWorkSessions(data);
           setCached(cacheKey, decoded);
           return decoded;
         }
@@ -3342,7 +3349,9 @@ export async function updateTaskStatus(
   showToClient?: boolean,
   skipCalendarSync?: boolean
 ): Promise<void> {
+  let savedPhotos: string[] | undefined;
   if (supabase) {
+    const db = supabase;
     const patch: any = { status };
     if (status === 'concluida_funcionario') {
       patch.completed_by_name = operatorName;
@@ -3358,19 +3367,15 @@ export async function updateTaskStatus(
       }
     }
 
-    try {
-      let { error } = await supabase.from('site_tasks').update(patch).eq('id', taskId);
-      if (error && (error.code === 'PGRST204' || error.message?.includes('show_to_client'))) {
-        delete patch.show_to_client;
-        const retry = await supabase.from('site_tasks').update(patch).eq('id', taskId);
-        error = retry.error;
-      }
-      if (error) {
-        console.warn('Erro ao atualizar status da tarefa no Supabase:', error);
-      }
-    } catch (e) {
-      console.warn('Erro ao atualizar status da tarefa no Supabase:', e);
+    const update = () => db.from('site_tasks').update(patch).eq('id', taskId).select('completion_photos').single();
+    let result = await update();
+    if (patch.show_to_client !== undefined &&
+      (result.error?.code === 'PGRST204' || result.error?.message?.includes('show_to_client'))) {
+      delete patch.show_to_client;
+      result = await update();
     }
+    if (result.error) throw new Error(result.error.message);
+    if (Array.isArray(result.data?.completion_photos)) savedPhotos = result.data.completion_photos;
   }
 
   // Atualiza também em todos os caches locais de site_tasks
@@ -3386,7 +3391,10 @@ export async function updateTaskStatus(
           if (status === 'concluida_funcionario') {
             list[idx].completed_by_name = operatorName;
             list[idx].completed_at = new Date().toISOString();
-            if (completionPhotos) list[idx].completion_photos = completionPhotos;
+            if (savedPhotos) list[idx].completion_photos = savedPhotos;
+            else if (completionPhotos) {
+              list[idx].completion_photos = [...new Set([...(list[idx].completion_photos ?? []), ...completionPhotos])];
+            }
           } else if (status === 'confirmada_chefe') {
             list[idx].confirmed_by_name = operatorName;
             list[idx].confirmed_at = new Date().toISOString();
@@ -6543,33 +6551,9 @@ export async function allocateTeamToSiteWeb(params: {
   const prevSiteId = team.current_site_id;
   const prevSiteName = team.current_site_name;
 
-  // Se era uma transferência de outra obra ativa, fecha a alocação anterior e regista a sessão se aplicável
+  // A transferência encerra a alocação anterior no planeamento.
   let updatedHistory: TeamAllocationRecord[] = [...(team.allocation_history || [])];
   if (prevSiteId && prevSiteId !== site.id && isImmediate) {
-    if (team.allocated_at) {
-      const startMs = new Date(team.allocated_at).getTime();
-      const diffHours = Math.round(Math.max(0.1, (Date.now() - startMs) / (1000 * 60 * 60)) * 10) / 10;
-      if (diffHours > 0 && diffHours <= 24) {
-        const workersCount = (team.member_ids?.length || 0) + (team.leader_id ? 1 : 0);
-        await saveSiteWorkSession({
-          company_id: companyId || team.company_id || null,
-          site_id: prevSiteId,
-          team_id: team.id,
-          team_name: team.name,
-          leader_id: team.leader_id || null,
-          leader_name: team.leader_name,
-          workers_count: Math.max(1, workersCount),
-          work_date: todayStr,
-          hours_worked: diffHours,
-          man_hours: Math.round(diffHours * Math.max(1, workersCount) * 10) / 10,
-          member_ids_snapshot: [
-            ...(team.leader_id ? [team.leader_id] : []),
-            ...(team.member_ids || []),
-          ],
-          description: `Sessão concluída antes da transferência para ${site.name}${transferReason ? ` (Motivo: ${transferReason})` : ''}`,
-        });
-      }
-    }
     updatedHistory = updatedHistory.map((rec) =>
       rec.status === 'ativa' && rec.site_id === prevSiteId
         ? {
@@ -6690,39 +6674,34 @@ export async function finishTeamAllocationWeb(params: {
   notes?: string;
   companyId?: string;
 }): Promise<Team> {
-  const { team, recordSession = true, sessionHours, notes, companyId } = params;
+  const { team, recordSession = false, sessionHours, notes, companyId } = params;
   const nowIso = new Date().toISOString();
   const todayStr = nowIso.slice(0, 10);
   const prevSiteId = team.current_site_id;
   const prevSiteName = team.current_site_name;
 
   if (prevSiteId && recordSession) {
-    let calcHours = sessionHours;
-    if (typeof calcHours !== 'number' && team.allocated_at) {
-      const startMs = new Date(team.allocated_at).getTime();
-      const rawDiff = (Date.now() - startMs) / (1000 * 60 * 60);
-      calcHours = Math.round(Math.min(12, Math.max(0.5, rawDiff)) * 10) / 10;
+    if (typeof sessionHours !== 'number' || !Number.isFinite(sessionHours) || sessionHours <= 0 || sessionHours > 24) {
+      throw new Error('Introduza as horas efetivamente trabalhadas para registar a sessão.');
     }
-    if (calcHours && calcHours > 0) {
-      const workersCount = (team.member_ids?.length || 0) + (team.leader_id ? 1 : 0);
-      await saveSiteWorkSession({
-        company_id: companyId || team.company_id || null,
-        site_id: prevSiteId,
-        team_id: team.id,
-        team_name: team.name,
-        leader_id: team.leader_id || null,
-        leader_name: team.leader_name,
-        workers_count: Math.max(1, workersCount),
-        work_date: todayStr,
-        hours_worked: calcHours,
-        man_hours: Math.round(calcHours * Math.max(1, workersCount) * 10) / 10,
-        member_ids_snapshot: [
-          ...(team.leader_id ? [team.leader_id] : []),
-          ...(team.member_ids || []),
-        ],
-        description: notes || `Alocação encerrada em ${prevSiteName || 'obra'} (${calcHours}h de sessão)`,
-      });
-    }
+    const workersCount = (team.member_ids?.length || 0) + (team.leader_id ? 1 : 0);
+    await saveSiteWorkSession({
+      company_id: companyId || team.company_id || null,
+      site_id: prevSiteId,
+      team_id: team.id,
+      team_name: team.name,
+      leader_id: team.leader_id || null,
+      leader_name: team.leader_name,
+      workers_count: Math.max(1, workersCount),
+      work_date: todayStr,
+      hours_worked: sessionHours,
+      man_hours: Math.round(sessionHours * Math.max(1, workersCount) * 10) / 10,
+      member_ids_snapshot: [
+        ...(team.leader_id ? [team.leader_id] : []),
+        ...(team.member_ids || []),
+      ],
+      description: notes || 'Jornada registada manualmente no fecho da alocação.',
+    });
   }
 
   const updatedHistory = (team.allocation_history || []).map((rec) =>

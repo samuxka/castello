@@ -1226,6 +1226,13 @@ function decodeSessionMobileRow(row: any): SiteWorkSession {
   };
 }
 
+function decodeWorkSessionsMobile(rows: Record<string, unknown>[]): SiteWorkSession[] {
+  return rows.map(decodeSessionMobileRow).filter(({ description }) =>
+    !description?.startsWith('Sessão concluída antes da transferência para ') &&
+    !/^Turno (cumprido|finalizado) das \d{2}:\d{2} às \d{2}:\d{2} \(\d+(\.\d+)?h(\) antes da deslocação para .+| trabalhadas no local\))$/.test(description ?? '')
+  );
+}
+
 function encodeSessionMobileDescription(sess: Partial<SiteWorkSession>): string {
   const cleanDesc = stripSessionMetaMobile(sess.description) || '';
   const meta = {
@@ -1249,7 +1256,7 @@ export async function fetchSiteWorkSessionsMobile(siteId: string): Promise<SiteW
         .eq('site_id', siteId)
         .order('work_date', { ascending: false });
       if (!error && Array.isArray(data)) {
-        const decoded = data.map(decodeSessionMobileRow);
+        const decoded = decodeWorkSessionsMobile(data);
         await AsyncStorage.setItem(localKey, JSON.stringify(decoded));
         return decoded;
       }
@@ -1262,7 +1269,7 @@ export async function fetchSiteWorkSessionsMobile(siteId: string): Promise<SiteW
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        return parsed.map(decodeSessionMobileRow);
+        return decodeWorkSessionsMobile(parsed);
       }
     }
   } catch {}
@@ -1567,23 +1574,19 @@ export async function fetchUserTeamMobile(
 
 export async function allocateTeamToSiteMobile(
   teamId: string,
-  siteId: string,
-  siteName: string,
+  siteId: string | null,
+  siteName: string | null,
   companyId?: string
 ): Promise<Team> {
-  const now = new Date().toISOString();
   const updatePayload = {
     current_site_id: siteId,
     current_site_name: siteName,
-    allocated_at: now,
+    allocated_at: siteId ? new Date().toISOString() : null,
   };
 
   if (supabase) {
-    try {
-      await supabase.from('teams').update(updatePayload).eq('id', teamId);
-    } catch (e) {
-      console.warn('Erro ao alocar obra para equipa:', e);
-    }
+    const { error } = await supabase.from('teams').update(updatePayload).eq('id', teamId).select('id').single();
+    if (error) throw new Error(error.message);
   }
 
   const allTeams = await fetchTeamsMobile(companyId);
@@ -1591,111 +1594,9 @@ export async function allocateTeamToSiteMobile(
     t.id === teamId ? { ...t, ...updatePayload } : t
   );
   await AsyncStorage.setItem(TEAMS_MOBILE_KEY, JSON.stringify(updatedList));
-  const updatedTeam = updatedList.find((t) => t.id === teamId)!;
+  const updatedTeam = updatedList.find((t) => t.id === teamId);
+  if (!updatedTeam) throw new Error('Não foi possível carregar a equipa.');
   return updatedTeam;
-}
-
-export async function changeTeamSiteMobile(params: {
-  team: Team;
-  newSiteId: string;
-  newSiteName: string;
-  companyId?: string;
-}): Promise<{ session: SiteWorkSession | null; updatedTeam: Team }> {
-  const { team, newSiteId, newSiteName, companyId } = params;
-  let sessionCreated: SiteWorkSession | null = null;
-  const now = new Date().toISOString();
-
-  // 1. Se estava alocada em outra obra, calcula as horas e registra no site_work_sessions da obra anterior
-  if (team.current_site_id && team.allocated_at) {
-    const startMs = new Date(team.allocated_at).getTime();
-    const endMs = Date.now();
-    const diffHours = Math.max(0.1, (endMs - startMs) / (1000 * 60 * 60));
-    const roundedHours = Math.round(diffHours * 10) / 10;
-
-    const startTimeFormatted = new Date(team.allocated_at).toLocaleTimeString('pt-PT', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-    const endTimeFormatted = new Date().toLocaleTimeString('pt-PT', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-
-    sessionCreated = await saveSiteWorkSessionMobile({
-      company_id: companyId || team.company_id || null,
-      site_id: team.current_site_id,
-      team_id: team.id,
-      team_name: team.name,
-      leader_id: team.leader_id,
-      leader_name: team.leader_name,
-      workers_count: (team.member_ids?.length || team.member_names?.length || 0) + 1,
-      work_date: now.slice(0, 10),
-      hours_worked: roundedHours,
-      description: `Turno cumprido das ${startTimeFormatted} às ${endTimeFormatted} (${roundedHours}h) antes da deslocação para ${newSiteName}`,
-    });
-  }
-
-  // 2. Aloca para a nova obra com o novo timestamp
-  const updatedTeam = await allocateTeamToSiteMobile(team.id, newSiteId, newSiteName, companyId);
-  return { session: sessionCreated, updatedTeam };
-}
-
-export async function finishTeamShiftMobile(params: {
-  team: Team;
-  companyId?: string;
-}): Promise<{ session: SiteWorkSession | null; updatedTeam: Team }> {
-  const { team, companyId } = params;
-  let sessionCreated: SiteWorkSession | null = null;
-  const now = new Date().toISOString();
-
-  if (team.current_site_id && team.allocated_at) {
-    const startMs = new Date(team.allocated_at).getTime();
-    const endMs = Date.now();
-    const diffHours = Math.max(0.1, (endMs - startMs) / (1000 * 60 * 60));
-    const roundedHours = Math.round(diffHours * 10) / 10;
-
-    const startTimeFormatted = new Date(team.allocated_at).toLocaleTimeString('pt-PT', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-    const endTimeFormatted = new Date().toLocaleTimeString('pt-PT', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-
-    sessionCreated = await saveSiteWorkSessionMobile({
-      company_id: companyId || team.company_id || null,
-      site_id: team.current_site_id,
-      team_id: team.id,
-      team_name: team.name,
-      leader_id: team.leader_id,
-      leader_name: team.leader_name,
-      workers_count: (team.member_ids?.length || team.member_names?.length || 0) + 1,
-      work_date: now.slice(0, 10),
-      hours_worked: roundedHours,
-      description: `Turno finalizado das ${startTimeFormatted} às ${endTimeFormatted} (${roundedHours}h trabalhadas no local)`,
-    });
-  }
-
-  const updatePayload = {
-    current_site_id: null,
-    current_site_name: null,
-    allocated_at: null,
-  };
-
-  if (supabase) {
-    try {
-      await supabase.from('teams').update(updatePayload).eq('id', team.id);
-    } catch {}
-  }
-
-  const allTeams = await fetchTeamsMobile(companyId);
-  const updatedList = allTeams.map((t) =>
-    t.id === team.id ? { ...t, ...updatePayload } : t
-  );
-  await AsyncStorage.setItem(TEAMS_MOBILE_KEY, JSON.stringify(updatedList));
-  const updatedTeam = updatedList.find((t) => t.id === team.id)!;
-  return { session: sessionCreated, updatedTeam };
 }
 
 // ----------------------------------------------------------------------------

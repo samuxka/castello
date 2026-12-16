@@ -263,8 +263,8 @@ export function TeamDetailPage({
 
   // Estado operacional (Secção 3.5)
   const operationalStatus = useMemo(
-    () => getTeamOperationalStatus({ team, sessions, entries, todayStr }),
-    [team, sessions, entries, todayStr]
+    () => getTeamOperationalStatus({ team, entries, todayStr }),
+    [team, entries, todayStr]
   );
   const statusMeta = useMemo(
     () => getOperationalStatusBadgeMeta(operationalStatus),

@@ -44,17 +44,16 @@ export interface OperationalAlertItem {
 /**
  * Determina o estado operacional real da equipa (Secção 3.5):
  * - 'arquivada': equipa arquivada/inativa
- * - 'em_atividade': alocada a uma obra E com sessão de trabalho ativa hoje ou picagem de entrada em curso hoje
+ * - 'em_atividade': alocada a uma obra com picagem de entrada em curso nessa obra
  * - 'alocada': associada a uma obra, mas sem sessão de trabalho confirmada em curso neste momento
  * - 'disponivel': sem alocação ativa
  */
 export function getTeamOperationalStatus(params: {
   team: Team;
-  sessions?: SiteWorkSession[];
   entries?: TimeEntry[];
   todayStr?: string;
 }): TeamOperationalStatus {
-  const { team, sessions = [], entries = [], todayStr = new Date().toISOString().slice(0, 10) } = params;
+  const { team, entries = [], todayStr = new Date().toISOString().slice(0, 10) } = params;
 
   if (team.is_archived) {
     return 'arquivada';
@@ -65,37 +64,24 @@ export function getTeamOperationalStatus(params: {
     return 'disponivel';
   }
 
-  // Verifica se há sessão de trabalho registada hoje para esta equipa na obra atual
-  const hasTodaySession = sessions.some(
-    (s) =>
-      s.work_date === todayStr &&
-      (s.team_id === team.id ||
-        (s.site_id === team.current_site_id &&
-          s.team_name?.trim().toLowerCase() === team.name?.trim().toLowerCase()))
-  );
-
-  // Verifica se membros/líder têm picagem de ponto aberta hoje na obra (ou no dia de hoje)
   const participantIds = new Set<string>([
     ...(team.leader_id ? [team.leader_id] : []),
     ...(team.member_ids || []),
   ]);
-  const todayTeamEntries = entries.filter(
-    (e) =>
-      e.work_date === todayStr &&
-      participantIds.has(e.employee_id) &&
-      e.status !== 'rejeitado' &&
-      (!team.current_site_id || !e.site_id || e.site_id === team.current_site_id)
-  );
-  const hasEntradaToday = todayTeamEntries.some((e) => e.entry_type === 'entrada');
-
-  // Ou se a alocação foi iniciada hoje com hora de início registada dentro do horário atual
-  const allocatedToday = Boolean(team.allocated_at && team.allocated_at.slice(0, 10) === todayStr);
-
-  if (hasTodaySession || hasEntradaToday || (allocatedToday && Boolean(team.allocation_start_time))) {
-    return 'em_atividade';
+  const latestByEmployee = new Map<string, TimeEntry>();
+  for (const entry of entries) {
+    if (entry.work_date !== todayStr || !participantIds.has(entry.employee_id)
+      || entry.status === 'rejeitado' || entry.entry_type === 'almoco') continue;
+    const previous = latestByEmployee.get(entry.employee_id);
+    if (!previous || Date.parse(entry.recorded_at) > Date.parse(previous.recorded_at)) {
+      latestByEmployee.set(entry.employee_id, entry);
+    }
   }
 
-  return 'alocada';
+  const workingHere = Array.from(latestByEmployee.values()).some(
+    entry => entry.entry_type === 'entrada' && entry.site_id === team.current_site_id && Boolean(entry.site_id)
+  );
+  return workingHere ? 'em_atividade' : 'alocada';
 }
 
 export function getOperationalStatusBadgeMeta(status: TeamOperationalStatus): {

@@ -18,7 +18,7 @@ async function script(file) {
           $$insert into cron.job values ($1,$2,$3) returning 1::bigint$$;
       `);
     }
-    if (file.endsWith('_task_review_notifications.sql')) {
+    if (file.endsWith('_task_review_notifications.sql') || file.endsWith('_preserve_task_photos_and_block_allocation_hours.sql')) {
       // The hosted task table already has this column; the original schema dump predates photo submissions.
       await db.exec('alter table public.site_tasks add column if not exists completion_photos text[]');
     }
@@ -75,6 +75,7 @@ try {
     await script('migrations/'+migrations.find(file=>file.endsWith('_manual_company_backup.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_fix_company_backup_reference_types.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_delegated_record_details.sql')));
+    await script('migrations/'+migrations.find(file=>file.endsWith('_preserve_task_photos_and_block_allocation_hours.sql')));
   } else for(const file of migrations.filter(x=>x>='20261202')) await script('migrations/'+file);
   await login(oldOwner);assert.equal((await scalar('select member_context()')).company_id,oldCompany);
   if (!process.argv.includes('--sql-editor')) {
@@ -189,6 +190,30 @@ try {
   const task=(await scalar("select module_rows('tasks')")).id;
   await assert.rejects(write('tasks','update',task,{status:'confirmada_chefe'}));
   await assert.rejects(write('tasks','approve',task,{}));
+  await db.exec('begin');
+  await login(worker);
+  const submitPhotos = photos => scalar(
+    "update site_tasks set status='concluida_funcionario',completion_photos=$2::text[] where id=$1 returning completion_photos",
+    [task,photos],
+  );
+  assert.deepEqual(await submitPhotos(['https://example.test/first.jpg']),['https://example.test/first.jpg']);
+  await login(owner);
+  assert.deepEqual(await submitPhotos(['https://example.test/second.jpg','https://example.test/first.jpg']),[
+    'https://example.test/first.jpg','https://example.test/second.jpg',
+  ]);
+  assert.deepEqual(await submitPhotos(['https://example.test/second.jpg']),[
+    'https://example.test/first.jpg','https://example.test/second.jpg',
+  ]);
+  await db.exec('rollback');
+  await login(owner);
+  const saveWorkSession = (description,hours) => scalar(
+    "insert into site_work_sessions(id,company_id,site_id,leader_name,description,hours_worked) values($1,$2,$3,'Líder',$4,$5) returning hours_worked",
+    [randomUUID(),company,site,description,hours],
+  );
+  await assert.rejects(saveWorkSession('Turno finalizado das 08:15 às 18:15 (150.5h trabalhadas no local)\n<!--CASTELLO_SESS_META:{}-->',150.5),{code:'23514'});
+  await assert.rejects(saveWorkSession('Sessão concluída antes da transferência para Obra B',5),{code:'23514'});
+  assert.equal(Number(await saveWorkSession('Jornada manual validada',3.5)),3.5);
+  await login(member);
   await write('finance','create',null,{title:'Material',category:'materiais',type:'despesa',amount:'100'});
   const invoice=(await scalar("select module_rows('finance')")).id;
   await write('finance','register_payment',invoice,{amount:40});

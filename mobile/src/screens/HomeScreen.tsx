@@ -34,8 +34,6 @@ import {
   fetchSites,
   fetchUserTeamMobile,
   allocateTeamToSiteMobile,
-  changeTeamSiteMobile,
-  finishTeamShiftMobile,
 } from '../lib/supabase';
 import { showCustomAlert, showCustomConfirm } from '../context/DialogContext';
 
@@ -206,56 +204,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         employee.role === 'patrao')
   );
 
-  const getElapsedWorkTimeString = () => {
-    if (!userTeam?.allocated_at) return '0h 00m';
-    const startMs = new Date(userTeam.allocated_at).getTime();
-    const diffMs = Math.max(0, now.getTime() - startMs);
-    const totalMinutes = Math.floor(diffMs / (1000 * 60));
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
-    return `${hours}h ${minutes < 10 ? '0' : ''}${minutes}m`;
-  };
-
   const handleSelectSiteToAllocate = async (selectedSite: ConstructionSite) => {
     if (!userTeam) return;
     setTeamActionLoading(true);
     try {
-      if (userTeam.current_site_id && userTeam.current_site_id !== selectedSite.id) {
-        // Mudar de Obra: Salva horas na anterior e aloca na nova
-        const { session, updatedTeam } = await changeTeamSiteMobile({
-          team: userTeam,
-          newSiteId: selectedSite.id,
-          newSiteName: selectedSite.name,
-          companyId: employee.company_id || undefined,
-        });
-        setUserTeam(updatedTeam);
-        setSiteSelectModalVisible(false);
-        const hoursTxt = session ? `${session.hours_worked}h` : '';
-        showCustomAlert(
-          'Obra Alterada com Sucesso!',
-          `A equipa ${updatedTeam.name} foi deslocada para ${selectedSite.name}.${
-            hoursTxt ? ` Foram contabilizadas e enviadas ${hoursTxt} trabalhadas na obra anterior para o portal do cliente.` : ''
-          }`,
-          [{ text: 'OK' }],
-          'success'
-        );
-      } else {
-        // Primeira alocação do dia
-        const updated = await allocateTeamToSiteMobile(
-          userTeam.id,
-          selectedSite.id,
-          selectedSite.name,
-          employee.company_id || undefined
-        );
-        setUserTeam(updated);
-        setSiteSelectModalVisible(false);
-        showCustomAlert(
-          'Equipa Alocada!',
-          `A equipa ${updated.name} iniciou os trabalhos na obra ${selectedSite.name}. O tempo de permanência começou a contar agora.`,
-          [{ text: 'OK' }],
-          'success'
-        );
-      }
+      const updated = await allocateTeamToSiteMobile(
+        userTeam.id,
+        selectedSite.id,
+        selectedSite.name,
+        employee.company_id || undefined
+      );
+      setUserTeam(updated);
+      setSiteSelectModalVisible(false);
+      showCustomAlert('Equipa alocada', `A equipa ${updated.name} foi alocada à obra ${selectedSite.name}.`,
+        [{ text: 'OK' }], 'success');
     } catch (err: any) {
       showCustomAlert('Erro', err.message || 'Falha ao alocar obra.', [{ text: 'OK' }], 'danger');
     } finally {
@@ -263,36 +225,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   };
 
-  const handleConfirmFinishShift = () => {
+  const handleConfirmFinishAllocation = () => {
     if (!userTeam || !userTeam.current_site_id) return;
     showCustomConfirm(
-      'Finalizar Turno na Obra?',
-      `Deseja concluir o trabalho da equipa ${userTeam.name} na obra "${userTeam.current_site_name}"? As horas de hoje serão gravadas automaticamente para o relatório do cliente.`,
+      'Encerrar alocação?',
+      `Deseja encerrar a alocação da equipa ${userTeam.name} na obra "${userTeam.current_site_name}"?`,
       async () => {
         setTeamActionLoading(true);
         try {
-          const { session, updatedTeam } = await finishTeamShiftMobile({
-            team: userTeam,
-            companyId: employee.company_id || undefined,
-          });
+          const updatedTeam = await allocateTeamToSiteMobile(userTeam.id, null, null, employee.company_id || undefined);
           setUserTeam(updatedTeam);
-          const hoursTxt = session ? `${session.hours_worked}h` : '';
-          showCustomAlert(
-            'Turno Finalizado!',
-            `Turno encerrado com sucesso.${
-              hoursTxt ? ` Foram registadas ${hoursTxt} de trabalho da equipa para o cliente.` : ''
-            }`,
-            [{ text: 'OK' }],
-            'success'
-          );
+          showCustomAlert('Alocação encerrada', `A equipa ${updatedTeam.name} ficou disponível.`,
+            [{ text: 'OK' }], 'success');
         } catch (err: any) {
-          showCustomAlert('Erro', err.message || 'Erro ao finalizar turno.', [{ text: 'OK' }], 'danger');
+          showCustomAlert('Erro', err.message || 'Erro ao encerrar a alocação.', [{ text: 'OK' }], 'danger');
         } finally {
           setTeamActionLoading(false);
         }
       },
       undefined,
-      'Sim, Finalizar Turno',
+      'Encerrar alocação',
       'Cancelar',
       'danger'
     );
@@ -634,8 +586,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             >
               {userTeam
                 ? userTeam.current_site_name
-                  ? `Em Obra: ${userTeam.current_site_name} (${getElapsedWorkTimeString()})`
-                  : 'Nenhuma obra alocada hoje'
+                  ? `Obra alocada: ${userTeam.current_site_name}`
+                  : 'Nenhuma obra alocada'
                 : 'Toque para consultar a sua equipa'}
             </Text>
           </View>
@@ -892,7 +844,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           letterSpacing: 0.5,
                         }}
                       >
-                        {userTeam.current_site_name ? 'Obra Alocada Hoje' : 'Sem Obra Ativa'}
+                        {userTeam.current_site_name ? 'Obra alocada' : 'Sem obra alocada'}
                       </Text>
                       <View
                         style={{
@@ -910,36 +862,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           {userTeam.current_site_name}
                         </Text>
 
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 8 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                            <Ionicons name="time-outline" size={15} color={colors.primary} />
-                            <Text style={{ fontSize: 12, color: colors.textMuted }}>
-                              Início:{' '}
-                              <Text style={{ fontWeight: '700', color: colors.textMain }}>
-                                {userTeam.allocated_at
-                                  ? new Date(userTeam.allocated_at).toLocaleTimeString('pt-PT', {
-                                      hour: '2-digit',
-                                      minute: '2-digit',
-                                    })
-                                  : '08:00'}
-                              </Text>
-                            </Text>
-                          </View>
-
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                            <Ionicons name="timer-outline" size={15} color={colors.success} />
-                            <Text style={{ fontSize: 12, color: colors.textMuted }}>
-                              Permanência:{' '}
-                              <Text style={{ fontWeight: '800', color: colors.success }}>
-                                {getElapsedWorkTimeString()}
-                              </Text>
-                            </Text>
-                          </View>
-                        </View>
+                        {userTeam.allocated_at && (
+                          <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 8 }}>
+                            Alocada desde {new Date(userTeam.allocated_at).toLocaleDateString('pt-PT')}
+                          </Text>
+                        )}
                       </View>
                     ) : (
                       <Text style={{ fontSize: 13, color: colors.textMuted, marginTop: 6 }}>
-                        A equipa ainda não iniciou atividade em nenhuma obra hoje.
+                        A equipa está disponível para alocação.
                       </Text>
                     )}
 
@@ -970,7 +901,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
                             <TouchableOpacity
                               activeOpacity={0.8}
-                              onPress={handleConfirmFinishShift}
+                              onPress={handleConfirmFinishAllocation}
                               disabled={teamActionLoading}
                               style={{
                                 borderWidth: 1,
@@ -985,7 +916,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                             >
                               <Ionicons name="stop-circle-outline" size={16} color="#EF4444" />
                               <Text style={{ color: '#EF4444', fontWeight: '700', fontSize: 13 }}>
-                                Finalizar Turno na Obra
+                                Encerrar alocação
                               </Text>
                             </TouchableOpacity>
                           </>
