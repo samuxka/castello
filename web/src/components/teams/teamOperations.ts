@@ -44,7 +44,7 @@ export interface OperationalAlertItem {
 /**
  * Determina o estado operacional real da equipa (Secção 3.5):
  * - 'arquivada': equipa arquivada/inativa
- * - 'em_atividade': alocada a uma obra com picagem de entrada em curso nessa obra
+ * - 'em_atividade': alocada a uma obra com picagem de entrada em curso
  * - 'alocada': associada a uma obra, mas sem sessão de trabalho confirmada em curso neste momento
  * - 'disponivel': sem alocação ativa
  */
@@ -78,8 +78,9 @@ export function getTeamOperationalStatus(params: {
     }
   }
 
+  // O registo de ponto do app também pode ser geral, sem obra indicada.
   const workingHere = Array.from(latestByEmployee.values()).some(
-    entry => entry.entry_type === 'entrada' && entry.site_id === team.current_site_id && Boolean(entry.site_id)
+    entry => entry.entry_type === 'entrada' && (!entry.site_id || entry.site_id === team.current_site_id)
   );
   return workingHere ? 'em_atividade' : 'alocada';
 }
