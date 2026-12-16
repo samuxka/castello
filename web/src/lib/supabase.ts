@@ -226,6 +226,8 @@ function applyCloudSettingsToCompany(
     enriched.active_sites_count || srcCloud.active_sites_count || srcMeta.active_sites_count || null;
   enriched.primary_goal = enriched.primary_goal || srcCloud.primary_goal || srcMeta.primary_goal || null;
 
+  if ('onboarding_completed' in company) return enriched;
+
   enriched.terms_accepted_at =
     enriched.terms_accepted_at || srcCloud.terms_accepted_at || srcMeta.terms_accepted_at || null;
   enriched.privacy_accepted_at =
@@ -299,6 +301,10 @@ export function isCompanyOnboardingPending(
   cloudSettings?: CompanyCloudSettings | null,
   userMetadata?: Record<string, any> | null
 ): boolean {
+  if ('onboarding_completed' in company) {
+    return company.onboarding_completed !== true || company.terms_accepted !== true || company.privacy_accepted !== true;
+  }
+
   const enriched = applyCloudSettingsToCompany(company, cloudSettings, userMetadata);
 
   // 1. Se já aceitou os Termos de Uso e a Política de Privacidade, está concluído
@@ -530,29 +536,28 @@ export async function savePendingOnboardingProgress(
 }
 
 /**
- * Conclui definitivamente o questionário multi-step e grava o aceite dos Termos de Uso
- * e da Política de Privacidade na tabela public.companies, nas configurações em nuvem e no Supabase Auth.
+ * Guarda o questionário e os aceites na empresa antes de liberar o painel.
  */
 export async function completeCompanyOnboardingAndTerms(
   company: Company,
   onboardingAnswers: OnboardingAnswersMap
 ): Promise<Company> {
+  if (!supabase || !company.id) throw new Error('Serviço de cadastro indisponível. Tente novamente.');
   await pendingOnboardingSync.get(company.id);
   const acceptedAt = new Date().toISOString();
   const cleanAnswers: OnboardingAnswersMap = {
-    industry: onboardingAnswers.industry || '',
-    years_active: onboardingAnswers.years_active || '',
-    team_size: onboardingAnswers.team_size || '',
-    active_sites_count: onboardingAnswers.active_sites_count || '',
-    primary_goal: onboardingAnswers.primary_goal || '',
+    industry: onboardingAnswers.industry?.trim() || '',
+    years_active: onboardingAnswers.years_active?.trim() || '',
+    team_size: onboardingAnswers.team_size?.trim() || '',
+    active_sites_count: onboardingAnswers.active_sites_count?.trim() || '',
+    primary_goal: onboardingAnswers.primary_goal?.trim() || '',
   };
+  if (!areAllOnboardingQuestionsAnswered(cleanAnswers)) {
+    throw new Error('Volte ao questionário e responda a todas as perguntas antes de concluir o cadastro.');
+  }
 
-  const completedFields: Partial<Company> = {
-    industry: cleanAnswers.industry || null,
-    years_active: cleanAnswers.years_active || null,
-    team_size: cleanAnswers.team_size || null,
-    active_sites_count: cleanAnswers.active_sites_count || null,
-    primary_goal: cleanAnswers.primary_goal || null,
+  const completedFields = {
+    ...cleanAnswers,
     terms_accepted: true,
     terms_accepted_at: acceptedAt,
     privacy_accepted: true,
@@ -561,87 +566,35 @@ export async function completeCompanyOnboardingAndTerms(
     onboarding_completed_at: acceptedAt,
   };
 
-  let mergedCompany: Company = stripSensitiveCompanyFields({
-    ...company,
-    ...completedFields,
-  });
+  const { data: updatedRow, error } = await supabase
+    .from('companies')
+    .update(completedFields)
+    .eq('id', company.id)
+    .select(COMPANY_SAFE_COLS)
+    .single();
 
-  if (supabase && company.id) {
-    // 1. Atualiza colunas na tabela public.companies (com fallback se a migração ainda não tiver sido corrida)
-    try {
-      const { data: updatedRow, error: updateErr } = await supabase
-        .from('companies')
-        .update({
-          industry: completedFields.industry,
-          years_active: completedFields.years_active,
-          team_size: completedFields.team_size,
-          active_sites_count: completedFields.active_sites_count,
-          primary_goal: completedFields.primary_goal,
-          terms_accepted: true,
-          terms_accepted_at: acceptedAt,
-          privacy_accepted: true,
-          privacy_accepted_at: acceptedAt,
-          onboarding_completed: true,
-          onboarding_completed_at: acceptedAt,
-        })
-        .eq('id', company.id)
-        .select('*')
-        .maybeSingle();
-
-      if (!updateErr && updatedRow) {
-        mergedCompany = stripSensitiveCompanyFields({
-          ...mergedCompany,
-          ...(updatedRow as unknown as Company),
-          ...completedFields,
-        });
-      }
-    } catch {}
-
-    // 2. Persiste nas configurações em nuvem (company_notifications -> settings_${companyId})
-    try {
-      await saveCompanyCloudSettings(company.id, {
-        logo_url: mergedCompany.logo_url,
-        theme_color: (mergedCompany.theme_color as ThemeColor) || 'azul',
-        theme_mode: (mergedCompany.theme_mode as ThemeMode) || 'light',
-        industry: completedFields.industry,
-        years_active: completedFields.years_active,
-        team_size: completedFields.team_size,
-        active_sites_count: completedFields.active_sites_count,
-        primary_goal: completedFields.primary_goal,
-        terms_accepted: true,
-        terms_accepted_at: acceptedAt,
-        privacy_accepted: true,
-        privacy_accepted_at: acceptedAt,
-        onboarding_completed: true,
-        onboarding_completed_at: acceptedAt,
-        onboarding_stage: 'terms',
-        onboarding_step_index: 4,
-      });
-    } catch {}
-
-    // 3. Persiste nos metadados do utilizador autenticado no Supabase Auth (auth.users)
-    try {
-      await supabase.auth.updateUser({
-        data: {
-          company_id: company.id,
-          company_name: mergedCompany.name,
-          industry: completedFields.industry,
-          years_active: completedFields.years_active,
-          team_size: completedFields.team_size,
-          active_sites_count: completedFields.active_sites_count,
-          primary_goal: completedFields.primary_goal,
-          terms_accepted: true,
-          terms_accepted_at: acceptedAt,
-          privacy_accepted: true,
-          privacy_accepted_at: acceptedAt,
-          onboarding_completed: true,
-          onboarding_completed_at: acceptedAt,
-          onboarding_stage: 'terms',
-          onboarding_step_index: 4,
-        },
-      });
-    } catch {}
+  if (error || !updatedRow?.onboarding_completed || !updatedRow.terms_accepted || !updatedRow.privacy_accepted) {
+    if (error) console.warn('Falha ao guardar o cadastro da empresa', error.code);
+    throw new Error('Não foi possível guardar as respostas e os aceites do cadastro. Tente novamente.');
   }
+
+  const mergedCompany = stripSensitiveCompanyFields({ ...company, ...(updatedRow as Company) });
+  const completedProgress = {
+    ...completedFields,
+    onboarding_stage: 'terms' as const,
+    onboarding_step_index: 4,
+  };
+  await saveCompanyCloudSettings(company.id, {
+    ...completedProgress,
+    logo_url: mergedCompany.logo_url,
+    theme_color: (mergedCompany.theme_color as ThemeColor) || 'azul',
+    theme_mode: (mergedCompany.theme_mode as ThemeMode) || 'light',
+  });
+  try {
+    await supabase.auth.updateUser({
+      data: { ...completedProgress, company_id: company.id, company_name: mergedCompany.name },
+    });
+  } catch {}
 
   clearLocalPendingOnboardingState();
   clearPendingEmailVerificationDraft();

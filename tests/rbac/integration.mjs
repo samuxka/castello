@@ -42,7 +42,7 @@ try {
     alter table storage.objects enable row level security; grant usage on schema storage to anon,authenticated;
     grant select,insert,update,delete on storage.objects to anon,authenticated;
     create schema auth; create schema extensions; create extension pgcrypto schema extensions;
-    create table auth.users(id uuid primary key,email text unique,email_confirmed_at timestamptz,encrypted_password text,created_at timestamptz default now(),deleted_at timestamptz);
+    create table auth.users(id uuid primary key,email text unique,email_confirmed_at timestamptz,encrypted_password text,created_at timestamptz default now(),deleted_at timestamptz,raw_user_meta_data jsonb);
     create table auth.identities(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users on delete cascade,provider text);
     create table auth.sessions(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users on delete cascade);
     create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
@@ -555,5 +555,27 @@ try {
   await login(stranger);
   await assert.rejects(scalar('select platform_overview()'), /administração da plataforma/);
   await assert.rejects(scalar('select platform_companies()'), /administração da plataforma/);
+
+  await db.exec('reset role');
+  const consentAt = '2026-12-14T12:00:00Z';
+  const submission = {
+    industry:'residencial',years_active:'1_a_3_anos',team_size:'6_a_15',active_sites_count:'1_a_2',
+    primary_goal:'ponto_e_presencas,controlo_financeiro',terms_accepted:true,privacy_accepted:true,onboarding_completed:true,
+    terms_accepted_at:consentAt,privacy_accepted_at:consentAt,onboarding_completed_at:consentAt,
+  };
+  await db.query('update companies set onboarding_completed=false, terms_accepted=false, privacy_accepted=false where id in ($1,$2)',[oldCompany,foreignCompany]);
+  for (const [companyId, ownerId] of [[oldCompany,oldOwner],[foreignCompany,stranger]]) {
+    await db.query("insert into company_notifications(id,company_id,title,content) values('settings_'||$1::text,$1::uuid,'__CASTELLO_COMPANY_SETTINGS__',$2) on conflict(id) do update set content=excluded.content",[companyId,JSON.stringify(submission)]);
+    await db.query("update auth.users set raw_user_meta_data=$2::jsonb where id=$1",[ownerId,JSON.stringify({
+      ...submission, company_id:companyId, privacy_accepted:companyId===oldCompany,
+    })]);
+  }
+  await script('migrations/'+migrations.find(file=>file.endsWith('_repair_company_onboarding_completion.sql')));
+  const restoredOnboarding = await scalar("select jsonb_build_object('completed',onboarding_completed,'terms',terms_accepted,'privacy',privacy_accepted,'goals',primary_goal,'accepted_at',privacy_accepted_at) from companies where id=$1",[oldCompany]);
+  assert.deepEqual(restoredOnboarding,{completed:true,terms:true,privacy:true,goals:submission.primary_goal,accepted_at:'2026-12-14T12:00:00+00:00'});
+  assert.equal(await scalar('select onboarding_completed from companies where id=$1',[foreignCompany]),false);
+  await login(stranger);
+  await assert.rejects(db.query('update companies set onboarding_completed=true where id=$1 returning *',[foreignCompany]), {code:'42501'});
+  assert.equal(await scalar('update companies set onboarding_completed=true,terms_accepted=true,privacy_accepted=true where id=$1 returning onboarding_completed',[foreignCompany]),true);
   console.log('OK: RBAC, convites, isolamento, rollback e exclusão restrita de empresa de teste.');
 } finally { await db.close(); }
