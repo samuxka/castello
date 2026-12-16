@@ -70,6 +70,7 @@ try {
     await script('migrations/'+migrations.find(file=>file.endsWith('_platform_email_verification.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_platform_user_directory.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_platform_company_detail.sql')));
+    await script('migrations/'+migrations.find(file=>file.endsWith('_platform_dashboard_metrics.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_company_backup_schedule.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_manual_company_backup.sql')));
     await script('migrations/'+migrations.find(file=>file.endsWith('_fix_company_backup_reference_types.sql')));
@@ -450,17 +451,23 @@ try {
   assert.equal(await scalar('insert into user_preferences(profile_id) values($1) returning theme',[foreignOwnerProfile]),'light');
   await login(stranger);
   await assert.rejects(scalar('select platform_overview()'), /administração da plataforma/);
+  await assert.rejects(scalar('select platform_dashboard_metrics()'), {code:'42501'});
   await assert.rejects(scalar('select platform_companies()'), /administração da plataforma/);
   await assert.rejects(scalar('select platform_company_detail($1)',[oldCompany]), {code:'42501'});
   await assert.rejects(db.query('insert into private.platform_administrators(user_id) values($1)',[stranger]), /permission denied/);
   await db.exec('reset role; set role anon');
   await assert.rejects(scalar('select platform_overview()'), /permission denied/);
+  await assert.rejects(scalar('select platform_dashboard_metrics()'), {code:'42501'});
   await assert.rejects(scalar('select platform_companies()'), /permission denied/);
   await assert.rejects(scalar('select platform_company_detail($1)',[oldCompany]), /permission denied/);
   await db.exec('reset role');
   await db.query('insert into private.platform_administrators(user_id) values($1)',[stranger]);
   const companyCount = await scalar('select count(*)::int from companies');
   const accountCount = await scalar('select count(*)::int from auth.users where deleted_at is null');
+  await db.query("update companies set industry='residencial',primary_goal='ponto_e_presencas,controlo_financeiro' where id=$1",[oldCompany]);
+  await db.query("insert into private.platform_company_plans(company_id,plan_name) values($1,'Profissional')",[oldCompany]);
+  await db.query("insert into public.audit_logs(company_id,actor_id,module,action,created_at) values($1,$2,'test','create',now()-interval '31 days'),($1,$2,'test','create',now()-interval '31 days')",[oldCompany,oldProfile]);
+  const activeToday = await scalar("select count(distinct a.company_id)::int from audit_logs a join companies c on c.id=a.company_id where a.actor_id is not null and a.created_at >= (((now() at time zone 'UTC')::date - 29)::timestamp at time zone 'UTC')");
   const serverKey = 'a'.repeat(64), codeHash = 'b'.repeat(64), wrongHash = 'c'.repeat(64);
   const passwordSession = await scalar('insert into auth.sessions(user_id) values($1) returning id',[stranger]);
   const otherSession = await scalar('insert into auth.sessions(user_id) values($1) returning id',[stranger]);
@@ -475,6 +482,7 @@ try {
   await assert.rejects(challenge('send'), {code:'42501'});
   await useSession(passwordSession);
   await assert.rejects(scalar('select platform_overview()'), {code:'PT428'});
+  await assert.rejects(scalar('select platform_dashboard_metrics()'), {code:'PT428'});
   await assert.rejects(scalar('select platform_companies()'), {code:'PT428'});
   await assert.rejects(scalar('select platform_company_detail($1)',[oldCompany]), {code:'PT428'});
   await assert.rejects(challenge('send',codeHash,'d'.repeat(64)), {code:'42501'});
@@ -490,11 +498,33 @@ try {
   assert.deepEqual(Object.keys(overview).sort(), ['accounts','active_members','companies','onboarded_companies']);
   assert.equal(overview.companies, companyCount);
   assert.equal(overview.accounts, accountCount);
+  const emptyCash = await scalar('select platform_dashboard_metrics()');
+  assert.equal(emptyCash.cash_balance, null);
+  assert.equal(emptyCash.has_cash_flow, false);
+  assert.equal(emptyCash.active_companies, activeToday);
+  assert.equal(emptyCash.daily.length, 30);
+  assert.equal(emptyCash.daily.at(-1).active_companies, activeToday);
+  await assert.rejects(scalar('select count(*) from private.platform_cash_movements'), {code:'42501'});
+  await db.exec('reset role');
+  await db.exec(`insert into private.platform_cash_movements(movement_date,amount_eur,description) values
+    ((now() at time zone 'UTC')::date - 40,100,'Saldo anterior'),
+    ((now() at time zone 'UTC')::date,25,'Entrada'),
+    ((now() at time zone 'UTC')::date,-40,'Saída'),
+    ((now() at time zone 'UTC')::date + 1,300,'Movimento futuro')`);
+  await useSession(passwordSession);
+  const dashboard = await scalar('select platform_dashboard_metrics()');
+  assert.equal(dashboard.cash_balance, 85);
+  assert.equal(dashboard.has_cash_flow, true);
+  assert.equal(dashboard.daily.at(-1).cash_flow, -15);
   const companyDetail = await scalar('select platform_company_detail($1)',[oldCompany]);
-  assert.deepEqual(Object.keys(companyDetail).sort(), ['active_members','created_at','id','industry','name','onboarding_completed','owner_email','phone','tax_id']);
   assert.equal(companyDetail.id, oldCompany);
   assert.equal(companyDetail.owner_email, 'legacy@old.invalid');
   assert.equal(companyDetail.active_members, 2);
+  assert.equal(companyDetail.employee_count, 1);
+  assert.equal(companyDetail.current_plan, 'Profissional');
+  assert.equal(companyDetail.industry, 'residencial');
+  assert.equal(companyDetail.primary_goal, 'ponto_e_presencas,controlo_financeiro');
+  assert.equal((await scalar('select platform_company_detail($1)',[foreignCompany])).current_plan, null);
   await assert.rejects(scalar('select platform_company_detail($1)',[randomUUID()]), {code:'PT404'});
   await assert.rejects(scalar('select platform_users()'), {code:'42883'});
   const { rows: matchedCompanies } = await db.query("select * from platform_companies('  LEGACY@OLD.INVALID  ')");

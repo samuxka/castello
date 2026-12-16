@@ -450,14 +450,14 @@ export function VehicleScreen({ employee, theme }: VehicleScreenProps) {
         <ScrollView style={styles.scrollArea} contentContainerStyle={{ paddingBottom: 30 }}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.textMain }]}>
-              Materiais & Ferramentas a Bordo
+              Materiais & Ferramentas
             </Text>
             <TouchableOpacity
               style={[styles.actionButton, { backgroundColor: colors.action }]}
               onPress={() => setLoadModalOpen(true)}
             >
               <Ionicons name="add" size={16} color="#FFFFFF" style={{ marginRight: 4 }} />
-              <Text style={styles.actionButtonText}>Adicionar do Estoque</Text>
+              <Text style={styles.actionButtonText}>Adicionar</Text>
             </TouchableOpacity>
           </View>
 
@@ -918,7 +918,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   plateContainer: {
-    backgroundColor: '#1E293B',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 6,
