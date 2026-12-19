@@ -213,7 +213,7 @@ export default defineConfig(({ mode }) => {
                 const configuredHostnames = (
                   process.env.TURNSTILE_HOSTNAMES ||
                   env.TURNSTILE_HOSTNAMES ||
-                  'localhost,127.0.0.1,www.erpcastle.com,erpcastle.com,castello-ponto.vercel.app'
+                  'localhost,127.0.0.1,app.erpcastle.com,www.erpcastle.com,erpcastle.com,castello-ponto.vercel.app'
                 )
                   .split(',')
                   .map((h: string) => h.trim().toLowerCase())

@@ -1,3 +1,5 @@
+> **Nota de documentação:** Este arquivo contém contexto histórico. Para funcionalidades e configuração atuais, consulte o [README](README.md) e a implementação. A sincronização offline de pontos descrita no documento técnico não está garantida. As permissões administrativas seguem o modelo descrito em [RBAC](docs/rbac.md).
+
 # Castello ERP & Ponto — Documentação Técnica, Regras e Dicionário de Dados
 
 > **Versão do Documento:** 1.0.0  

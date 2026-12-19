@@ -1,61 +1,79 @@
-# Castelo Ponto — App Mobile (Expo) + Painel Web do Patrão + Supabase
+# Castello ERP & Ponto
 
-Sistema completo de picagem de ponto para construção civil e equipes externas, composto por:
-1. **App Mobile (`/mobile`)** feito em **React Native + Expo**
-2. **Painel Web do Patrão (`/web`)** feito em **React + Vite + TypeScript**
-3. **Banco de Dados (`/supabase`)** estruturado para **Supabase Postgres** com RLS e índices otimizados
+Sistema de gestão para construção civil e equipes de campo. O painel web reúne a gestão operacional e financeira. O aplicativo móvel atende os colaboradores em obra.
 
----
+## Domínios
 
-## 📱 Funcionalidades do App Mobile (`/mobile`)
+- [erpcastle.com](https://erpcastle.com) — landing page pública.
+- [app.erpcastle.com](https://app.erpcastle.com) — sistema web e fluxos de autenticação.
+- [admin.erpcastle.com](https://admin.erpcastle.com) — superadmin, mantido em repositório separado.
 
-- **Aba Início**:
-  - **Card de Horas no Mês**: Mostra o total de horas trabalhadas no mês atual, meta mensal em barra de progresso e obra vinculada.
-  - **Relógio Digital em Tempo Real**: Exibe a hora exata (`HH:MM:SS`) e a data por extenso abaixo do card.
-  - **Botão "Registrar Ponto"**: Abre um Dialog com as opções **Entrada**, **Almoço** e **Saída**.
-  - **Timer de 1h no Almoço + Alarme em Segundo Plano**: Ao selecionar **Almoço**, o relógio digital se transforma automaticamente em um **Timer Regressivo de 1 hora (`01:00:00`)**. Mesmo que o aplicativo vá para segundo plano, o horário alvo fica persistido e uma notificação de alarme de máxima prioridade (`expo-notifications`) + som sintetizado contínuo (`expo-av`) e vibração são disparados quando o tempo termina. Inclui também um botão *"Simular Alarme (5s)"* para testar o toque imediatamente.
-- **Aba Obras**: Lista informativa das obras da empresa com filtro por status (*Ativas*, *Pausadas*, *Concluídas*), endereço, engenheiro responsável e destaque para a obra do funcionário.
-- **Aba Calendário**: Grade mensal interativa + relatório dia a dia mostrando os horários de Entrada, Almoço, Saída e o total de horas trabalhadas em cada dia.
-- **Aba Perfil**: Dados do funcionário, estimativa de valores a receber no mês e login com o e-mail e código de acesso criados pelo patrão no Painel Web.
+Para visualizar a landing localmente, abra `/landing` no servidor Vite. A raiz local continua servindo o sistema.
 
----
+Veja [configuração de domínios](docs/domains.md) para publicação e integrações.
 
-## 💻 Funcionalidades do Painel Web do Patrão (`/web`)
+## Painel web
 
-- **Perfis de Funcionários**: Criar, editar e remover perfis de funcionários (nome, cargo, e-mail, senha/PIN de acesso ao app, telefone, valor/hora, meta mensal e obra alocada).
-- **Gestão de Obras**: Cadastrar e atualizar canteiros de obras (nome, endereço, responsável, status e etapa atual).
-- **Espelho de Ponto e Folha Mensal**: Relatório consolidado de horas trabalhadas por funcionário no mês, cálculo automático de folha e lançamento manual de ponto.
+![Tela de acesso do painel Castello](docs/images/painel-login.png)
 
----
+### Recursos
 
-## 🗄️ Como Configurar o Supabase
+- Obras, tarefas, medições, diário e portal público do cliente.
+- Funcionários, equipes, alocações e controle de ponto.
+- Financeiro, inventário, veículos e manutenção.
+- Calendário, notificações, configurações e central de ajuda.
+- Gestão de usuários administrativos, cargos, convites e permissões por módulo. O proprietário administra os acessos.
 
-1. Crie um projeto no [Supabase](https://supabase.com).
-2. Abra o **SQL Editor** do Supabase, cole o conteúdo de [`supabase/schema.sql`](./supabase/schema.sql) e clique em **Run**.
-3. Copie a **Project URL** e a **anon public key** em *Project Settings > API*:
-   - Em `/mobile`, copie `.env.example` para `.env` e preencha `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
-   - Em `/web`, copie `.env.example` para `.env` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`.
+## Aplicativo móvel
 
-> **Modo Demonstração Automático**: Caso ainda não tenha configurado o `.env`, tanto o App Mobile quanto o Painel Web funcionam imediatamente com dados locais de demonstração.
+O app Expo oferece acesso do funcionário, registro de ponto, calendário, consulta de obras, perfil e notificações. Também inclui recursos de tarefas e veículos, conforme o contexto do colaborador.
 
----
+O app mantém preferências e alguns dados locais. Não há garantia de uma fila de sincronização offline para marcações de ponto.
 
-## 🚀 Como Executar
+## Estrutura
 
-### 1. Painel Web do Patrão
+- `web/` — painel React, TypeScript e Vite.
+- `mobile/` — aplicativo React Native e Expo.
+- `supabase/` — esquema, migrações e scripts SQL.
+- `api/` — funções HTTP para integrações.
+- `tests/rbac/` — testes de autorização e isolamento.
+- `docs/` — documentação complementar.
 
-Para entrar com e-mail e senha no ambiente local, use um widget Cloudflare Turnstile de desenvolvimento que permita o hostname aberto no navegador. Configure a chave pública em `VITE_TURNSTILE_SITE_KEY` e a chave secreta em `TURNSTILE_SECRET`, ambas do mesmo widget. Guarde os valores em `web/.env.local` e reinicie o Vite depois de salvar. O arquivo `web/.env.example` lista as variáveis.
+## Executar localmente
+
+Instale as dependências em cada aplicação.
 
 ```bash
 cd web
-npm install
+npm ci
 npm run dev
 ```
 
-### 2. Aplicativo Mobile (Expo)
+Em outro terminal
+
 ```bash
 cd mobile
-npm install
-npx expo start
+npm ci
+npm start
 ```
 
+Configure `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` no ambiente web. No mobile, use `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. O código também aceita as variáveis equivalentes com sufixo `ANON_KEY`.
+
+Para cadastro e login com Turnstile, configure `VITE_TURNSTILE_SITE_KEY` no cliente e `TURNSTILE_SECRET` no servidor. Convites por e-mail usam `RESEND_API_KEY`, `INVITATION_FROM` e `APP_ORIGIN` no servidor. Nunca publique chaves secretas no cliente.
+
+## Banco e acesso
+
+Use Supabase Postgres com as migrações de `supabase/migrations/`. Valide a sequência em ambiente isolado com backup antes de aplicar em produção. As políticas RLS e as funções do banco controlam o acesso por empresa e as permissões administrativas.
+
+Consulte [gestão de usuários e permissões](docs/rbac.md) para detalhes de convites, migração e rollback.
+
+## Verificação
+
+```bash
+npm --prefix web run build
+npm --prefix mobile run typecheck
+npm --prefix tests/rbac ci
+npm --prefix tests/rbac test
+```
+
+Os testes RBAC usam PostgreSQL embarcado e um provedor de e-mail simulado. Autenticação, envio real de e-mail e armazenamento precisam de validação em homologação.

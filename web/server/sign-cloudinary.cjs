@@ -16,6 +16,7 @@ const ALLOWED_FOLDERS = new Set([
 const ALLOWED_FORMATS = 'jpg,jpeg,png,webp,pdf';
 
 const DEFAULT_ALLOWED_ORIGINS = [
+  'https://app.erpcastle.com',
   'https://www.erpcastle.com',
   'https://erpcastle.com',
   'https://castello-ponto.vercel.app',

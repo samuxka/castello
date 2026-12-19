@@ -31,7 +31,7 @@ function invitationEmail(name, link) {
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;overflow:hidden;">
         <tr><td style="height:6px;background-color:#193458;font-size:0;line-height:0;">&nbsp;</td></tr>
         <tr><td align="center" style="padding:32px 24px 24px;">
-          <img src="https://www.erpcastle.com/brand/castello-email-logo.png" alt="Castello" width="176" height="36" style="display:block;width:176px;max-width:100%;height:auto;">
+          <img src="https://app.erpcastle.com/brand/castello-email-logo.png" alt="Castello" width="176" height="36" style="display:block;width:176px;max-width:100%;height:auto;">
         </td></tr>
         <tr><td style="padding:0 24px 32px;">
           <div style="border-top:1px solid #E2E8F0;margin-bottom:28px;"></div>

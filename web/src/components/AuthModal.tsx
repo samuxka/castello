@@ -481,7 +481,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onSuccess }) => {
     return 'auth';
   });
   const [mode, setMode] = useState<'login' | 'signup'>(() =>
-    initialEmailVerifyDraft ? 'signup' : 'login'
+    initialEmailVerifyDraft || new URLSearchParams(window.location.search).get('modo') === 'cadastro' ? 'signup' : 'login'
   );
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);

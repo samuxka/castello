@@ -10,7 +10,7 @@ interface CloudinarySignResponse {
 }
 
 const SIGN_API_BASE =
-  (process.env.EXPO_PUBLIC_API_URL?.trim() || 'https://www.erpcastle.com').replace(/\/+$/, '');
+  (process.env.EXPO_PUBLIC_API_URL?.trim() || 'https://app.erpcastle.com').replace(/\/+$/, '');
 
 /**
  * Obtém parâmetros e assinatura criptográfica segura gerados no backend serverless,

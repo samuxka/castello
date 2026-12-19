@@ -1,6 +1,7 @@
 const ALLOWED_ACTIONS = new Set(['login', 'signup', 'password_reset']);
 
 const DEFAULT_PRODUCTION_HOSTNAMES = [
+  'app.erpcastle.com',
   'www.erpcastle.com',
   'erpcastle.com',
   'castello-ponto.vercel.app',
@@ -9,6 +10,7 @@ const DEFAULT_PRODUCTION_HOSTNAMES = [
 const DEFAULT_DEV_HOSTNAMES = ['localhost', '127.0.0.1'];
 
 const DEFAULT_ALLOWED_ORIGINS = [
+  'https://app.erpcastle.com',
   'https://www.erpcastle.com',
   'https://erpcastle.com',
   'https://castello-ponto.vercel.app',
