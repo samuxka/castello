@@ -58,7 +58,7 @@ export function LandingPage() {
       <section className="landing-hero">
         <div className="landing-wrap landing-hero-grid">
           <div>
-            <div className="landing-eyebrow"><span /> CASTELLO ERP & PONTO</div>
+            <div className="landing-eyebrow"><span /> CASTELLO ERP</div>
             <h1>Gestão de obras com tudo sob controle.</h1>
             <p>Conecte o escritório à equipe de campo. Organize obras, jornadas e finanças em uma única plataforma.</p>
             <div className="landing-actions">
