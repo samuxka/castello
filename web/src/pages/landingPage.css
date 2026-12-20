@@ -1,4 +1,4 @@
-.landing { background:#fff; color:#01083d; font-family:'Outfit',sans-serif; min-height:100vh; }
+.landing { background:#fff; color:#01083d; font-family:'Outfit',sans-serif; }
 .landing *, .landing *::before, .landing *::after { box-sizing:border-box; }
 .landing a { color:inherit; text-decoration:none; }
 .landing a:focus-visible { outline:3px solid #5c7ffb; outline-offset:4px; }
