@@ -61,3 +61,22 @@
   .landing-final { align-items:flex-start; flex-direction:column; }
   .landing-footer .landing-wrap, .landing-footer .landing-wrap > div { gap:14px; }
 }
+
+html:has(.landing),
+body:has(.landing),
+#root:has(.landing) {
+  height: auto;
+  min-height: 100vh;
+  overflow: visible;
+}
+
+html:has(.landing) {
+  scroll-behavior: smooth;
+}
+
+.landing {
+  width: 100%;
+  min-height: 100dvh;
+  overflow-x: clip;
+  overflow-y: visible;
+}
