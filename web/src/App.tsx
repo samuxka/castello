@@ -1,6 +1,7 @@
 import { useLanguage } from './context/LanguageContext';
 import { hasPendingGoogleConnection } from './components/GoogleConnection';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import {
   Boxes,
   Building2,
@@ -1906,6 +1907,7 @@ export default function App() {
           </div>
         </div>
       )}
+      <SpeedInsights />
     </div>
   );
 }
