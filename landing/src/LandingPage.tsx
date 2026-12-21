@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import {
   ArrowDown,
   ArrowRight,
@@ -7,84 +7,62 @@ import {
   BarChart3,
   Building2,
   ClipboardList,
-  Clock3,
+  DollarSign,
   Menu,
   MessageSquare,
   Plus,
   Settings2,
+  Truck,
+  UserRound,
   Users,
+  Warehouse,
   X,
 } from "lucide-react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import "./landingPage.css";
+import { PricingSection } from "./PricingSection";
 
 gsap.registerPlugin(ScrollTrigger);
 
 const links = [
-  ["Inicio"],
-  ["Sobre"],
-  ["Sistema"],
-  ["Preços"],
-  ["Contato"],
+  ["Início", "home"],
+  ["Sobre", "about"],
+  ["Sistema", "app"],
+  ["Preços", "pricing"],
+  ["Contato", "contact"],
 ];
 
 const modules = [
   {
     title: "Funcionários",
-    icon: Users,
-    text: "Tenha todos os dados dos colaboradores em um só lugar. Gerencie acessos, acompanhe jornadas de trabalho e atribua tarefas.",
-    rows: [
-      "Cadastro e acesso",
-      "Jornada de trabalho",
-      "Histórico de marcações",
-    ],
+    icon: UserRound,
+    text: "Nosso sistema oferece uma gama de funcionalidades que permitem gerenciar os teus colaboradores de forma simples e eficente, aompanhe as tarefas diarias, jornade de trablaho, previsao salarial e especialidades.",
   },
   {
     title: "Equipes",
     icon: Users,
-    text: "Organize seus colaboradores por equipes e distribua profissionais entre diferentes obras. Tenha uma visão clara de quem está em cada projeto e como as equipes estão organizadas.",
-    rows: ["Composição da equipe", "Alocações", "Planejamento semanal"],
+    text: "Organize seus colaboradores por equipes, distribua tarefas, aloque em diferentes obras, acompanhe o desepenho de cada equipe de forma individual ou de forma geral.",
   },
   {
-    title: "Obras e projetos",
+    title: "Obras",
     icon: Building2,
     text: "Centralize as informações de cada obra, registre o andamento dos serviços e acompanhe medições e atividades. Mantenha tudo organizado desde o início até a conclusão do projeto.",
-    rows: ["Diário da obra", "Medições", "Portal do cliente"],
   },
   {
-    title: "Tarefas",
-    icon: ClipboardList,
-    text: "Distribua atividades, defina responsáveis e acompanhe cada serviço até sua conclusão. Utilize registros fotográficos para documentar a execução e facilitar a conferência.",
-    rows: ["Serviços atribuídos", "Evidências", "Conferência"],
+    title: "Armazém",
+    icon: Warehouse,
+    text: "Organize suas ferramentas e materiais em um armazém centralizado. Registre entradas, saídas e movimentações, garantindo que os recursos estejam sempre disponíveis quando necessário.",
   },
   {
-    title: "Comunicação",
-    icon: MessageSquare,
-    text: "Mantenha sua equipe informada sobre atualizações e acontecimentos importantes. Compartilhe informações da obra com os clientes, mantendo todos alinhados durante a execução.",
-    rows: ["Notificações", "Atualizações de obra", "Portal do cliente"],
-  },
-  {
-    title: "Relatórios",
-    icon: BarChart3,
+    title: "Financeiro",
+    icon: DollarSign,
     text: "Transforme os registros da sua empresa em informações úteis para a gestão. Consulte jornadas, acompanhe movimentações financeiras e visualize os resultados de cada obra.",
-    rows: ["Espelho de ponto", "Receitas e despesas", "Pagamentos"],
   },
   {
-    title: "Controle de processos",
-    icon: Settings2,
-    text: "Estabeleça responsabilidades e organize os processos internos da empresa. Controle o acesso às informações e acompanhe solicitações, revisões e aprovações.",
-    rows: [
-      "Permissões por cargo",
-      "Aprovações",
-      "Histórico de alterações",
-    ],
-  },
-  {
-    title: "Gestão operacional",
-    icon: Building2,
+    title: "Frota",
+    icon: Truck,
     text: "Tenha controle sobre os recursos utilizados no dia a dia. Acompanhe veículos, organize manutenções e registre a movimentação de ferramentas e materiais.",
-    rows: ["Frota", "Manutenção", "Inventário"],
   },
 ];
 
@@ -100,22 +78,6 @@ const product = [
     title: "O trabalho em campo",
     description:
       "Registre sua jornada e consulte marcações, obras e tarefas pelo celular.",
-  },
-];
-
-const plans = [
-  {
-    name: "Básico",
-    text: "Para equipes que estão centralizando a rotina de trabalho.",
-  },
-  {
-    name: "Avançado",
-    text: "Para empresas que coordenam equipes e obras em paralelo.",
-    featured: true,
-  },
-  {
-    name: "Profissional",
-    text: "Para operações que precisam de uma visão mais ampla da gestão.",
   },
 ];
 
@@ -142,76 +104,55 @@ const questions = [
   ],
   [
     "Como posso saber mais sobre os planos?",
-    "Envie um e-mail para nossa equipe contando como funciona sua operação. Os detalhes comerciais estão em definição.",
+    "Compare os limites na secção de preços ou use o formulário para descobrir que plano se adequa à sua operação.",
   ],
 ];
 
-function ProductPreview({ mobile }: { mobile: boolean }) {
-  if (mobile)
-    return (
-      <div className="lp-phone" aria-hidden="true">
-        <div className="lp-phone-top">
-          09:41 <span>● ● ▰</span>
-        </div>
-        <div className="lp-phone-logo">
-          <img src="/brand/castelo-logo-blue.webp" alt="" />
-        </div>
-        <div className="lp-phone-card">
-          <small>Jornada de hoje</small>
-          <strong>08:00</strong>
-          <span>Entrada registrada</span>
-        </div>
-        <div className="lp-phone-button">
-          <Clock3 size={16} /> Registrar ponto
-        </div>
-        <div className="lp-phone-row">
-          Calendário de ponto <ArrowRight size={14} />
-        </div>
-        <div className="lp-phone-row">
-          Minhas obras <ArrowRight size={14} />
-        </div>
-      </div>
-    );
+const webScreens = [
+  { title: "Dashboard", file: "dashboard", alt: "Visão geral com fluxo de caixa, estado das obras, picagens e calendário." },
+  { title: "Financeiro", file: "financeiro", alt: "Painel financeiro com saldos, gráfico de fluxo de caixa e alertas de pagamentos." },
+  { title: "Funcionários", file: "funcionarios", alt: "Lista de funcionários com cargos, estado e metas de horas." },
+  { title: "Armazém", file: "armazem", alt: "Inventário com materiais, ferramentas e quantidades disponíveis." },
+  { title: "Carrinhas", file: "carrinhas", alt: "Frota com veículos, condutores, quilometragem e prazos de inspeção." },
+];
+
+const mobileScreens = [
+  { title: "Início", file: "inicio", alt: "Tela inicial do aplicativo com botão de ponto, registros do dia e resumo de horas trabalhadas." },
+  { title: "Obras", file: "obras", alt: "Lista de obras no aplicativo, com filtros por estado." },
+  { title: "Calendário", file: "calendario", alt: "Calendário mensal de assiduidade com horas trabalhadas e registros do dia." },
+  { title: "Carrinha", file: "carrinha", alt: "Tela da carrinha com quilometragem e inventário de materiais e ferramentas a bordo." },
+];
+
+function ProductScreens({ mobile }: { mobile: boolean }) {
+  const [selected, setSelected] = useState(0);
+  const screens = mobile ? mobileScreens : webScreens;
+  const screen = screens[selected];
+  const folder = mobile ? "aplicativo" : "painel";
+  const image = `/landing/${folder}/${screen.file}.webp`;
 
   return (
-    <div className="lp-dashboard" aria-hidden="true">
-      <div className="lp-browser">
-        <i />
-        <i />
-        <i />
-        <span>app.erpcastle.com</span>
+    <div className={mobile ? "lp-web-screens lp-mobile-screens" : "lp-web-screens"}>
+      <div className="lp-web-screen-options" role="group"
+        aria-label={mobile ? "Telas do aplicativo" : "Telas do painel"}>
+        {screens.map(({ title }, index) => (
+          <button key={title} type="button" aria-pressed={selected === index}
+            onClick={() => setSelected(index)}>
+            {title}
+          </button>
+        ))}
       </div>
-      <div className="lp-dash-body">
-        <aside>
-          <img src="/brand/castelo-logo-white.webp" alt="" />
-          <span>Visão geral</span>
-          <span>Obras</span>
-          <span>Equipes</span>
-          <span>Financeiro</span>
-        </aside>
-        <div className="lp-dash-content">
-          <strong>Visão geral</strong>
-          <div className="lp-metrics">
-            <span>
-              Obras ativas<b>08</b>
-            </span>
-            <span>
-              Colaboradores<b>42</b>
-            </span>
-            <span>
-              Tarefas concluídas<b>24</b>
-            </span>
-          </div>
-          <div className="lp-chart">
-            <small>Atividade das obras</small>
-            <div>
-              {[44, 71, 58, 86, 66, 94, 77].map((height) => (
-                <i key={height} style={{ height: height + "%" }} />
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
+      <figure className="lp-web-screen">
+        <img key={image} src={image} alt={screen.alt}
+          width={mobile ? 720 : 1920} height={mobile ? 1650 : 1048}
+          decoding="async" />
+        <figcaption>
+          <span>{screen.title}</span>
+          <a href={image} target="_blank" rel="noopener noreferrer"
+            aria-label={`Ampliar captura de ${screen.title} em uma nova aba`}>
+            Ampliar <ArrowUpRight size={16} aria-hidden="true" />
+          </a>
+        </figcaption>
+      </figure>
     </div>
   );
 }
@@ -221,12 +162,11 @@ export function LandingPage({ appUrl }: { appUrl: string }) {
   const tabList = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [moduleIndex, setModuleIndex] = useState(0);
+  const moduleShowcase = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState(0);
   const [openQuestion, setOpenQuestion] = useState<number | null>(0);
 
   const registerUrl = appUrl + "/?modo=cadastro";
-  const activeModule = modules[moduleIndex];
-  const ModuleIcon = activeModule.icon;
 
   useLayoutEffect(() => {
     const media = gsap.matchMedia();
@@ -275,20 +215,6 @@ export function LandingPage({ appUrl }: { appUrl: string }) {
           });
         });
 
-        gsap.from(".lp-plan", {
-          opacity: 0,
-          x: 40,
-          filter: "blur(9px)",
-          stagger: 0.12,
-          duration: 0.75,
-          clearProps: "all",
-          scrollTrigger: {
-            trigger: ".lp-plan-grid",
-            start: "top 86%",
-            once: true,
-          },
-        });
-
         const desktop = gsap.matchMedia();
         desktop.add("(min-width: 800px)", () => {
           const transitions = [
@@ -298,7 +224,6 @@ export function LandingPage({ appUrl }: { appUrl: string }) {
               move: [-70, 70],
             },
             { section: ".lp-product", items: ".lp-product-inner", move: [0] },
-            { section: ".lp-pricing", items: ".lp-plan-grid", move: [-52] },
           ];
           transitions.forEach(({ section, items, move }) => {
             gsap.to(items, {
@@ -323,20 +248,58 @@ export function LandingPage({ appUrl }: { appUrl: string }) {
   }, []);
 
   useLayoutEffect(() => {
-    const context = gsap.context(() => {
-      gsap.utils
-        .toArray<HTMLElement>(".lp-module-step")
-        .forEach((element, index) => {
-          ScrollTrigger.create({
-            trigger: element,
-            start: "top 56%",
-            end: "bottom 56%",
-            onEnter: () => setModuleIndex(index),
-            onEnterBack: () => setModuleIndex(index),
-          });
+    const showcase = moduleShowcase.current;
+    if (!showcase) return;
+
+    const sticky = showcase.querySelector<HTMLElement>(".lp-module-stage");
+    const slides = Array.from(showcase.querySelectorAll<HTMLElement>(".lp-module-grid"));
+    if (!sticky || slides.length < 2) return;
+
+    const media = gsap.matchMedia();
+    media.add("(prefers-reduced-motion: no-preference)", () => {
+      const scroll = { progress: 0 };
+      const easeTransition = gsap.parseEase("sine.inOut");
+
+      const renderTopics = () => {
+        const step = scroll.progress * (slides.length - 1);
+        const current = Math.min(slides.length - 1, Math.floor(step));
+        const position = current + easeTransition(step - current);
+        setModuleIndex(Math.round(position));
+        slides.forEach((slide, index) => {
+          const offset = index - position;
+          const distance = Math.abs(offset);
+          slide.style.setProperty("--lp-topic-offset", String(offset));
+          slide.style.opacity = String(Math.max(0, 1 - distance * 0.72));
+          slide.style.filter = `blur(${Math.min(distance * 9, 12)}px)`;
+          slide.style.visibility = distance < 1.4 ? "visible" : "hidden";
         });
-    }, page);
-    return () => context.revert();
+      };
+
+      const tween = gsap.to(scroll, {
+        progress: 1,
+        ease: "none",
+        onUpdate: renderTopics,
+        scrollTrigger: {
+          trigger: showcase,
+          start: () => "top " + getComputedStyle(sticky).top,
+          end: () => "+=" + (showcase.offsetHeight - sticky.offsetHeight),
+          scrub: true,
+        },
+      });
+      renderTopics();
+
+      return () => {
+        tween.scrollTrigger?.kill();
+        tween.kill();
+        slides.forEach((slide) => {
+          for (const property of ["--lp-topic-offset", "opacity", "filter", "visibility"]) {
+            slide.style.removeProperty(property);
+          }
+        });
+      };
+    });
+
+    return () => media.revert();
   }, []);
 
   return (
@@ -346,7 +309,7 @@ export function LandingPage({ appUrl }: { appUrl: string }) {
       </a>
       <header className="lp-header">
         <div className="lp-wrap lp-nav">
-          <a className="lp-mark" href="#home" aria-label="Castelo, início">
+          <a className="lp-mark" href="#home" aria-label="Castelo, início" onClick={() => setMenuOpen(false)}>
             <img src="/brand/castelo-logo-white.webp" alt="" />
           </a>
           <button
@@ -472,46 +435,35 @@ export function LandingPage({ appUrl }: { appUrl: string }) {
 
         <section id="app" className="lp-app">
           <div className="lp-wrap">
-            <div className="lp-section-head" data-reveal>
-              <p className="lp-label">Sistema</p>
-              <h2>O que conseguimos fazer</h2>
-            </div>
-            <div className="lp-module-grid">
-              <div className="lp-module-pin">
-                <div className="lp-module-panel" aria-hidden="true">
-                  <div className="lp-module-art" key={moduleIndex}>
-                    <ModuleIcon size={64} strokeWidth={1.2} />
-                    <strong>{activeModule.title}</strong>
-                    {activeModule.rows.map((row) => (
-                      <span key={row}>{row}</span>
-                    ))}
-                  </div>
-                  <div className="lp-module-progress">
-                    {modules.map((item, index) => (
-                      <span
-                        key={item.title}
-                        className={index === moduleIndex ? "is-current" : ""}
-                      />
+            <div
+              className="lp-module-showcase"
+              ref={moduleShowcase}
+              style={{ "--lp-topic-count": modules.length - 1 } as CSSProperties}
+            >
+              <div className="lp-module-stage">
+                <div className="lp-section-head lp-module-heading">
+                  <p className="lp-label">Sistema</p>
+                  <h2>O que conseguimos fazer</h2>
+                </div>
+                <div className="lp-module-content">
+                  <div className="lp-module-track">
+                    {modules.map(({ title, text, icon: Icon }, index) => (
+                      <article
+                        key={title}
+                        className="lp-module-grid"
+                        data-active={index === moduleIndex}
+                      >
+                        <div className="lp-module-art" aria-hidden="true">
+                          <Icon strokeWidth={1.35} />
+                        </div>
+                        <div className="lp-module-copy">
+                          <h3>{title}</h3>
+                          <p>{text}</p>
+                        </div>
+                      </article>
                     ))}
                   </div>
                 </div>
-              </div>
-              <div className="lp-module-steps">
-                {modules.map(({ title, text, icon: Icon }, index) => (
-                  <article
-                    key={title}
-                    className={
-                      "lp-module-step" +
-                      (moduleIndex === index ? " is-current" : "")
-                    }
-                  >
-                    <div className="lp-step-content" data-reveal>
-                      <Icon size={26} />
-                      <h3>{title}</h3>
-                      <p>{text}</p>
-                    </div>
-                  </article>
-                ))}
               </div>
             </div>
           </div>
@@ -567,7 +519,7 @@ export function LandingPage({ appUrl }: { appUrl: string }) {
                   <div
                     key={title}
                     className={
-                      "lp-preview" + (tab === index ? " is-active" : "")
+                      "lp-preview" + (index === 0 ? " lp-preview-web" : "") + (tab === index ? " is-active" : "")
                     }
                     id={"lp-preview-" + index}
                     role="tabpanel"
@@ -578,11 +530,8 @@ export function LandingPage({ appUrl }: { appUrl: string }) {
                     <div className="lp-preview-copy">
                       <h3>{title}</h3>
                       <p>{description}</p>
-                      <small>
-                        Interface ilustrativa · {index + 1}/{product.length}
-                      </small>
                     </div>
-                    <ProductPreview mobile={index === 1} />
+                    <ProductScreens mobile={index === 1} />
                   </div>
                 ))}
               </div>
@@ -590,38 +539,7 @@ export function LandingPage({ appUrl }: { appUrl: string }) {
           </div>
         </section>
 
-        <section id="pricing" className="lp-pricing">
-          <div className="lp-wrap">
-            <div className="lp-section-head" data-reveal>
-              <p className="lp-label">Planos</p>
-              <h2>Encontre o plano para sua operação</h2>
-              <p>Valores e condições em definição.</p>
-            </div>
-            <div className="lp-plan-grid">
-              {plans.map(({ name, text, featured }) => (
-                <article
-                  className={"lp-plan" + (featured ? " is-featured" : "")}
-                  key={name}
-                >
-                  {featured && (
-                    <span className="lp-recommended">Recomendado</span>
-                  )}
-                  <h3>{name}</h3>
-                  <p>{text}</p>
-                  <a
-                    className="lp-button"
-                    href={
-                      "mailto:suporte@erpcastle.com?subject=" +
-                      encodeURIComponent("Plano " + name + " · CASTELO")
-                    }
-                  >
-                    Consultar plano <ArrowUpRight size={17} />
-                  </a>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
+        <PricingSection />
 
         <section className="lp-faq" id="faq">
           <div className="lp-wrap lp-faq-grid">

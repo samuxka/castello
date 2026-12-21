@@ -1,0 +1,292 @@
+.lp-pricing {
+  --pricing-surface: #10131d;
+  --pricing-border: #343a50;
+  --pricing-muted: #bdc5d9;
+  padding-block: clamp(72px, 9vw, 128px);
+  background: #080a12;
+  color: #fff;
+}
+
+.lp-pricing-inner {
+  max-width: 1440px;
+}
+
+.lp-pricing-heading {
+  text-align: center;
+}
+
+.lp-pricing-heading p {
+  margin-top: 16px;
+  color: var(--pricing-muted);
+  font-size: 18px;
+}
+
+.lp-billing {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 24px;
+  padding: 4px;
+  border: 1px solid var(--pricing-border);
+  border-radius: 12px;
+  background: #171b2a;
+}
+
+.lp-billing button {
+  min-height: 42px;
+  padding: 8px 15px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pricing-muted);
+  cursor: pointer;
+}
+
+.lp-billing button[aria-pressed="true"] {
+  background: #303952;
+  color: #fff;
+}
+
+.lp-billing span {
+  margin-left: 4px;
+  color: #b6c8ff;
+  font-size: .85em;
+}
+
+.lp-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 36px;
+}
+
+.lp-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: clamp(18px, 2.7vw, 32px);
+  border: 1px solid var(--pricing-border);
+  border-radius: 16px;
+  background: var(--pricing-surface);
+}
+
+.lp-plan.is-featured {
+  border-color: #698cff;
+  background: #141a32;
+  box-shadow: 0 0 28px #004cff23;
+}
+
+.lp-plan-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.landing .lp-plan-heading h3 {
+  font-size: clamp(23px, 2.3vw, 31px);
+}
+
+.lp-recommended {
+  padding: 4px 9px;
+  background: #283a76;
+  color: #e6edff;
+  border-radius: 20px;
+  font-size: 12px;
+}
+
+.lp-plan-description {
+  flex: 1;
+  color: var(--pricing-muted);
+  line-height: 1.5;
+}
+
+.lp-plan-price strong {
+  font-size: clamp(35px, 4vw, 49px);
+  letter-spacing: -.05em;
+  line-height: 1.12;
+}
+
+.lp-plan-price span,
+.lp-plan-price p {
+  color: var(--pricing-muted);
+}
+
+.lp-plan-price p {
+  margin-top: 5px;
+  font-size: 14px;
+}
+
+.landing .lp-plan .lp-plan-contact {
+  margin: 4px 0 8px;
+  background: #222738;
+  border: 1px solid var(--pricing-border);
+}
+
+.landing .lp-plan.is-featured .lp-plan-contact {
+  background: var(--lp-blue);
+  border-color: var(--lp-blue);
+}
+
+.landing .lp-plan .lp-plan-contact:hover {
+  background: var(--lp-deep);
+  border-color: #698cff;
+}
+
+.lp-plan-limits {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--pricing-border);
+  list-style: none;
+}
+
+.lp-plan-limits li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  color: var(--pricing-muted);
+  font-size: 14px;
+}
+
+.lp-plan-limits svg {
+  color: #b6c8ff;
+}
+
+.lp-plan-limits strong {
+  color: #fff;
+  white-space: nowrap;
+}
+
+.lp-pricing-details {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  margin-top: 30px;
+  padding: clamp(18px, 3vw, 30px);
+  border: 1px solid var(--pricing-border);
+  border-radius: 14px;
+  background: var(--pricing-surface);
+}
+
+.landing .lp-pricing-details h3 {
+  font-size: 20px;
+}
+
+.lp-pricing-details ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--pricing-muted);
+  line-height: 1.55;
+}
+
+.lp-find-plan {
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.lp-plan-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(94vw, 520px);
+  max-height: 88dvh;
+  margin: auto;
+  padding: clamp(20px, 5vw, 32px);
+  border: 1px solid var(--pricing-border);
+  border-radius: 16px;
+  background: var(--pricing-surface);
+  color: #fff;
+}
+
+.lp-plan-dialog::backdrop {
+  background: #020410c4;
+}
+
+.landing .lp-plan-dialog h3 {
+  margin-right: 36px;
+  font-size: 27px;
+}
+
+.lp-plan-dialog-close {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pricing-muted);
+  cursor: pointer;
+}
+
+.lp-plan-dialog-close:hover,
+.lp-plan-secondary:hover {
+  background: #303952;
+}
+
+.lp-plan-dialog form,
+.lp-plan-result {
+  display: grid;
+  gap: 13px;
+  margin-top: 20px;
+}
+
+.lp-plan-dialog p {
+  color: var(--pricing-muted);
+}
+
+.lp-plan-dialog label,
+.lp-plan-result h4 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.lp-plan-dialog input {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--pricing-border);
+  border-radius: 8px;
+  background: #171b2a;
+  color: #fff;
+  font: inherit;
+}
+
+.lp-plan-finder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 8px;
+}
+
+.lp-plan-finder-actions button {
+  border: 0;
+  cursor: pointer;
+}
+
+.lp-plan-secondary {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: transparent;
+  color: #fff;
+}
+
+@media (max-width: 860px) {
+  .lp-plan-grid {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 550px;
+    margin-inline: auto;
+  }
+}

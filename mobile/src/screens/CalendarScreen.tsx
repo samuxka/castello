@@ -880,7 +880,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                 <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.danger, fontSize: 13, fontWeight: '700' }}>
-                    Sem registo de ponto (Falta)
+                    Sem registo de ponto
                   </Text>
                   <Text style={{ color: colors.textMuted, fontSize: 11 }}>
                     Pode solicitar o registo de ponto ou submeter uma justificativa.
@@ -905,7 +905,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
               >
                 <Ionicons name="time-outline" size={16} color="#FFFFFF" />
                 <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>
-                  Registar Ponto (Aprovação do Patrão)
+                  Registar Picagem
                 </Text>
               </TouchableOpacity>
 
@@ -928,7 +928,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
               >
                 <Ionicons name="document-text-outline" size={16} color={colors.textMain} />
                 <Text style={{ color: colors.textMain, fontWeight: '600', fontSize: 13 }}>
-                  Justificar com Documento / Atestado
+                  Justificar com Documento
                 </Text>
               </TouchableOpacity>
             </View>
