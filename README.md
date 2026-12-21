@@ -8,7 +8,7 @@ Sistema de gestão para construção civil e equipes de campo. O painel web reú
 - [app.erpcastle.com](https://app.erpcastle.com) — sistema web e fluxos de autenticação.
 - [admin.erpcastle.com](https://admin.erpcastle.com) — superadmin, mantido em repositório separado.
 
-Para visualizar a landing localmente, abra `/landing` no servidor Vite. A raiz local continua servindo o sistema.
+A landing tem projeto próprio em `landing/`. Na raiz do repositório, rode `npm --prefix landing ci` e `npm run landing` para abri-la em `http://localhost:5174`. O painel em `web/` usa `http://localhost:5173`.
 
 Veja [configuração de domínios](docs/domains.md) para publicação e integrações.
 

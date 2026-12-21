@@ -5,7 +5,8 @@
   "scripts": {
     "build": "cd web && npm install && npm run build",
     "web": "cd web && npm run dev",
-    "web:build": "cd web && npm run build"
+    "web:build": "cd web && npm run build",
+    "landing": "npm --prefix landing run dev",
+    "landing:build": "npm --prefix landing run build"
   }
 }
-

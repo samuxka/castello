@@ -1,24 +1,28 @@
 # Domínios do Castello
 
-## Distribuição
+| Domínio | Projeto | Diretório raiz |
+| --- | --- | --- |
+| `erpcastle.com` | Landing pública | `landing` |
+| `www.erpcastle.com` | Alias da landing | `landing` |
+| `app.erpcastle.com` | Painel web e API | Projeto Castello existente |
+| `admin.erpcastle.com` | Superadmin | Repositório `castello-superadmin` |
 
-| Domínio | Aplicação |
-| --- | --- |
-| `erpcastle.com` | Landing pública deste repositório |
-| `app.erpcastle.com` | Sistema web deste repositório |
-| `admin.erpcastle.com` | Superadmin do repositório privado `castello-superadmin` |
-| `www.erpcastle.com` | Alias da landing |
+## Desenvolvimento local
 
-O mesmo deployment web atende a landing e o sistema conforme o hostname. A raiz de localhost abre o sistema e `/landing` abre a apresentação. Links antigos do domínio principal para convites, recuperação e portal são encaminhados ao domínio do sistema, preservando caminho, parâmetros e fragmento.
+Em terminais separados, rode `npm --prefix landing ci` e `npm run landing` para a landing ou `npm --prefix web ci` e `npm run web` para o painel. As portas padrão são 5174 e 5173, respectivamente. Se o painel estiver em outra origem, configure `VITE_APP_ORIGIN` em `landing/.env.local`.
 
-## Publicação
+## Publicação na Vercel
 
-1. No projeto Vercel deste repositório, associe `erpcastle.com`, `www.erpcastle.com` e `app.erpcastle.com`. Configure os registros DNS indicados pela Vercel e aguarde a emissão dos certificados.
-No projeto web, deixe `erpcastle.com` sem redirecionamento. Configure `www.erpcastle.com` para redirecionar a `erpcastle.com` após publicar a landing. Ambos os hosts também conseguem renderizá-la.
-2. Associe `admin.erpcastle.com` ao projeto Vercel do superadmin. Preserve a configuração e as proteções próprias desse projeto.
-3. No Supabase Auth, defina Site URL como `https://app.erpcastle.com` e inclua as URLs de redirecionamento necessárias, incluindo `https://app.erpcastle.com`, `https://app.erpcastle.com/convite` e `https://app.erpcastle.com/redefinir-senha`. Mantenha URLs antigas enquanto houver links válidos em circulação.
-4. Configure `APP_ORIGIN=https://app.erpcastle.com` no servidor de convites. Confira as credenciais do Supabase, Resend e Cloudflare no projeto web.
-  5. Adicione `app.erpcastle.com` aos hostnames permitidos no widget Turnstile. Se usar `TURNSTILE_HOSTNAMES` ou `ALLOWED_ORIGINS`, inclua o novo hostname ou origem conforme a variável.
-6. No app móvel, a API padrão aponta para `https://app.erpcastle.com`. Atualize `EXPO_PUBLIC_API_URL` se houver uma configuração explícita.
+1. Crie um projeto Vercel para a landing usando o mesmo repositório Git e `landing` como **Root Directory**. O build Vite gera `dist`. O preview permite revisar a página antes de transferir os domínios.
+2. Confirme que `app.erpcastle.com` está ligado ao projeto existente e que o painel e suas rotas `/api` funcionam. Preserve o diretório raiz e as variáveis de ambiente que esse projeto já usa.
+3. No projeto da landing, associe `erpcastle.com` e `www.erpcastle.com`. Se já estiverem no projeto do painel, mova os dois domínios após o preview estar validado. Deixe `erpcastle.com` sem redirecionamento e, se quiser manter um endereço canônico, configure `www.erpcastle.com` para redirecionar ao domínio principal. Remova a regra inversa antes de ativar esse redirecionamento.
+4. Mantenha `admin.erpcastle.com` no projeto do superadmin.
 
-Valide acesso aos três domínios, login, cadastro, OAuth, recuperação de senha, convite e portal público após a publicação. DNS e configurações dos serviços externos precisam ser aplicados nos respectivos painéis.
+A landing encaminha links antigos de convites, recuperação e portal ao painel, preservando o caminho, os parâmetros e o fragmento. O link legado `/superadmin` encaminha ao domínio administrativo.
+
+## Integrações do painel
+
+- No Supabase Auth, use `https://app.erpcastle.com` como Site URL e permita o retorno para a raiz, `/convite` e `/redefinir-senha`.
+- Use `APP_ORIGIN=https://app.erpcastle.com` no servidor que envia convites.
+- Inclua `app.erpcastle.com` nos hostnames permitidos no Turnstile e em configurações explícitas de `TURNSTILE_HOSTNAMES` ou `ALLOWED_ORIGINS`.
+- O app móvel usa `https://app.erpcastle.com` como API padrão. Revise `EXPO_PUBLIC_API_URL` se houver uma configuração explícita.

@@ -1,19 +1,10 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
-import { resolveEntry, ADMIN_ORIGIN } from './lib/domains';
-
-const entry = resolveEntry(window.location);
 const isSuperAdminRoute = /^\/superadmin\/?$/.test(location.pathname);
 
-if (entry.kind === 'redirect') {
-  location.replace(entry.url);
-} else if (isSuperAdminRoute) {
-  location.replace(ADMIN_ORIGIN + '/');
-} else if (entry.kind === 'landing') {
-  void import('./pages/LandingPage').then(({ LandingPage }) => {
-    ReactDOM.createRoot(document.getElementById('root')!).render(<LandingPage />);
-  });
+if (isSuperAdminRoute) {
+  location.replace('https://admin.erpcastle.com/');
 } else {
   void Promise.all([
     import('./App'),
