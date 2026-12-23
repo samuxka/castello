@@ -528,7 +528,6 @@ export function VehicleDetailPage({
                   }}
                 >
                   <Upload size={22} />
-                  <span style={{ fontSize: 9, fontWeight: 700 }}>+ FOTO</span>
                 </div>
               )}
             </label>
