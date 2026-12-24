@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
+    "@vercel/speed-insights": "^2.1.1",
     "fflate": "0.8.2",
     "i18next": "27.2.11",
     "lucide-react": "0.468.0",
